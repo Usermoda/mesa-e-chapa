@@ -95,7 +95,33 @@ public final class TelaPrincipal extends Activity {
         usarWifi();
 
         int versao = versaoNavegador();
-        if (versao < Regras.CHROME_MINIMO) mostrarNavegadorAntigo(versao); else comecar();
+        if (versao < Regras.CHROME_MINIMO) mostrarNavegadorAntigo(versao);
+        else if (salvo != null || !vincular(getIntent())) comecar();
+    }
+
+    @Override
+    protected void onNewIntent(Intent pedido) { // o aplicativo já estava aberto
+        super.onNewIntent(pedido);
+        vincular(pedido);
+    }
+
+    /** Veio do botão "Já instalei, abrir agora"? Então liga este aparelho ao computador indicado. */
+    private boolean vincular(Intent pedido) {
+        Uri link = pedido == null ? null : pedido.getData();
+        if (link == null || !link.isHierarchical()) return false;
+        String nova = Regras.normalizar(link.getQueryParameter("endereco"));
+        if (nova == null) return false; // só aceita endereço da rede do restaurante
+        String atual = Regras.normalizar(memoria.getString("origem", ""));
+        if (nova.equals(atual) && web != null) return true; // já está aberto nele
+        if (atual == null || nova.equals(atual)) { conectar(nova); return true; }
+        // Já usa outro computador: pergunta antes, para nenhum site trocar o endereço escondido
+        if (web == null) comecar();
+        new AlertDialog.Builder(this)
+                .setMessage("Este aplicativo já está ligado a outro computador. Quer trocar para " + nova.substring("http://".length()) + "?")
+                .setPositiveButton("Trocar", (d, q) -> conectar(nova))
+                .setNegativeButton("Deixar como está", null)
+                .show();
+        return true;
     }
 
     @Override

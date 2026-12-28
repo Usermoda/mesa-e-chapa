@@ -1,0 +1,27 @@
+# Como funciona
+
+```
+ celular do garçom ──┐  Wi-Fi
+ caixa no Android ───┼────────► servidor (Node) ──► banco (SQLite, 1 arquivo)
+ janela do Windows ──┘            │
+                                  └──► impressora do caixa e da cozinha
+```
+
+O programa do Windows (Electron) liga um servidor na porta 8090. A janela do computador e os celulares abrem as **mesmas telas**.
+
+- **Dinheiro** é guardado em centavos (número inteiro), para não haver erro de arredondamento.
+- **O preço vem sempre do banco.** O celular só diz qual produto e quantos.
+- **Chave única:** cada pedido, pagamento ou lançamento leva uma chave. Se o Wi-Fi cair e o celular repetir, o servidor reconhece e não grava duas vezes.
+- **Impressão em fila:** se a impressora falhar, o papel fica guardado e o caixa imprime de novo.
+- **Estoque:** cada produto escolhe se controla. A venda baixa e o cancelamento devolve.
+- **Mudar o banco:** acrescente um item no fim de `MIGRACOES`, em `servidor/banco.js`. Nunca mude os antigos depois de publicar.
+- **Nome e cor do programa:** `marca.json`. O nome também aparece em `package.json` e em `android/`.
+
+## O que está pronto, mas desligado
+| Parte | Situação |
+|---|---|
+| Nota fiscal | Cada venda paga guarda os dados. Nada é enviado. Falta escolher o emissor e o contador conferir os códigos |
+| iFood e 99Food | Testados só com um servidor de mentira. Faltam credenciais, homologação e conferir os endereços na documentação oficial |
+| Uber Direct | Só guarda os dados de acesso |
+| Termos de uso | O aceite está programado em `servidor/termos.js`, esperando o texto final |
+| Licença | Lugar reservado em `servidor/licenca.js`. Nada é bloqueado |

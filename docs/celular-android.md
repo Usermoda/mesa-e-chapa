@@ -4,9 +4,9 @@ O aplicativo abre o Mesa e Chapa no celular, no tablet ou no aparelho de venda. 
 
 ## Instalar
 
-1. Baixe o APK em **Releases** no GitHub, pelo próprio aparelho.
+1. No computador do caixa, abra **Ajustes > Celulares**. Aponte a câmera do celular para o código e toque em **Baixar no celular**. O APK vem junto com o programa, não precisa de internet.
 2. Abra o arquivo. O Android vai pedir para permitir a instalação: aceite.
-3. Abra o Mesa e Chapa e toque em **Procurar o caixa**. Se não achar, digite o endereço que aparece no computador do caixa.
+3. Volte na página e toque em **Já instalei, abrir agora**: o aplicativo abre já vinculado ao computador. Se preferir, abra o Mesa e Chapa e toque em **Procurar o caixa**. Se não achar, digite o endereço que aparece no computador do caixa.
 
 Para trocar o endereço depois, aperte **voltar** até aparecer a pergunta e toque em **Trocar endereço**.
 

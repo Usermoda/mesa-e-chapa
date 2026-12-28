@@ -1,7 +1,7 @@
 // =====================================================================
 // ESTOQUE: quanto tem de cada produto, o que está acabando e a história
 // =====================================================================
-import { html, useState, useDados, api, recado, dataHora, semAcento, Acao, Campo, Janela, Espera } from '/base.js';
+import { html, useRef, useState, novaChave, useDados, api, recado, dataHora, semAcento, Acao, Campo, Janela, Espera } from '/base.js';
 
 const ESTILO = `.est-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: .9rem; }
 .est-item { border: 2px solid transparent; justify-content: space-between; } .est-item.baixo { border-color: var(--laranja); }
@@ -50,7 +50,12 @@ const PERGUNTA = { entrada: 'Quantos chegaram?', perda: 'Quantos perdeu?', conta
 function Mexer({ acao, produto: p, recarregar, fechar }) {
   const [qtd, mudarQtd] = useState(''), [motivo, mudarMotivo] = useState(''), [minimo, mudarMinimo] = useState(String(p.estoque_minimo)), [erro, porErro] = useState('');
   const tentar = async (fazer, aviso = 'Salvo') => { porErro(''); try { await fazer(); await recarregar(); recado(aviso); fechar(); } catch (e) { porErro(e.message); } };
-  const lancar = (tipo) => api('/estoque/' + p.id, { tipo, qtd: numero(qtd), motivo });
+  const chave = useRef({}); // mesma chave enquanto o conteúdo for o mesmo: não lança duas vezes
+  const lancar = (tipo) => {
+    const conteudo = `${qtd}|${motivo}`;
+    if (chave.current.de !== conteudo) chave.current = { de: conteudo, valor: novaChave() };
+    return api('/estoque/' + p.id, { chave: chave.current.valor, tipo, qtd: numero(qtd), motivo });
+  };
   const salvar = () => tentar(async () => {
     if (acao === 'perda' && !motivo.trim()) throw new Error('Diga o motivo. Exemplo: venceu, caiu, estragou.');
     if (acao === 'ligar') numero(qtd); // confere antes de ligar o controle

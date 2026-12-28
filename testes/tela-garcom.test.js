@@ -93,7 +93,7 @@ test('estoque baixo, produto em falta e impressora com problema', async () => {
   const a = await celular({ largura: 360, altura: 640 });
   const produtos = (await a.admin('GET', '/cardapio')).produtos, id = (n) => produtos.find((p) => p.nome === n).id;
   await a.admin('POST', '/ajustes', { estoque_bloquear: '1', letra: 'enorme', palavra_mesa: 'Comanda' });
-  await a.admin('POST', `/estoque/${id('Refrigerante lata')}`, { tipo: 'contagem', qtd: 2 });
+  await a.admin('POST', `/estoque/${id('Refrigerante lata')}`, { chave: 'teste-contagem-1', tipo: 'contagem', qtd: 2 });
   await a.admin('POST', `/cadastro/produtos/${id('Água')}`, { disponivel: false });
   await a.admin('POST', `/cadastro/produtos/${id('Suco natural')}`, { controla_estoque: true });
   await a.pagina.reload(); await a.pagina.getByText('Qual comanda?').waitFor(); await semRolagem(a); await foto(a, 'mesas-360-enorme');
@@ -104,7 +104,7 @@ test('estoque baixo, produto em falta e impressora com problema', async () => {
   await semRolagem(a); await foto(a, 'cardapio-360-enorme');
   await botao(a, 'Conferir pedido (2 itens)').click(); await semRolagem(a); await foto(a, 'conferir-360-enorme');
   // Alguém vende um antes: o aviso aparece e o servidor recusa com uma frase clara
-  await a.admin('POST', `/estoque/${id('Refrigerante lata')}`, { tipo: 'contagem', qtd: 1 }); await a.pagina.getByText('Só tem 1').waitFor();
+  await a.admin('POST', `/estoque/${id('Refrigerante lata')}`, { chave: 'teste-contagem-2', tipo: 'contagem', qtd: 1 }); await a.pagina.getByText('Só tem 1').waitFor();
   await botao(a, 'Enviar para a cozinha').click(); await a.pagina.getByText(/Só tem 1 de Refrigerante lata/).waitFor();
   await botao(a, 'Tirar um Refrigerante lata').click();
   a.servidor.impressao.definirImpressora(async () => { throw new Error('Sem papel'); });

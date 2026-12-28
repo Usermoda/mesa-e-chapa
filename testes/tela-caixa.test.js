@@ -9,7 +9,7 @@ const semRolagem = async (p) => assert.ok(await p.evaluate(() => document.docume
 const botao = (p, nome, exact = true) => p.getByRole('button', { name: nome, exact });
 const usar = async (opcoes, fn) => { const a = await abrir(opcoes); try { a.pagina.setDefaultTimeout(8000); await fn(a, a.pagina); assert.deepEqual(a.erros, []); } finally { await a.fechar(); } };
 // Espera o menu aparecer antes de mudar o endereço (antes disso o aplicativo ainda não escuta a troca de tela)
-const irPara = async (p, tela) => { await p.locator('nav').waitFor(); await p.evaluate((t) => { location.hash = t; }, tela); };
+const irPara = async (p, tela) => { await p.locator('.topo').waitFor(); await p.evaluate((t) => { location.hash = t; }, tela); };
 const abertas = (a) => a.admin('GET', '/vendas/abertas');
 
 test('caixa: quem quer a conta vem primeiro, paga em dinheiro e mostra o troco', () => usar({}, async (a, p) => {
@@ -80,19 +80,20 @@ test('conta: desconto, serviço, trocar mesa, tirar item e cancelar venda', () =
 }));
 
 test('receber: desconto de 100% e item tirado depois de pagar encerram a conta', () => usar({}, async (a, p) => {
-  const [m7, m4] = ['7', '4'].map((n) => p.locator('.caixa-conta', { hasText: `Mesa ${n}` }));
+  const m7 = p.locator('.caixa-conta', { hasText: 'Mesa 7' });
   const contas = await abertas(a), v7 = contas.find((v) => v.mesa === 7), v4 = contas.find((v) => v.mesa === 4);
   await a.admin('POST', `/vendas/${v7.id}/desconto`, { valor: 3600 });
   const pix = (await a.admin('GET', '/cardapio')).formas.find((f) => f.tipo === 'pix').id;
   await a.admin('POST', `/vendas/${v4.id}/pagar`, { chave: 'teste-parte-1', forma_id: pix, recebido: 5600 });
   await a.admin('POST', `/vendas/${v4.id}/itens/${v4.itens.find((i) => i.nome.startsWith('Refri')).id}/cancelar`, { motivo: 'Não quis' });
-  for (const m of [m7, m4]) { await m.click(); await botao(p, 'Receber').click(); await botao(p, 'Encerrar a conta').click(); await m.waitFor({ state: 'detached' }); }
+  await p.locator('.caixa-conta', { hasText: 'Mesa 4' }).waitFor({ state: 'detached' }); // já estava paga: fecha sozinha
+  await m7.click(); await botao(p, 'Receber').click(); await botao(p, 'Encerrar a conta').click(); await m7.waitFor({ state: 'detached' });
   assert.equal((await abertas(a)).length, 0);
 }));
 
 test('caixa: avisa impressora com erro e muito dinheiro na gaveta', () => usar({}, async (a, p) => {
   a.servidor.impressao.definirImpressora(async () => { throw new Error('Sem papel.'); });
-  await a.admin('POST', '/caixa/movimento', { tipo: 'reforco', valor: 60000, motivo: 'Teste' });
+  await a.admin('POST', '/caixa/movimento', { chave: 'teste-reforco-1', tipo: 'reforco', valor: 60000, motivo: 'Teste' });
   await p.locator('.caixa-conta', { hasText: 'Mesa 7' }).click(); await botao(p, 'Imprimir conta').click();
   await p.getByText('Sem papel.').waitFor(); await p.getByText('Tem muito dinheiro na gaveta').waitFor(); await foto(p, 'caixa-avisos');
   await botao(p, 'Já vi').click(); await p.getByText('Não saiu na impressora').waitFor({ state: 'detached' });

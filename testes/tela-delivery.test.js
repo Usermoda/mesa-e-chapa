@@ -16,7 +16,7 @@ const iniciar = async (t, opcoes, tela) => {
   a.semErros = () => assert.deepEqual(a.erros, []);
   // Os testes nunca falam com o aplicativo de verdade
   a.servidor.integracoes.informar = async () => {};
-  await a.pagina.getByRole('navigation', { name: 'Menu' }).waitFor(); await a.ir(tela); return a;
+  await a.pagina.locator('.topo').waitFor(); await a.ir(tela); return a;
 };
 const externo = { canal: 'iFood', id: 'x1', numero: '4821', tipo: 'entrega', cliente: 'Cliente App', telefone: '', endereco: 'Rua A, 1', bairro: 'Centro', taxa: 500, total: 3300, pago_online: 3300, itens: [{ nome: 'X-Burger', codigo: '', qtd: 1, preco: 2800, detalhes: '' }], pagamento: 'Já pago no aplicativo', troco_para: 0, recado: '' };
 

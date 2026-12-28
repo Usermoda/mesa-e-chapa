@@ -66,6 +66,7 @@ function Pedido({ v, acoes }) {
     <div><b>${v.cliente?.nome || 'Cliente'}</b>${v.cliente?.telefone && html`<br />${telefone(v.cliente.telefone)}`}<br /><span class="suave">Pedido feito às ${hora(v.aberta_em)}</span></div>
     <div>${retirada ? html`<b>O cliente vem buscar</b>` : html`<b>${v.bairro}</b><br />${v.endereco}`}</div>
     <div>${itens.map((i) => html`<div key=${i.id}><b>${i.qtd}x</b> ${i.nome}${i.detalhes && html`<div class="suave" style="padding-left:1.6rem">${i.detalhes}</div>`}</div>`)}</div>
+    ${v.recado && html`<div><b>Recado:</b> ${v.recado}</div>`}
     <${Pagamento} v=${v} />
     ${etapa === 'novo' && html`<${Acao} classe="grande largo" fazer=${() => acoes.andar(v, 'cozinha')}>Aceitar pedido<//>`}
     ${etapa === 'cozinha' && !retirada && html`<${Acao} classe="grande largo" fazer=${() => acoes.andar(v, 'rua')}>Saiu para entrega<//>`}

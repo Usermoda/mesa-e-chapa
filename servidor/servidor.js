@@ -23,9 +23,12 @@ const TERMOS = require('./termos');
 const MARCA = require('../marca.json');
 
 const TELAS = path.join(__dirname, '..', 'telas');
-const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json' };
+const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json', '.apk': 'application/vnd.android.package-archive' };
 
 // Quem pode o quê. Cada tipo inclui os que vêm depois dele.
+// O aplicativo Android vem junto com o programa. Rodando sem instalador, ele pode não existir.
+const temApk = () => fs.existsSync(path.join(TELAS, 'baixar', 'Mesa-e-Chapa.apk'));
+
 const NIVEL = { admin: 4, gestor: 3, atendente: 2, garcom: 1 };
 
 // Cadastros simples: colunas que a tela pode gravar e como conferir cada uma
@@ -189,7 +192,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
   // A função recebe { corpo, p (números do endereço), eu, req, busca }
   // =================================================================
   const ROTAS = [
-    ['GET', '/api/inicio', 0, ({ req, eu }) => ({ configurado: banco.config().configurado === '1', local: local(req), termos: TERMOS.versao, config: configPublica(), versao: sistema.versao || 'teste', marca: MARCA.nome, licenca: licenca(),
+    ['GET', '/api/inicio', 0, ({ req, eu }) => ({ configurado: banco.config().configurado === '1', local: local(req), termos: TERMOS.versao, config: configPublica(), versao: sistema.versao || 'teste', marca: MARCA.nome, apk: temApk(), licenca: licenca(),
       eu: eu || null, usuarios: banco.todos('SELECT id, nome, papel FROM funcionarios WHERE ativo = 1 ORDER BY id') })],
     ['GET', '/api/instalar/impressoras', 0, async ({ req }) => { exigir(local(req) && banco.config().configurado !== '1', 'Sem permissão.', 403); return (await sistema.impressoras?.()) || []; }],
     ['POST', '/api/instalar', 0, ({ req, corpo, res }) => {
@@ -358,7 +361,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
       exigir(sistema.escolherPasta, 'Escolha a pasta no computador principal.'); const pasta = await sistema.escolherPasta(); exigir(pasta, 'Nenhuma pasta escolhida.');
       banco.salvarConfig({ pasta_copia: pasta, senha_copia: cofre.guardar(s) }); return copia.fazer();
     }],
-    ['GET', '/api/celulares', 2, async () => { const lista = enderecosRede().map((ip) => `http://${ip}:${servidor.address().port}`); return { enderecos: lista, qr: lista[0] ? await QRCode.toDataURL(lista[0], { width: 320, margin: 2 }) : '' }; }],
+    ['GET', '/api/celulares', 2, async () => { const lista = enderecosRede().map((ip) => `http://${ip}:${servidor.address().port}`); return { enderecos: lista, apk: temApk(), qr: lista[0] ? await QRCode.toDataURL(`${lista[0]}/baixar`, { width: 320, margin: 2 }) : '' }; }],
     ['POST', '/api/celulares/liberar', 4, async () => { exigir(sistema.liberarFirewall, 'Só funciona no Windows.'); await sistema.liberarFirewall(porta); return { ok: true }; }],
     ['GET', '/api/atualizacao', 4, () => sistema.atualizacao?.() || { texto: 'A atualização só funciona no programa instalado.' }],
     ['POST', '/api/atualizacao', 4, async () => { exigir(sistema.procurarAtualizacao, 'A atualização só funciona no programa instalado.'); await sistema.procurarAtualizacao(); return { ok: true }; }],
@@ -392,9 +395,9 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
   });
 
   function arquivo(req, res, caminho) {
-    const alvo = path.normalize(path.join(TELAS, decodeURIComponent(caminho === '/' ? '/index.html' : caminho)));
+    const alvo = path.normalize(path.join(TELAS, decodeURIComponent(caminho === '/' ? '/index.html' : caminho === '/baixar' ? '/baixar.html' : caminho)));
     if (!alvo.startsWith(TELAS + path.sep) || !fs.existsSync(alvo) || !fs.statSync(alvo).isFile()) { res.writeHead(404); return res.end('Não encontrado'); }
-    res.writeHead(200, { 'Content-Type': TIPOS[path.extname(alvo)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    res.writeHead(200, { 'Content-Type': TIPOS[path.extname(alvo)] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'Content-Length': fs.statSync(alvo).size });
     fs.createReadStream(alvo).pipe(res);
   }
 

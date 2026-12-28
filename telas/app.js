@@ -1,7 +1,8 @@
 // =====================================================================
 // COMEÇO DE TUDO: decide qual tela mostrar para cada pessoa
 // =====================================================================
-import { html, render, useState, useEffect, useCallback, App, api, pode, PAPEIS, recado } from '/base.js';
+import { html, render, useState, useEffect, useRef, useCallback, App, api, pode, PAPEIS, recado } from '/base.js';
+import { Convite } from '/convite.js';
 import { Instalacao } from '/paginas/instalacao.js';
 import { Entrar, CriarSenha } from '/paginas/entrar.js';
 import { Garcom } from '/paginas/garcom.js';
@@ -35,7 +36,15 @@ function sobreCor(cor) {
   return 1.05 / (l + 0.05) >= (l + 0.05) / 0.055 ? '#FFFFFF' : '#17211C';
 }
 
+// popover = o navegador mostra por cima de tudo, até de uma janela aberta
+function Recado({ texto, erro }) {
+  const ref = useRef();
+  useEffect(() => { ref.current.showPopover?.(); }, []);
+  return html`<div ref=${ref} popover="manual" class=${'recado' + (erro ? ' erro' : '')} role=${erro ? 'alert' : 'status'}>${texto}</div>`;
+}
+
 function Principal() {
+  const [menuAberto, abrirMenu] = useState(false); // só no celular, onde o menu fica recolhido
   const [inicio, mudarInicio] = useState(null);
   const [erro, mudarErro] = useState('');
   const [tela, mudarTela] = useState(location.hash.slice(1));
@@ -49,7 +58,7 @@ function Principal() {
     recarregarTudo();
     const saiu = () => mudarInicio((i) => i && { ...i, eu: null });
     const hash = () => mudarTela(location.hash.slice(1));
-    let relogio; const mostrar = (e) => { clearTimeout(relogio); mudarAviso(e.detail); relogio = setTimeout(() => mudarAviso(null), e.detail.erro ? 6000 : 3000); };
+    let relogio; const mostrar = (e) => { clearTimeout(relogio); mudarAviso({ ...e.detail, vez: Date.now() }); relogio = setTimeout(() => mudarAviso(null), e.detail.erro ? 6000 : 3000); };
     window.addEventListener('saiu', saiu); window.addEventListener('hashchange', hash); window.addEventListener('recado', mostrar);
     return () => { window.removeEventListener('saiu', saiu); window.removeEventListener('hashchange', hash); window.removeEventListener('recado', mostrar); };
   }, []);
@@ -73,7 +82,7 @@ function Principal() {
     raiz.className = 'letra-' + c.letra; document.title = c.nome_programa;
   }, [inicio]);
 
-  const pedacoAviso = aviso && html`<div class=${'recado' + (aviso.erro ? ' erro' : '')} role=${aviso.erro ? 'alert' : 'status'}>${aviso.texto}</div>`;
+  const pedacoAviso = aviso && html`<${Recado} key=${aviso.vez} ...${aviso} />`;
   if (!inicio) return html`<div class="centro">${erro ? html`<p class="aviso erro">${erro}</p>` : 'Abrindo...'}</div>`;
 
   const { eu, config } = inicio;
@@ -89,10 +98,13 @@ function Principal() {
     const menu = MENU.filter(([, , papel, , ligado]) => pode(eu, papel) && (!ligado || config[ligado] === '1'));
     const atual = menu.find(([id]) => id === tela.split('/')[0]) || menu[0]; const Tela = atual[3];
     corpo = html`<header class="topo"><span class="marca">${config.logo && html`<img src=${config.logo} alt="" />`}${config.nome_restaurante}</span>
-      <nav class="linha quebra" aria-label="Menu" style="gap:.4rem">${menu.map(([id, nome]) => html`<button class="escolha" aria-current=${id === atual[0] ? 'page' : undefined} onClick=${() => ir(id)}>${nome}</button>`)}</nav>
-      <button class="escolha" onClick=${() => sair().catch((e) => recado(e.message, true))} aria-label=${`Sair. Você é ${eu.nome}, ${PAPEIS[eu.papel]}`}>${eu.nome}: sair</button></header>
+      <button class="escolha so-celular" aria-expanded=${menuAberto} onClick=${() => abrirMenu(!menuAberto)}>${menuAberto ? 'Fechar menu' : `Menu: ${atual[1]}`}</button>
+      <nav class=${'linha quebra' + (menuAberto ? '' : ' recolhido')} aria-label="Menu" style="gap:.4rem">${menu.map(([id, nome]) => html`<button class="escolha" aria-current=${id === atual[0] ? 'page' : undefined} onClick=${() => { ir(id); abrirMenu(false); }}>${nome}</button>`)}</nav>
+      <button class=${'escolha' + (menuAberto ? '' : ' recolhido')} onClick=${() => sair().catch((e) => recado(e.message, true))} aria-label=${`Sair. Você é ${eu.nome}, ${PAPEIS[eu.papel]}`}>${eu.nome}: sair</button></header>
       <main class="conteudo"><${Tela} key=${atual[0]} /></main>`;
   }
-  return html`<${App.Provider} value=${app}>${semRede && html`<div class="sem-rede" role="alert">Sem conexão com o caixa. Tentando de novo...</div>`}${corpo}${pedacoAviso}<//>`;
+  return html`<${App.Provider} value=${app}>${semRede && html`<div class="sem-rede" role="alert">Sem conexão com o caixa. Tentando de novo...</div>`}${corpo}${inicio.configurado && html`<${Convite} nome=${config.nome_programa} apk=${inicio.apk} />`}${pedacoAviso}<//>`;
 }
-render(html`<${Principal} />`, document.getElementById('app'));
+const lugar = document.getElementById('app');
+lugar.textContent = ''; // tira o "Abrindo..."
+render(html`<${Principal} />`, lugar);

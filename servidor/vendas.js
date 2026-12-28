@@ -8,7 +8,7 @@ const { exigir, texto, inteiro, chave: validarChave } = require('./util');
 function criarVendas(banco, impressao, fiscal, estoque) {
   const { um, todos, executar, transacao } = banco;
   const anotar = (eu, acao, detalhe = '') => executar('INSERT INTO registro (em, funcionario_id, acao, detalhe) VALUES (?,?,?,?)', agora(), eu.id, acao, detalhe);
-  const ligado = (chave, nome) => exigir(banco.config()[chave] === '1', `${nome} está desligado em Personalizar.`);
+  const ligado = (chave, nome) => exigir(banco.config()[chave] === '1', `${nome} está desligado em Ajustes.`);
 
   // ---------- Ler uma venda já com as contas feitas ----------
   function ler(id) {
@@ -17,6 +17,7 @@ function criarVendas(banco, impressao, fiscal, estoque) {
     v.itens = todos('SELECT id, produto_id, nome, preco, qtd, detalhes, cancelado_em, motivo FROM venda_itens WHERE venda_id = ? ORDER BY id', id);
     v.pagamentos = todos(`SELECT p.id, p.valor, p.troco, p.em, f.nome AS forma, f.tipo FROM pagamentos p JOIN formas_pagamento f ON f.id = p.forma_id
       WHERE p.venda_id = ? AND p.estornado_em IS NULL ORDER BY p.id`, id);
+    v.recado = todos("SELECT recado FROM envios WHERE venda_id = ? AND recado <> '' ORDER BY id", id).map((e) => e.recado).join('. ');
     v.cliente = v.cliente_id ? um('SELECT id, nome, telefone FROM clientes WHERE id = ?', v.cliente_id)
       : v.cliente_nome ? { nome: v.cliente_nome, telefone: v.cliente_telefone } : null;
     v.subtotal = v.itens.reduce((s, i) => s + (i.cancelado_em ? 0 : i.preco * i.qtd), 0);
@@ -114,7 +115,7 @@ function criarVendas(banco, impressao, fiscal, estoque) {
       exigir(caixa, 'Abra o caixa antes de receber.', 409);
       const forma = um('SELECT * FROM formas_pagamento WHERE id = ? AND ativo = 1', inteiro(dados.forma_id, 'forma de pagamento', 1));
       exigir(forma, 'Escolha como vai pagar.');
-      if (v.total === 0 && v.itens.some((i) => !i.cancelado_em)) return encerrar(id); // conta com 100% de desconto
+      if (v.total === 0 && v.itens.some((i) => !i.cancelado_em)) return tentarEncerrar(id); // conta com 100% de desconto
       exigir(v.falta > 0, 'Não há nada para receber nesta conta.');
       const recebido = inteiro(dados.recebido, 'valor recebido', 1);
       // Só dinheiro tem troco. Cartão e Pix não podem passar do que falta.
@@ -167,6 +168,7 @@ function criarVendas(banco, impressao, fiscal, estoque) {
       if (v.tipo !== 'balcao') impressao.cancelamento(itemId);
       // Mesa sem nenhum item volta a ficar livre
       if (v.tipo === 'mesa' && !depois.itens.some((x) => !x.cancelado_em)) executar("UPDATE vendas SET status = 'cancelada', encerrada_em = ?, motivo_cancelamento = 'Todos os itens cancelados' WHERE id = ?", agora(), vendaId);
+      else if (v.pagamentos.length) return tentarEncerrar(vendaId); // o que sobrou já estava pago
       return ler(vendaId);
     });
   }
@@ -307,11 +309,12 @@ function criarVendas(banco, impressao, fiscal, estoque) {
   }
   function movimentar(dados, eu) {
     return transacao(() => {
+      if (um('SELECT 1 FROM caixa_movimentos WHERE chave = ?', validarChave(dados.chave))) return caixaAberto(); // o Wi-Fi repetiu o envio
       const c = caixaAberto(); exigir(c, 'O caixa está fechado.', 409);
       exigir(['retirada', 'reforco'].includes(dados.tipo), 'Tipo inválido.');
       inteiro(dados.valor, 'valor', 1);
       exigir(dados.tipo === 'reforco' || dados.valor <= c.na_gaveta, 'Não há tanto dinheiro na gaveta.');
-      executar('INSERT INTO caixa_movimentos (caixa_id, tipo, valor, motivo, funcionario_id, em) VALUES (?,?,?,?,?,?)', c.id, dados.tipo, dados.valor, texto(dados.motivo, 'Motivo'), eu.id, agora());
+      executar('INSERT INTO caixa_movimentos (caixa_id, tipo, valor, motivo, funcionario_id, em, chave) VALUES (?,?,?,?,?,?,?)', c.id, dados.tipo, dados.valor, texto(dados.motivo, 'Motivo'), eu.id, agora(), dados.chave);
       return caixaAberto();
     });
   }

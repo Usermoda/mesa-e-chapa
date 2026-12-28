@@ -1,6 +1,6 @@
 // =====================================================================
 // INTEGRAÇÕES: iFood, 99Food e Uber Direct
-// Ficam DESLIGADAS até o gerente preencher os dados em Personalizar.
+// Ficam DESLIGADAS até o gerente preencher os dados em Ajustes.
 //
 // Como funciona o iFood e a 99Food:
 //   1. a cada 30 segundos perguntamos "tem novidade?" (polling);
@@ -12,7 +12,7 @@
 // empresa, conferindo os endereços abaixo na documentação oficial.
 // =====================================================================
 const { agora } = require('./banco');
-const { exigir, texto } = require('./util');
+const { Aviso, exigir, texto } = require('./util');
 
 const CANAIS = {
   ifood: {
@@ -71,20 +71,24 @@ function criarIntegracoes(banco, vendas, avisar, { buscar = fetch, intervalo = 3
   const ligada = (canal) => !!banco.um('SELECT 1 FROM integracoes WHERE canal = ? AND ativo = 1', canal);
   const porNome = (nome) => Object.keys(CANAIS).find((k) => CANAIS[k].nome === nome);
 
+  // Sem internet, a mensagem precisa ser clara para quem está no balcão
+  const pedir = async (url, opcoes) => {
+    try { return await buscar(url, opcoes); } catch { throw new Aviso('Sem resposta do aplicativo. Confira a internet e tente de novo.', 502); }
+  };
   async function chamar(canal, metodo, rota, corpo, repetir = true) {
     const c = credenciais(canal), def = CANAIS[canal], base = def.base(c).replace(/\/+$/, '');
     let t = tokens.get(canal);
     if (!t || t.vence < Date.now()) {
-      const r = await buscar(base + def.rotas.token, { method: 'POST', body: new URLSearchParams(def.corpoToken(c)), signal: AbortSignal.timeout(15_000) });
-      if (!r.ok) throw new Error(`Não aceitou os dados de acesso (código ${r.status}).`);
+      const r = await pedir(base + def.rotas.token, { method: 'POST', body: new URLSearchParams(def.corpoToken(c)), signal: AbortSignal.timeout(15_000) });
+      if (!r.ok) throw new Aviso(`Não aceitou os dados de acesso (código ${r.status}).`);
       const j = await r.json();
       t = { valor: j.accessToken || j.access_token, vence: Date.now() + (Number(j.expiresIn || j.expires_in || 3600) - 60) * 1000 };
       tokens.set(canal, t);
     }
-    const r = await buscar(base + rota, { method: metodo, signal: AbortSignal.timeout(15_000), body: corpo ? JSON.stringify(corpo) : undefined,
+    const r = await pedir(base + rota, { method: metodo, signal: AbortSignal.timeout(15_000), body: corpo ? JSON.stringify(corpo) : undefined,
       headers: { Authorization: `Bearer ${t.valor}`, ...(corpo ? { 'Content-Type': 'application/json' } : {}), ...(c.loja ? { 'x-polling-merchants': c.loja } : {}) } });
     if (r.status === 401 && repetir) { tokens.delete(canal); return chamar(canal, metodo, rota, corpo, false); }
-    if (!r.ok) throw new Error(`O aplicativo respondeu com erro ${r.status}.`);
+    if (!r.ok) throw new Aviso(`O aplicativo respondeu com erro ${r.status}.`, 502);
     const t2 = await r.text();
     return t2 ? JSON.parse(t2) : null;
   }

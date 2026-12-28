@@ -4,16 +4,16 @@
 // quem mexeu, quando e por quê. A quantidade é sempre número inteiro.
 // =====================================================================
 const { agora } = require('./banco');
-const { exigir, texto, inteiro } = require('./util');
+const { exigir, texto, inteiro, chave: validarChave } = require('./util');
 
 function criarEstoque(banco) {
   const { um, todos, executar, transacao } = banco;
 
   // Grava o movimento e atualiza o saldo do produto
-  function mover(produto, tipo, qtd, { motivo = '', item = null, quem = null } = {}) {
+  function mover(produto, tipo, qtd, { motivo = '', item = null, quem = null, chave = null } = {}) {
     executar('UPDATE produtos SET estoque = estoque + ? WHERE id = ?', qtd, produto);
     const saldo = um('SELECT estoque FROM produtos WHERE id = ?', produto).estoque;
-    executar('INSERT INTO estoque_movimentos (produto_id, tipo, qtd, saldo, motivo, item_id, funcionario_id, em) VALUES (?,?,?,?,?,?,?,?)', produto, tipo, qtd, saldo, motivo, item, quem, agora());
+    executar('INSERT INTO estoque_movimentos (produto_id, tipo, qtd, saldo, motivo, item_id, funcionario_id, em, chave) VALUES (?,?,?,?,?,?,?,?,?)', produto, tipo, qtd, saldo, motivo, item, quem, agora(), chave);
   }
 
   // Venda: tira do estoque. "obrigar" = não deixa vender mais do que tem.
@@ -34,12 +34,13 @@ function criarEstoque(banco) {
   function lancar(produtoId, d, eu) {
     return transacao(() => {
       const p = um('SELECT * FROM produtos WHERE id = ? AND ativo = 1', produtoId);
+      if (um('SELECT 1 FROM estoque_movimentos WHERE chave = ?', validarChave(d.chave))) return p; // o Wi-Fi repetiu o envio
       exigir(p, 'Produto não encontrado.', 404);
       exigir(p.controla_estoque, 'Ligue o controle de estoque deste produto primeiro.');
       exigir(['entrada', 'perda', 'contagem'].includes(d.tipo), 'Escolha o que aconteceu.');
       const qtd = inteiro(d.qtd, 'quantidade', d.tipo === 'contagem' ? 0 : 1, 1_000_000);
       const motivo = texto(d.motivo, 'Motivo', 120, d.tipo === 'perda');
-      mover(p.id, d.tipo, d.tipo === 'entrada' ? qtd : d.tipo === 'perda' ? -qtd : qtd - p.estoque, { motivo, quem: eu.id });
+      mover(p.id, d.tipo, d.tipo === 'entrada' ? qtd : d.tipo === 'perda' ? -qtd : qtd - p.estoque, { motivo, quem: eu.id, chave: d.chave });
       return um('SELECT id, nome, estoque, estoque_minimo FROM produtos WHERE id = ?', p.id);
     });
   }

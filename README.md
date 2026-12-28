@@ -1,1 +1,34 @@
-# mesa-e-chapa
+# Mesa e Chapa
+
+Sistema simples para restaurantes e lancherias: garçom no celular, caixa, balcão, delivery, estoque e relatórios.
+Tudo funciona **dentro do restaurante**, sem depender da internet. Um computador com Windows guarda os dados e os celulares falam com ele pelo Wi-Fi.
+
+## Instalar
+
+1. Em [Releases](https://github.com/Usermoda/mesa-e-chapa/releases), baixe **Mesa-e-Chapa-Instalador** e abra no computador do caixa.
+2. Siga os 6 passos da tela. O banco de dados já vem junto.
+3. No último passo, aponte a câmera do celular para o código. Dá para baixar o aplicativo Android ou usar direto no navegador.
+
+O passo a passo completo está em [docs/instalacao.md](docs/instalacao.md).
+
+## Para programar
+
+Precisa do [Node.js](https://nodejs.org) 22 ou mais novo.
+
+```
+npm ci              # baixa o que o projeto usa
+npm start           # abre o programa
+npm run servidor    # liga só o servidor: abra http://localhost:8090
+npm run teste       # roda todos os testes
+```
+
+| Pasta | O que tem |
+|---|---|
+| `servidor/` | Regras e banco de dados (SQLite). Comece por `vendas.js` |
+| `telas/` | O que aparece na tela, uma página por arquivo em `telas/paginas/` |
+| `electron/` | Programa do Windows: janela, impressora, atualização |
+| `android/` | Aplicativo Android |
+| `testes/` | Testes automáticos |
+| `docs/` | [Como funciona](docs/como-funciona.md), [instalação](docs/instalacao.md), [Android](docs/celular-android.md), [publicar versão](docs/publicar-versao.md) |
+
+Todos os direitos reservados. O código está visível, mas não é de uso livre.

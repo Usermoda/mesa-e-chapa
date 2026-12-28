@@ -63,7 +63,7 @@ test('mesa: pedido, cozinha, conta, pagamento com troco e fechamento', async () 
   v = await m.vendedor('POST', `/vendas/${v.id}/pagar`, pagar); // toque duplo
   assert.equal(v.status, 'paga'); assert.equal(v.pagamentos.length, 2); assert.equal(v.pagamentos[1].troco, 5700);
   assert.equal((await m.garcom('GET', '/mesas'))[3].venda_id, null);
-  await m.vendedor('POST', '/caixa/movimento', { tipo: 'retirada', valor: 5000, motivo: 'Troco' });
+  await m.vendedor('POST', '/caixa/movimento', { chave: chave(), tipo: 'retirada', valor: 5000, motivo: 'Troco' });
   assert.equal((await m.vendedor('GET', '/caixa')).na_gaveta, null); // fechamento às cegas
   const f = await m.vendedor('POST', '/caixa/fechar', { contado: 19000 });
   assert.equal(f.esperado, 20000 + 4300 - 5000);
@@ -116,6 +116,21 @@ test('delivery por bairro, balcão e dados do cliente', async () => {
   await m.vendedor('POST', `/vendas/${b.id}/pagar`, { chave: chave(), forma_id: m.forma('Pix'), recebido: 500, cpf_nota: '111.111.111-11' }, 400);
   b = await m.vendedor('POST', `/vendas/${b.id}/pagar`, { chave: chave(), forma_id: m.forma('Pix'), recebido: 500 }); assert.equal(b.status, 'paga');
   await m.espera(); assert.equal(m.papeis.length, antes + 2);
+  await m.s.fechar();
+});
+
+test('conta grátis e item cancelado depois de pagar parte', async () => {
+  const m = await montar(); await m.vendedor('POST', '/caixa/abrir', { valor: 0 });
+  const forma_id = m.forma('Pix'), itens = [{ produto_id: m.prod('Pudim').id, qtd: 1 }];
+  const cli = await m.vendedor('POST', '/clientes', { nome: 'Cliente Exemplo', telefone: '51900000000' });
+  let v = await m.vendedor('POST', '/vendas', { chave: chave(), tipo: 'retirada', cliente_id: cli.id, forma_id, itens, recado: 'Sem calda' });
+  assert.equal(v.recado, 'Sem calda');
+  await m.admin('POST', `/vendas/${v.id}/desconto`, { valor: v.total });
+  v = await m.vendedor('POST', `/vendas/${v.id}/pagar`, { chave: chave(), forma_id, recebido: 1 }); assert.equal(v.status, 'aberta', 'ainda não foi entregue');
+  v = await m.vendedor('POST', `/entregas/${v.id}`, { para: 'entregue' }); assert.equal(v.status, 'paga');
+  v = await m.garcom('POST', '/mesas/1/pedido', { chave: chave(), itens: [...itens, { produto_id: m.prod('Água').id, qtd: 1 }] });
+  await m.vendedor('POST', `/vendas/${v.id}/pagar`, { chave: chave(), forma_id, recebido: 1400 });
+  v = await m.vendedor('POST', `/vendas/${v.id}/itens/${v.itens[1].id}/cancelar`, { motivo: 'Desistiu' }); assert.equal(v.status, 'paga');
   await m.s.fechar();
 });
 
@@ -189,18 +204,19 @@ test('iFood e 99Food com servidor de mentira', async () => {
 
 test('estoque: baixa na venda, bloqueia, devolve e registra', async () => {
   const m = await montar(); const id = m.prod('Pudim').id;
-  await m.admin('POST', `/estoque/${id}`, { tipo: 'entrada', qtd: 5 }, 400); // ainda não controla
+  await m.admin('POST', `/estoque/${id}`, { chave: chave(), tipo: 'entrada', qtd: 5 }, 400); // ainda não controla
   await m.admin('POST', `/cadastro/produtos/${id}`, { controla_estoque: true, estoque_minimo: 2 });
-  await m.vendedor('POST', `/estoque/${id}`, { tipo: 'entrada', qtd: 5 }, 403);
-  await m.admin('POST', `/estoque/${id}`, { tipo: 'entrada', qtd: 5 });
+  await m.vendedor('POST', `/estoque/${id}`, { chave: chave(), tipo: 'entrada', qtd: 5 }, 403);
+  await m.admin('POST', `/estoque/${id}`, { chave: chave(), tipo: 'entrada', qtd: 5 });
   const pedir = (qtd, status) => m.garcom('POST', '/mesas/1/pedido', { chave: chave(), itens: [{ produto_id: id, qtd }] }, status);
+  const repete = { chave: chave(), tipo: 'entrada', qtd: 1 }; await m.admin('POST', `/estoque/${id}`, repete); await m.admin('POST', `/estoque/${id}`, repete); await m.admin('POST', `/estoque/${id}`, { chave: chave(), tipo: 'perda', qtd: 1, motivo: 'Teste' });
   await pedir(6, 400); const v = await pedir(4);
   const saldo = async () => (await m.garcom('GET', '/cardapio')).produtos.find((p) => p.id === id).estoque;
   assert.equal(await saldo(), 1); await pedir(1); assert.equal(await saldo(), 0); await pedir(1, 400);
   await m.vendedor('POST', `/vendas/${v.id}/itens/${v.itens[0].id}/cancelar`, { motivo: 'Desistiu' }); assert.equal(await saldo(), 4);
   await m.admin('POST', `/vendas/${v.id}/cancelar`, { motivo: 'Engano' }); assert.equal(await saldo(), 5); // não devolve duas vezes
-  await m.admin('POST', `/estoque/${id}`, { tipo: 'perda', qtd: 1 }, 400); await m.admin('POST', `/estoque/${id}`, { tipo: 'perda', qtd: 1, motivo: 'Caiu' });
-  await m.admin('POST', `/estoque/${id}`, { tipo: 'contagem', qtd: 2 }); const l = await m.admin('GET', '/estoque');
+  await m.admin('POST', `/estoque/${id}`, { chave: chave(), tipo: 'perda', qtd: 1 }, 400); await m.admin('POST', `/estoque/${id}`, { chave: chave(), tipo: 'perda', qtd: 1, motivo: 'Caiu' });
+  await m.admin('POST', `/estoque/${id}`, { chave: chave(), tipo: 'contagem', qtd: 2 }); const l = await m.admin('GET', '/estoque');
   assert.equal(l.produtos[0].estoque, 2); assert.equal(l.produtos[0].baixo, 1); assert.equal(l.movimentos[0].qtd, -2);
   await m.admin('POST', '/ajustes', { estoque_bloquear: '0' }); await pedir(3); assert.equal(await saldo(), -1);
   await m.s.fechar();

@@ -3,3 +3,4 @@ release/
 dados/
 *.db
 *.db-*
+telas/baixar/

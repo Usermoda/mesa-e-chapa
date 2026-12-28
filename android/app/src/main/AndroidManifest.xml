@@ -27,6 +27,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Botão "Já instalei, abrir agora" da página /baixar: mesaechapa://vincular?endereco=http://192.168.0.10:8090 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="mesaechapa" android:host="vincular" />
+            </intent-filter>
         </activity>
     </application>
 </manifest>

@@ -65,9 +65,10 @@ for (const [tamanho, largura, altura] of [['grande', 1280, 860], ['pequena', 360
 
     // Se a página recarregar, as senhas somem e dá para concluir
     await p.reload(); await titulo(p, 'Conecte os celulares'); assert.equal(await p.locator('.instalacao-pin').count(), 0);
-    await botao(p, 'Começar a usar').click(); await p.getByRole('navigation', { name: 'Menu' }).waitFor(); assert.equal(new URL(p.url()).hash, '');
+    await botao(p, 'Começar a usar').click(); await p.locator('.topo').waitFor(); assert.equal(new URL(p.url()).hash, '');
 
     // O Garçom entra com a senha provisória
+    if (await botao(p, /^Menu:/).isVisible()) await botao(p, /^Menu:/).click(); // no celular o menu fica recolhido
     await p.getByRole('button', { name: /^Sair/ }).click(); await p.getByRole('button', { name: /Garçom/ }).click();
     await digitar(p, senhas[1]); await botao(p, 'Entrar').click(); await titulo(p, 'Olá, Garçom! Crie a sua senha');
     assert.deepEqual(a.erros, []);
@@ -86,7 +87,7 @@ test('termos: só continua com o aceite, que fica gravado', async (t) => {
   await p.getByRole('button', { name: 'Cardápio vazio' }).click();
   // Se o envio falhar, a tela avisa e deixa tentar de novo
   await p.route('**/api/instalar', (r) => r.abort(), { times: 1 }); await botao(p, 'Salvar e continuar').click(); await alerta(p, 'Sem conexão');
-  await botao(p, 'Salvar e continuar').click(); await botao(p, 'Já anotei, começar a usar').click(); await p.getByRole('navigation', { name: 'Menu' }).waitFor();
+  await botao(p, 'Salvar e continuar').click(); await botao(p, 'Já anotei, começar a usar').click(); await p.locator('.topo').waitFor();
   assert.equal(a.servidor.banco.um('SELECT versao FROM aceites').versao, '1.0'); assert.equal(a.servidor.banco.um('SELECT COUNT(*) AS n FROM produtos').n, 0);
   assert.deepEqual(a.erros, []);
 });
@@ -118,7 +119,7 @@ test('entrar: senha errada, espera de 1 minuto e teclado do computador', async (
   // Outra pessoa continua entrando normalmente, misturando toque e teclado
   await botao(p, 'Voltar').click(); await p.getByRole('button', { name: /Admin/ }).click();
   await botao(p, '1').click(); await p.keyboard.type('234'); await p.keyboard.press('Enter');
-  await p.getByRole('navigation', { name: 'Menu' }).waitFor(); assert.deepEqual(a.erros, []);
+  await p.locator('.topo').waitFor(); assert.deepEqual(a.erros, []);
 });
 
 test('criar senha no primeiro acesso, no celular e com letra enorme', async (t) => {

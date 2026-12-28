@@ -19,7 +19,7 @@ async function abrir({ papel = 'admin', largura = 1280, altura = 800, instalar =
     if (movimento) { // restaurante em funcionamento
       const pr = (await admin('GET', '/cardapio')).produtos, id = (n) => pr.find((p) => p.nome === n).id; let k = 0; const chave = () => `apoio-${String(++k).padStart(5, '0')}`;
       await admin('POST', '/caixa/abrir', { valor: 20000 });
-      await admin('POST', `/cadastro/produtos/${id('Refrigerante lata')}`, { controla_estoque: true, estoque_minimo: 12 }); await admin('POST', `/estoque/${id('Refrigerante lata')}`, { tipo: 'entrada', qtd: 13, motivo: 'Compra' });
+      await admin('POST', `/cadastro/produtos/${id('Refrigerante lata')}`, { controla_estoque: true, estoque_minimo: 12 }); await admin('POST', `/estoque/${id('Refrigerante lata')}`, { chave: chave(), tipo: 'entrada', qtd: 13, motivo: 'Compra' });
       await admin('POST', '/mesas/4/pedido', { chave: chave(), itens: [{ produto_id: id('X-Burger'), qtd: 2 }, { produto_id: id('Refrigerante lata'), qtd: 2 }] });
       await admin('POST', '/mesas/7/pedido', { chave: chave(), itens: [{ produto_id: id('À la minuta'), qtd: 1 }] }); await admin('POST', '/mesas/7/conta', {});
       const b = (await admin('GET', '/bairros'))[0]; const c = await admin('POST', '/clientes', { nome: 'Cliente Exemplo', telefone: '51900000000', endereco: { rua: 'Rua de Exemplo', numero: '100', bairro_id: b.id, referencia: 'Casa azul' } });

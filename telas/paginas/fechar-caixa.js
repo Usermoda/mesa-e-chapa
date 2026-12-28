@@ -3,7 +3,7 @@
 // Com o "fechamento às cegas" ligado, o atendente conta a gaveta sem ver
 // quanto deveria ter. O servidor manda esses valores vazios (null).
 // =====================================================================
-import { html, useState, api, useDados, reais, centavos, dataHora, hora, recado, Acao, Campo, CampoDinheiro, Janela, Espera } from '/base.js';
+import { html, useRef, useState, novaChave, api, useDados, reais, centavos, dataHora, hora, recado, Acao, Campo, CampoDinheiro, Janela, Espera } from '/base.js';
 import { AbrirCaixa, comErro, Erro } from '/paginas/receber.js';
 import { ConfigurarImpressoraAqui } from '/paginas/impressao-celular.js';
 
@@ -55,10 +55,12 @@ export function FecharCaixa() {
 // ---------- Retirada (sangria) e reforço ----------
 function Movimento({ tipo, fechar, recarregar }) {
   const [texto, mudarTexto] = useState(''); const [motivo, mudarMotivo] = useState(''); const [erro, mudarErro] = useState('');
+  const chave = useRef({}); // mesma chave enquanto o conteúdo for o mesmo: não grava duas vezes
   const valor = centavos(texto), tirar = tipo === 'retirada';
   const salvar = comErro(mudarErro, async () => {
-    try { await api('/caixa/movimento', { tipo, valor, motivo: motivo.trim() }); }
-    catch (e) { if (!e.status) throw new Error('A conexão caiu. Antes de tentar de novo, feche esta janela e veja se o valor já aparece na lista.'); throw e; }
+    const conteudo = `${valor}|${motivo.trim()}`;
+    if (chave.current.de !== conteudo) chave.current = { de: conteudo, valor: novaChave() };
+    await api('/caixa/movimento', { chave: chave.current.valor, tipo, valor, motivo: motivo.trim() });
     recado(tirar ? 'Retirada gravada.' : 'Reforço gravado.'); fechar(); recarregar();
   });
   return html`<${Janela} titulo=${tirar ? 'Retirar dinheiro' : 'Colocar dinheiro'} fechar=${fechar}>

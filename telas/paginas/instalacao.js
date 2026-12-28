@@ -11,7 +11,7 @@ const PASSOS = [
   ['Senha do Admin', 'Crie a senha do Admin', 'O Admin é quem manda no sistema. Guarde bem esta senha.'],
   ['Impressoras', 'Escolha as impressoras', 'Se ainda não tem, pode continuar sem elas.'],
   ['Cardápio', 'Como quer começar?', 'Depois você muda o cardápio em Ajustes.'],
-  ['Celulares', 'Conecte os celulares', 'Não precisa instalar nada no celular.'],
+  ['Celulares', 'Conecte os celulares', 'Um código coloca o sistema em cada celular.'],
 ];
 const NA_REDE = '@rede'; // valor da opção "impressora na rede"
 
@@ -194,8 +194,8 @@ function Celulares({ provisorias }) {
       <p class="aviso">Elas aparecem só agora. Se perder, o Admin gera outra em Ajustes.</p></section>`}
     <section class="cartao coluna" aria-label="Conectar os celulares" style="gap:1.2rem">
       ${!dados ? html`<${Espera} erro=${erro} />` : dados.qr ? html`<div class="linha quebra" style="gap:1.5rem"><img class="instalacao-qr" src=${dados.qr} alt="QR code para abrir o sistema no celular" />
-        <div class="cresce" style="flex-basis:15rem"><ol><li>Ligue o celular no Wi-Fi do restaurante.</li><li>Aponte a câmera para o quadrado.</li><li>Toque no seu nome e digite a senha.</li></ol></div></div>
-        <p>Ou digite no navegador do celular: <b style="overflow-wrap:anywhere">${dados.enderecos[0]}</b></p>`
+        <div class="cresce" style="flex-basis:15rem"><ol><li>Ligue o celular no Wi-Fi do restaurante.</li><li>Aponte a câmera para o quadrado.</li><li>${dados.apk ? 'Baixe o aplicativo e toque em “Já instalei, abrir agora”.' : 'Toque em “Usar no navegador”.'}</li><li>Toque no seu nome e digite a senha.</li></ol></div></div>
+        <p>Ou digite no navegador do celular: <b style="overflow-wrap:anywhere">${dados.enderecos[0]}/baixar</b></p>`
       : html`<p class="aviso">Este computador está sem rede. Ligue o Wi-Fi ou o cabo e procure de novo.</p><${Acao} classe="claro" fazer=${recarregar}>Procurar de novo<//>`}
       ${liberado ? html`<p class="forte" role="status">Pronto, os celulares estão liberados.</p>`
         : html`<div class="linha quebra"><span class="cresce" style="flex-basis:15rem">O celular não abriu? Libere aqui. Se o Windows perguntar, responda Sim.</span><${Acao} classe="claro" fazer=${async () => { await api('/celulares/liberar', {}); mudarLiberado(true); }}>Liberar os celulares<//></div>`}

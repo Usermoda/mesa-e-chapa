@@ -1,24 +1,14 @@
-# Monta o aplicativo Android (APK).
-# - Em cada mudança na pasta android/: o APK fica em Actions > (a execução) > Artifacts.
-# - Ao criar a tag v0.1.0 (igual à versão do package.json): vai para a mesma Release do instalador.
+# Monta o aplicativo Android (APK). Quem chama este arquivo é o instalador.yml,
+# porque o APK vai DENTRO do programa do Windows, para o celular baixar dele.
 # Com a chave do dono cadastrada nos segredos sai "Mesa-e-Chapa.apk".
 # Sem ela sai "Mesa-e-Chapa-teste.apk". Veja docs/celular-android.md.
 name: Aplicativo Android
 
 on:
-  push:
-    branches: [main]
-    tags: ['v*']
-    paths: ['android/**', '.github/workflows/android.yml'] # não vale para tags: elas sempre rodam
-  pull_request:
-    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_call:
 
 permissions:
   contents: read
-
-concurrency:
-  group: android-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   montar:
@@ -76,28 +66,3 @@ jobs:
           name: aplicativo-android
           path: apk/*.apk
           if-no-files-found: error
-
-  publicar:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: montar
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    permissions:
-      contents: write # só este passo pode escrever: é ele que anexa o APK na Release
-    env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      GH_REPO: ${{ github.repository }}
-      TAG: ${{ github.ref_name }}
-    steps:
-      - uses: actions/download-artifact@v8
-        with: { name: aplicativo-android, path: apk }
-      # Uma Release sem o instalador do Windows atrapalha a atualização automática dos programas.
-      # Por isso damos até 30 minutos para o instalador.yml criar a dele antes de criar uma aqui.
-      - name: Esperar a Release, ou criar se ela não aparecer
-        run: |
-          for i in $(seq 60); do
-            gh release view "$TAG" > /dev/null 2>&1 && exit 0
-            sleep 30
-          done
-          gh release create "$TAG" --verify-tag --title "Mesa e Chapa $TAG" --generate-notes || gh release view "$TAG"
-      - run: gh release upload "$TAG" apk/*.apk --clobber

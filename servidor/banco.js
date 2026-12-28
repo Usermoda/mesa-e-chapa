@@ -84,7 +84,7 @@ const MIGRACOES = [
   CREATE TABLE caixa_movimentos (
     id INTEGER PRIMARY KEY, caixa_id INTEGER NOT NULL REFERENCES caixas(id),
     tipo TEXT NOT NULL CHECK (tipo IN ('retirada','reforco')),
-    valor INTEGER NOT NULL CHECK (valor > 0), motivo TEXT NOT NULL,
+    valor INTEGER NOT NULL CHECK (valor > 0), motivo TEXT NOT NULL, chave TEXT UNIQUE,
     funcionario_id INTEGER NOT NULL REFERENCES funcionarios(id), em TEXT NOT NULL);
 
   -- Vendas: conta de mesa, balcão, entrega ou retirada
@@ -121,7 +121,7 @@ const MIGRACOES = [
   CREATE TABLE estoque_movimentos (
     id INTEGER PRIMARY KEY, produto_id INTEGER NOT NULL REFERENCES produtos(id),
     tipo TEXT NOT NULL CHECK (tipo IN ('entrada','perda','contagem','venda','devolucao')),
-    qtd INTEGER NOT NULL, saldo INTEGER NOT NULL, motivo TEXT NOT NULL DEFAULT '',
+    qtd INTEGER NOT NULL, saldo INTEGER NOT NULL, motivo TEXT NOT NULL DEFAULT '', chave TEXT UNIQUE,
     item_id INTEGER REFERENCES venda_itens(id), funcionario_id INTEGER REFERENCES funcionarios(id), em TEXT NOT NULL);
   CREATE INDEX estoque_item ON estoque_movimentos (item_id);
   CREATE TABLE pagamentos (
