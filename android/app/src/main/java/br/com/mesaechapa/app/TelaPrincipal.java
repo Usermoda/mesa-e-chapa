@@ -31,6 +31,7 @@ import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -48,7 +49,14 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONArray;
+import org.json.JSONException;
+
 import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -56,11 +64,15 @@ import java.util.concurrent.Executors;
 /** Única tela do aplicativo: mostra o sistema do restaurante, ou ajuda a achar o caixa. */
 public final class TelaPrincipal extends Activity {
     private static final int VERDE = Color.rgb(11, 107, 69);
+    /** As mesmas proteções que o servidor manda (servidor.js), para a tela que vem da cópia. */
+    private static final String PROTECAO = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
     private static final int TINTA = Color.rgb(28, 33, 30);
 
     private final ExecutorService fundo = Executors.newCachedThreadPool();
     private SharedPreferences memoria;
     private Impressora impressora;
+    private Copia copia;          // arquivos da tela guardados para o motoboy usar na rua
+    private volatile boolean usandoCopia; // sem o caixa por perto: a tela vem da cópia
     private FrameLayout raiz;
     private WebView web;          // null quando estamos em uma tela nativa
     private int tentativa;        // muda a cada tela: resposta atrasada de uma tela antiga é ignorada
@@ -75,6 +87,7 @@ public final class TelaPrincipal extends Activity {
         super.onCreate(salvo);
         memoria = getSharedPreferences("aplicativo", MODE_PRIVATE);
         impressora = new Impressora(this, memoria);
+        copia = new Copia(new File(getFilesDir(), "tela"));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         raiz = new FrameLayout(this);
@@ -201,15 +214,18 @@ public final class TelaPrincipal extends Activity {
         int minha = tentativa;
         fundo.execute(() -> {
             // Duas chances: ao ligar o aparelho, o Wi-Fi pode demorar um pouco
-            Buscador.Caixa caixa = Buscador.perguntar(origem, 4000, 6000);
-            if (caixa == null) {
+            // Com uma rota guardada, uma chance curta basta: na rua o caixa não vai responder mesmo
+            boolean temRota = copia.existe();
+            Buscador.Caixa caixa = Buscador.perguntar(origem, temRota ? 2500 : 4000, 6000);
+            if (caixa == null && !temRota) {
                 try { Thread.sleep(1500); } catch (InterruptedException e) { return; }
                 caixa = Buscador.perguntar(origem, 4000, 6000);
             }
             boolean achou = caixa != null;
             runOnUiThread(() -> {
                 if (minha != tentativa) return;
-                if (!achou) { mostrarFalha(origem); return; }
+                if (!achou && !temRota) { mostrarFalha(origem); return; }
+                usandoCopia = !achou;
                 memoria.edit().putString("origem", origem).apply();
                 abrirSistema(origem);
             });
@@ -235,6 +251,7 @@ public final class TelaPrincipal extends Activity {
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new Porteiro(origem));
         web.addJavascriptInterface(impressora, "ImpressoraAndroid");
+        web.addJavascriptInterface(new Telas(origem), "TelasAndroid");
         raiz.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         impressora.liberada = true; // o Porteiro só deixa abrir páginas desta origem
         web.loadUrl(origem + "/");
@@ -248,6 +265,34 @@ public final class TelaPrincipal extends Activity {
         web = null;
     }
 
+    /** O que a tela do motoboy pede ao aplicativo. O Porteiro só deixa abrir páginas do restaurante, então só elas chegam aqui. */
+    private final class Telas {
+        private final String origem;
+        Telas(String origem) { this.origem = origem; }
+
+        /** Recebe a lista de arquivos da tela e guarda todos. A página espera a resposta. */
+        @JavascriptInterface
+        public boolean guardar(String lista) {
+            if (usandoCopia) return copia.existe();
+            try {
+                JSONArray j = new JSONArray(lista);
+                if (j.length() > 200) return false;
+                List<String> caminhos = new ArrayList<>();
+                for (int i = 0; i < j.length(); i++) caminhos.add(j.getString(i));
+                return copia.guardar(origem, caminhos);
+            } catch (JSONException e) {
+                return false;
+            }
+        }
+
+        /** Acabaram as entregas: apaga a cópia e, se era ela que estava na tela, volta a abrir direto do caixa. */
+        @JavascriptInterface
+        public void soltar() {
+            copia.apagar();
+            runOnUiThread(() -> { if (usandoCopia && web != null) conectar(origem); });
+        }
+    }
+
     /** Não deixa a página sair do servidor do restaurante. */
     private final class Porteiro extends WebViewClient {
         private final String origem;
@@ -255,13 +300,23 @@ public final class TelaPrincipal extends Activity {
 
         @Override
         public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest pedido) {
-            return !Regras.mesmaOrigem(pedido.getUrl().toString(), origem); // true = barrado
+            String url = pedido.getUrl().toString();
+            if (Regras.mesmaOrigem(url, origem)) return false;
+            if (pedido.isForMainFrame() && pedido.hasGesture() && Regras.abreFora(url)) abrirFora(url);
+            return true; // true = não abre aqui dentro
         }
 
         // Vale também para imagens, scripts e quadros: nada de fora entra
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest pedido) {
             String url = pedido.getUrl().toString();
+            if (usandoCopia && Regras.mesmaOrigem(url, origem) && "GET".equals(pedido.getMethod())) {
+                String caminho = pedido.getUrl().getPath();
+                InputStream arquivo = copia.abrir(caminho);
+                if (arquivo != null) {
+                    return new WebResourceResponse(Copia.tipo(Copia.nome(caminho)), "utf-8", 200, "OK", Collections.singletonMap("Content-Security-Policy", PROTECAO), arquivo);
+                }
+            }
             if (Regras.mesmaOrigem(url, origem) || url.startsWith("data:") || url.startsWith("blob:" + origem + "/")) return null;
             return new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0]));
         }
@@ -364,6 +419,15 @@ public final class TelaPrincipal extends Activity {
                 + (versao > 0 ? "\n\nVersão deste aparelho: " + versao + ". Precisa da " + Regras.CHROME_MINIMO + " ou mais nova." : ""));
         botao(tela, "Atualizar agora", true, this::abrirLoja);
         if (versao > 0) botao(tela, "Continuar assim mesmo", false, this::comecar);
+    }
+
+    /** Mapa ou telefone: abre no aplicativo que a pessoa usa. */
+    private void abrirFora(String url) {
+        try {
+            startActivity(new Intent(url.startsWith("tel:") ? Intent.ACTION_DIAL : Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (ActivityNotFoundException e) {
+            avisar(url.startsWith("tel:") ? "Este aparelho não faz ligações." : "Instale o Google Maps ou o Waze neste celular.");
+        }
     }
 
     private void abrirLoja() {

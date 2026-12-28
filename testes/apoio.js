@@ -4,9 +4,10 @@
 const { chromium } = require('playwright-core');
 const fs = require('node:fs');
 const { criarServidor } = require('../servidor/servidor');
-const SENHAS = { admin: '1234', atendente: '2222', garcom: '3333' }; // senhas só deste teste
+const { ibgeFalso, CIDADE } = require('./ibge-falso');
+const SENHAS = { admin: '1234', atendente: '2222', garcom: '3333', motoboy: '4444' }; // senhas só deste teste
 async function abrir({ papel = 'admin', largura = 1280, altura = 800, instalar = true, movimento = true, sistema = {} } = {}) {
-  const s = criarServidor({ arquivoBanco: ':memory:', porta: 0, sistema: { impressoras: async () => ['Térmica Caixa', 'Térmica Cozinha'], ...sistema } });
+  const s = criarServidor({ arquivoBanco: ':memory:', porta: 0, sistema: { impressoras: async () => ['Térmica Caixa', 'Térmica Cozinha'], mapa: { buscar: ibgeFalso() }, ...sistema } });
   s.impressao.definirImpressora(async () => {});
   const url = `http://localhost:${await s.ouvir()}`;
   const cliente = async () => { let cookie = ''; return async (metodo, rota, corpo) => {
@@ -16,6 +17,10 @@ async function abrir({ papel = 'admin', largura = 1280, altura = 800, instalar =
   if (instalar) {
     const { provisorias } = await admin('POST', '/instalar', { nome_restaurante: 'Lancheria Exemplo', qtd_mesas: 12, pin: SENHAS.admin, impressora_caixa: 'Térmica Caixa', impressora_cozinha: 'Térmica Cozinha', exemplo: true });
     for (const [i, p] of provisorias.entries()) { const x = await cliente(); await x('POST', '/entrar', { id: i + 2, pin: p.pin }); await x('POST', '/minha-senha', { pin: i ? SENHAS.garcom : SENHAS.atendente }); }
+    if (papel === 'motoboy') { // é o usuário 4, com o mapa da cidade inventada já baixado
+      const p = await admin('POST', '/usuarios', { nome: 'Motoboy', papel }), x = await cliente(); await x('POST', '/entrar', { id: 4, pin: p.pin }); await x('POST', '/minha-senha', { pin: SENHAS.motoboy });
+      await admin('POST', '/mapa/baixar', { uf: 'RS', codigo: CIDADE }); while (!(await admin('GET', '/mapa')).mapa) await new Promise((ok) => setTimeout(ok, 20)); await admin('POST', '/ajustes', { origem_rua: 'Rua do Centro', origem_numero: '10', origem_bairro: 'Centro' });
+    }
     if (movimento) { // restaurante em funcionamento
       const pr = (await admin('GET', '/cardapio')).produtos, id = (n) => pr.find((p) => p.nome === n).id; let k = 0; const chave = () => `apoio-${String(++k).padStart(5, '0')}`;
       await admin('POST', '/caixa/abrir', { valor: 20000 });
@@ -31,7 +36,7 @@ async function abrir({ papel = 'admin', largura = 1280, altura = 800, instalar =
   const navegador = await chromium.launch({ executablePath: executavel, args: ['--no-sandbox'] });
   const contexto = await navegador.newContext({ viewport: { width: largura, height: altura }, locale: 'pt-BR' }); const pagina = await contexto.newPage(); const erros = [];
   pagina.on('pageerror', (e) => erros.push(e.message)); pagina.on('console', (m) => m.type() === 'error' && !/401|403|Failed to load resource/.test(m.text()) && erros.push(m.text()));
-  if (instalar && papel) { const r = await contexto.request.post(url + '/api/entrar', { data: { id: { admin: 1, atendente: 2, garcom: 3 }[papel], pin: SENHAS[papel] } }); if (!r.ok()) throw new Error(await r.text()); }
+  if (instalar && papel) { const r = await contexto.request.post(url + '/api/entrar', { data: { id: { admin: 1, atendente: 2, garcom: 3, motoboy: 4 }[papel], pin: SENHAS[papel] } }); if (!r.ok()) throw new Error(await r.text()); }
   await pagina.goto(url);
   return { url, pagina, admin, erros, servidor: s, fechar: async () => { await navegador.close(); await s.fechar(); } };
 }

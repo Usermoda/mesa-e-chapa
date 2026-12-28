@@ -4,7 +4,7 @@
 // =====================================================================
 import { html, useState, useEffect, useRef, useApp, api, Acao, recado } from '/base.js';
 
-const FAZ = { admin: 'Faz tudo no sistema', gestor: 'Relatórios, estoque e ajustes', atendente: 'Caixa, balcão e delivery', garcom: 'Pedidos nas mesas' };
+const FAZ = { admin: 'Faz tudo no sistema', gestor: 'Relatórios, estoque e ajustes', atendente: 'Caixa, balcão e delivery', garcom: 'Pedidos nas mesas', motoboy: 'Entregas e rota' };
 
 const ESTILO = `
 .entrar-topo { background: var(--cor); color: var(--sobre-cor); padding: 2.2rem 1.2rem 1.4rem; }

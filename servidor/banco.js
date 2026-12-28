@@ -155,6 +155,24 @@ const MIGRACOES = [
   CREATE TABLE registro (
     id INTEGER PRIMARY KEY, em TEXT NOT NULL, funcionario_id INTEGER, acao TEXT NOT NULL, detalhe TEXT NOT NULL DEFAULT '');
   `,
+  `
+  -- Novo tipo de usuário: motoboy. O SQLite não muda uma regra CHECK: é preciso refazer a tabela.
+  CREATE TABLE funcionarios_novo (
+    id INTEGER PRIMARY KEY, nome TEXT NOT NULL,
+    papel TEXT NOT NULL CHECK (papel IN ('admin','gestor','atendente','garcom','motoboy')),
+    pin_hash TEXT NOT NULL, trocar_pin INTEGER NOT NULL DEFAULT 1, ativo INTEGER NOT NULL DEFAULT 1);
+  INSERT INTO funcionarios_novo (id, nome, papel, pin_hash, trocar_pin, ativo) SELECT id, nome, papel, pin_hash, trocar_pin, ativo FROM funcionarios;
+  DROP TABLE funcionarios;
+  ALTER TABLE funcionarios_novo RENAME TO funcionarios;
+
+  -- Com qual motoboy está cada entrega e o que aconteceu na porta do cliente
+  CREATE TABLE entregas_motoboy (
+    venda_id INTEGER PRIMARY KEY REFERENCES vendas(id), funcionario_id INTEGER NOT NULL REFERENCES funcionarios(id),
+    ordem INTEGER NOT NULL DEFAULT 0, saiu_em TEXT NOT NULL,
+    resultado TEXT NOT NULL DEFAULT '' CHECK (resultado IN ('','entregue','voltou')), resultado_em TEXT,
+    forma_id INTEGER REFERENCES formas_pagamento(id), motivo TEXT NOT NULL DEFAULT '');
+  CREATE INDEX entregas_do_motoboy ON entregas_motoboy (funcionario_id, resultado);
+  `,
 ];
 
 // Valores usados enquanto a pessoa não personaliza
@@ -170,6 +188,8 @@ const CONFIG_PADRAO = {
   estoque_bloquear: '1', // 1 = não deixa vender produto controlado que acabou
   fiscal_preparar: '1', fiscal_pedir_cpf: '0', cnpj: '', razao_social: '', inscricao_estadual: '',
   regime_tributario: '', endereco_fiscal: '', municipio_ibge: '', uf: 'RS',
+  // Mapa das entregas: a cidade e de onde o motoboy sai
+  mapa_uf: '', mapa_cidade: '', origem_rua: '', origem_numero: '', origem_bairro: '',
 };
 
 function abrirBanco(arquivo) {
@@ -229,9 +249,16 @@ function abrirBanco(arquivo) {
   if (atual > 0 && atual < MIGRACOES.length && arquivo !== ':memory:') {
     banco.copiarPara(path.join(path.dirname(arquivo), 'copias', `antes-da-versao-${MIGRACOES.length}.db`));
   }
+  // Refazer uma tabela só dá certo com a conferência de ligações desligada. Conferimos tudo antes de gravar.
+  db.exec('PRAGMA foreign_keys = OFF');
   for (let i = atual; i < MIGRACOES.length; i++) {
-    banco.transacao(() => { db.exec(MIGRACOES[i]); db.exec(`PRAGMA user_version = ${i + 1}`); });
+    banco.transacao(() => {
+      db.exec(MIGRACOES[i]);
+      if (db.prepare('PRAGMA foreign_key_check').all().length) throw new Error('A atualização do banco falhou na conferência. Nada foi mudado.');
+      db.exec(`PRAGMA user_version = ${i + 1}`);
+    });
   }
+  db.exec('PRAGMA foreign_keys = ON');
   return banco;
 }
 
@@ -241,4 +268,4 @@ function agora(d = new Date()) {
   return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`;
 }
 
-module.exports = { abrirBanco, agora, CONFIG_PADRAO };
+module.exports = { abrirBanco, agora, CONFIG_PADRAO, MIGRACOES };

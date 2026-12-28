@@ -6,6 +6,7 @@ const FAZ = {
   gestor: 'Tudo do Atendente. Também vê relatórios, cuida do estoque e do cardápio, cancela vendas e muda ajustes.',
   atendente: 'Caixa, balcão, delivery, clientes e mesas.',
   garcom: 'Só lança pedidos nas mesas.',
+  motoboy: 'Só vê os pedidos para entregar, com a rota, e marca o que entregou.',
 };
 
 export function Usuarios({ a }) {
@@ -32,7 +33,7 @@ function FichaUsuario({ a, item, fechar, mostrar }) {
   });
   return html`<${Janela} titulo=${item ? 'Mudar usuário' : 'Novo usuário'} fechar=${fechar}>
     <${Campo} nome="Nome" valor=${nome} mudar=${mudarNome} maxlength="40" />
-    ${souEu ? html`<p class="suave">Para mudar a sua senha, abra o assunto Sobre e minha senha.</p>` : html`<${Lista} nome="Tipo" ajuda=${FAZ[papel]} valor=${papel} mudar=${mudarPapel} opcoes=${['garcom', 'atendente', 'gestor', 'admin'].map((k) => [k, PAPEIS[k]])} />`}
+    ${souEu ? html`<p class="suave">Para mudar a sua senha, abra o assunto Sobre e minha senha.</p>` : html`<${Lista} nome="Tipo" ajuda=${FAZ[papel]} valor=${papel} mudar=${mudarPapel} opcoes=${['garcom', 'motoboy', 'atendente', 'gestor', 'admin'].map((k) => [k, PAPEIS[k]])} />`}
     ${erro && html`<p class="aviso erro" role="alert">${erro}</p>`}
     <${Acao} classe="grande largo" fazer=${salvar}>Salvar<//>
     ${item && !souEu && html`<button type="button" class="botao claro largo" onClick=${() => perguntar('senha')}>Esqueceu a senha: criar outra</button><button type="button" class="botao perigo largo" onClick=${() => perguntar('apagar')}>Apagar</button>`}

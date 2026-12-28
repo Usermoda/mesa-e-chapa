@@ -14,6 +14,7 @@ O programa do Windows (Electron) liga um servidor na porta 8090. A janela do com
 - **Chave única:** cada pedido, pagamento ou lançamento leva uma chave. Se o Wi-Fi cair e o celular repetir, o servidor reconhece e não grava duas vezes.
 - **Impressão em fila:** se a impressora falhar, o papel fica guardado e o caixa imprime de novo.
 - **Estoque:** cada produto escolhe se controla. A venda baixa e o cancelamento devolve.
+- **Motoboy:** a rota fica guardada no celular e o que ele marca na rua chega quando volta o Wi-Fi. Veja [motoboy.md](motoboy.md).
 - **Mudar o banco:** acrescente um item no fim de `MIGRACOES`, em `servidor/banco.js`. Nunca mude os antigos depois de publicar.
 - **Nome e cor do programa:** `marca.json`. O nome também aparece em `package.json` e em `android/`.
 

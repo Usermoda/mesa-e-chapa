@@ -18,6 +18,8 @@ const { criarIntegracoes } = require('./integracoes');
 const { criarCopia, abrir: abrirCopia } = require('./copia');
 const { cardapioExemplo } = require('./exemplo');
 const { criarEstoque } = require('./estoque');
+const { criarMapa } = require('./mapa');
+const { criarEntregador } = require('./rotas-entrega');
 const { licenca } = require('./licenca');
 const TERMOS = require('./termos');
 const MARCA = require('../marca.json');
@@ -29,7 +31,7 @@ const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 // O aplicativo Android vem junto com o programa. Rodando sem instalador, ele pode não existir.
 const temApk = () => fs.existsSync(path.join(TELAS, 'baixar', 'Mesa-e-Chapa.apk'));
 
-const NIVEL = { admin: 4, gestor: 3, atendente: 2, garcom: 1 };
+const NIVEL = { admin: 4, gestor: 3, atendente: 2, garcom: 1, motoboy: 0.5 }; // o motoboy não vê mesas nem cardápio
 
 // Cadastros simples: colunas que a tela pode gravar e como conferir cada uma
 const t = (nome, max, obrig = true) => (v) => texto(v, nome, max, obrig);
@@ -59,6 +61,7 @@ const AJUSTES = {
   qtd_mesas: numero('Mesas', 1, 300), servico_pct: numero('Serviço', 0, 30), desconto_max: numero('Desconto', 0, 100), avisar_retirada: numero('Aviso de retirada', 0, 100_000_000),
   usa_mesas: liga, usa_balcao: liga, usa_delivery: liga, pedir_inicial: liga, comprovante_auto: liga, abrir_gaveta: liga, fechamento_cego: liga, rede_sem_acento: liga, estoque_bloquear: liga,
   impressora_caixa: impressoraValida, largura_papel: (v) => { exigir(v === '58' || v === '80', 'Largura inválida.'); return v; }, rodape_cupom: t('Mensagem no fim', 200, false),
+  origem_rua: t('Rua do restaurante', 120, false), origem_numero: t('Número do restaurante', 20, false), origem_bairro: t('Bairro do restaurante', 80, false),
   fiscal_preparar: liga, fiscal_pedir_cpf: liga, cnpj: t('CNPJ', 20, false), razao_social: t('Razão social', 120, false), inscricao_estadual: t('Inscrição estadual', 20, false),
   regime_tributario: t('Regime tributário', 40, false), endereco_fiscal: t('Endereço', 200, false), municipio_ibge: fiscal('Código IBGE', /^\d{7}$/), uf: fiscal('UF', /^[A-Z]{2}$/),
 };
@@ -87,6 +90,8 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
   const notas = criarFiscal(banco);
   const estoque = criarEstoque(banco);
   const vendas = criarVendas(banco, impressao, notas, estoque);
+  const mapa = criarMapa(arquivoBanco === ':memory:' ? ':memory:' : path.join(path.dirname(arquivoBanco), 'mapa.db'), sistema.mapa);
+  const entregador = criarEntregador(banco, vendas, mapa);
   const integracoes = criarIntegracoes(banco, vendas, avisar, sistema.integracoes);
 
   // Cofre: guarda segredos (senha da cópia) cifrados pelo Windows
@@ -131,6 +136,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     return c && banco.um('SELECT f.id, f.nome, f.papel, f.trocar_pin FROM sessoes s JOIN funcionarios f ON f.id = s.funcionario_id WHERE s.token_hash = ? AND f.ativo = 1', hashToken(c));
   }
   const local = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress) && /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host || '');
+  const soMotoboy = (eu) => exigir(eu.papel === 'motoboy', 'Esta tela é do motoboy.', 403);
   const pinProvisorio = () => String(crypto.randomInt(1000, 10000));
 
   function configPublica() {
@@ -206,7 +212,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     }],
     ['POST', '/api/entrar', 0, ({ corpo, res }) => { const { f, token } = entrar(corpo); porCookie(res, token); return { id: f.id, nome: f.nome, papel: f.papel, trocar_pin: f.trocar_pin }; }],
     ['POST', '/api/sair', 0, ({ req, res }) => { const c = lerCookie(req); if (c) banco.executar('DELETE FROM sessoes WHERE token_hash = ?', hashToken(c)); porCookie(res, '', 0); return { ok: true }; }],
-    ['POST', '/api/minha-senha', 1, ({ corpo, eu, res }) => {
+    ['POST', '/api/minha-senha', 0.5, ({ corpo, eu, res }) => {
       const f = banco.um('SELECT pin_hash FROM funcionarios WHERE id = ?', eu.id);
       exigir(!conferirPin(corpo.pin, f.pin_hash), 'Escolha uma senha diferente da provisória.');
       banco.executar('UPDATE funcionarios SET pin_hash = ?, trocar_pin = 0 WHERE id = ?', hashPin(corpo.pin), eu.id);
@@ -263,7 +269,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     ['DELETE', '/api/clientes/:n/enderecos/:n', 2, ({ p }) => { banco.executar('UPDATE enderecos SET ativo = 0 WHERE id = ? AND cliente_id = ?', p[1], p[0]); return cliente(p[0]); }],
     ['GET', '/api/clientes/:n/exportar', 3, ({ p }) => ({ ...cliente(p[0]), pedidos: banco.todos('SELECT id, tipo, status, total, endereco, aberta_em FROM vendas WHERE cliente_id = ? ORDER BY id', p[0]) })],
     ['DELETE', '/api/clientes/:n', 3, ({ p, eu }) => { apagarCliente(p[0], eu); return { ok: true }; }],
-    ['GET', '/api/entregas', 2, () => vendas.entregas()],
+    ['GET', '/api/entregas', 2, () => vendas.entregas().map((v) => ({ ...v, motoboy: entregador.deQuem(v.id) }))],
     ['POST', '/api/entregas/:n', 2, async ({ p, corpo }) => {
       const antes = vendas.ler(p[0]);
       const canal = antes.canal && antes.entrega_status !== corpo.para;
@@ -271,6 +277,22 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
       const v = vendas.andarEntrega(p[0], corpo.para);
       if (canal && antes.entrega_status !== 'novo') integracoes.informar(antes, corpo.para).catch((e) => console.error('Aviso ao aplicativo:', e.message));
       return v;
+    }],
+
+    // Motoboy
+    ['GET', '/api/motoboy', 0.5, ({ eu }) => { soMotoboy(eu); return entregador.lista(eu); }],
+    ['POST', '/api/motoboy/sair', 0.5, ({ corpo, eu }) => {
+      soMotoboy(eu);
+      for (const v of entregador.sair(corpo, eu)) if (v.canal) integracoes.informar(v, 'rua').catch((e) => console.error('Aviso ao aplicativo:', e.message));
+      return entregador.lista(eu);
+    }],
+    ['POST', '/api/motoboy/:n', 0.5, ({ p, corpo, eu }) => { soMotoboy(eu); return entregador.resultado(p[0], corpo, eu); }],
+    // Mapa das entregas (gestor e admin)
+    ['GET', '/api/mapa', 3, () => ({ ...mapa.situacao(), estados: mapa.estados, restaurante: entregador.restaurante()?.precisao || '' })],
+    ['GET', '/api/mapa/cidades/:t', 3, ({ p }) => mapa.cidades(p[0])],
+    ['POST', '/api/mapa/baixar', 3, ({ corpo }) => {
+      const { cidade, pronto } = mapa.baixar(corpo.uf, corpo.codigo);
+      banco.salvarConfig({ mapa_uf: corpo.uf, mapa_cidade: cidade }); pronto.then(avisar); return { cidade };
     }],
 
     // Caixa
@@ -446,12 +468,12 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
   });
 
   return {
-    banco, vendas, impressao, integracoes, notas, servidor,
+    banco, vendas, impressao, integracoes, notas, mapa, servidor,
     ouvir: () => new Promise((ok, falhou) => { servidor.once('error', falhou); servidor.listen(porta, '0.0.0.0', () => { setImmediate(impressao.processar); ok(servidor.address().port); }); }),
     fechar: () => new Promise((ok) => {
       clearInterval(batida); clearInterval(relogio); integracoes.parar();
       for (const r of ouvintes) r.end();
-      servidor.close(() => { banco.fechar(); ok(); }); servidor.closeAllConnections();
+      servidor.close(() => { mapa.fechar(); banco.fechar(); ok(); }); servidor.closeAllConnections();
     }),
   };
 }

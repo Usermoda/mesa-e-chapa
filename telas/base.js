@@ -45,8 +45,8 @@ export const hora = (s) => (s || '').slice(11, 16);
 export const hoje = () => { const d = new Date(), z = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
 export const telefone = (n) => String(n || '').replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3');
 export const semAcento = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-export const PAPEIS = { admin: 'Admin', gestor: 'Gestor', atendente: 'Atendente', garcom: 'Garçom' };
-const NIVEL = { admin: 4, gestor: 3, atendente: 2, garcom: 1 };
+export const PAPEIS = { admin: 'Admin', gestor: 'Gestor', atendente: 'Atendente', garcom: 'Garçom', motoboy: 'Motoboy' };
+const NIVEL = { admin: 4, gestor: 3, atendente: 2, garcom: 1, motoboy: 0.5 };
 export const pode = (eu, papel) => NIVEL[eu.papel] >= NIVEL[papel]; // pode(eu, 'gestor')
 
 // ---------- Dados gerais do aplicativo ----------

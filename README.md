@@ -1,6 +1,6 @@
 # Mesa e Chapa
 
-Sistema simples para restaurantes e lancherias: garçom no celular, caixa, balcão, delivery, estoque e relatórios.
+Sistema simples para restaurantes e lancherias: garçom e motoboy no celular, caixa, balcão, delivery, estoque e relatórios.
 Tudo funciona **dentro do restaurante**, sem depender da internet. Um computador com Windows guarda os dados e os celulares falam com ele pelo Wi-Fi.
 
 ## Instalar
@@ -29,6 +29,6 @@ npm run teste       # roda todos os testes
 | `electron/` | Programa do Windows: janela, impressora, atualização |
 | `android/` | Aplicativo Android |
 | `testes/` | Testes automáticos |
-| `docs/` | [Como funciona](docs/como-funciona.md), [instalação](docs/instalacao.md), [Android](docs/celular-android.md), [publicar versão](docs/publicar-versao.md) |
+| `docs/` | [Como funciona](docs/como-funciona.md), [instalação](docs/instalacao.md), [Android](docs/celular-android.md), [motoboy](docs/motoboy.md), [publicar versão](docs/publicar-versao.md) |
 
 Todos os direitos reservados. O código está visível, mas não é de uso livre.

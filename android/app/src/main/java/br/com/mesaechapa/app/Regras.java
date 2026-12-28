@@ -44,6 +44,11 @@ final class Regras {
         return url != null && origem != null && (url.equals(origem) || url.startsWith(origem + "/"));
     }
 
+    /** Endereços que podem sair da tela para outro aplicativo: rota no Google Maps, Waze e ligar para o cliente. */
+    static boolean abreFora(String url) {
+        return url != null && (url.startsWith("https://www.google.com/maps/dir/?") || url.startsWith("https://waze.com/ul?") || url.matches("tel:\\+?\\d{3,20}"));
+    }
+
     /** Lê a versão do navegador interno. Devolve 0 se não achar. */
     static int versaoChrome(String identificacao) {
         Matcher m = CHROME.matcher(identificacao == null ? "" : identificacao);

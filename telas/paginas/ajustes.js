@@ -6,6 +6,7 @@ import { html, useState, useApp, useDados, api, recado, Espera } from '/base.js'
 import { Restaurante } from '/paginas/ajustes/restaurante.js';
 import { Cardapio } from '/paginas/ajustes/cardapio.js';
 import { Bairros, Formas } from '/paginas/ajustes/listas.js';
+import { Mapa } from '/paginas/ajustes/mapa.js';
 import { AjustesCaixa } from '/paginas/ajustes/caixa.js';
 import { Impressoras } from '/paginas/ajustes/impressoras.js';
 import { Celulares } from '/paginas/ajustes/celulares.js';
@@ -20,6 +21,7 @@ const ASSUNTOS = [
   ['restaurante', 'Restaurante', Restaurante, false, ['nome_restaurante', 'nome_programa', 'logo', 'cor', 'letra', 'palavra_mesa', 'qtd_mesas', 'usa_mesas', 'usa_balcao', 'usa_delivery', 'rodape_cupom']],
   ['cardapio', 'Cardápio', Cardapio, false, []],
   ['bairros', 'Bairros e taxas', Bairros, false, []],
+  ['mapa', 'Mapa das entregas', Mapa, false, ['origem_rua', 'origem_numero', 'origem_bairro']],
   ['formas', 'Formas de pagamento', Formas, false, []],
   ['caixa', 'Caixa', AjustesCaixa, false, ['pedir_inicial', 'comprovante_auto', 'abrir_gaveta', 'fechamento_cego', 'servico_pct', 'desconto_max', 'avisar_retirada', 'estoque_bloquear', 'fiscal_pedir_cpf']],
   ['impressoras', 'Impressoras', Impressoras, false, ['rede_sem_acento']],
