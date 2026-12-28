@@ -25,7 +25,7 @@ test.after(() => tela?.kill());
 
 const portaLivre = () => new Promise((ok) => { const s = net.createServer().listen(0, () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 const argumentos = (dados) => [RAIZ, `--user-data-dir=${dados}`, ...(windows ? [] : ['--no-sandbox'])];
-const pastaNova = (t) => { const p = fs.mkdtempSync(path.join(os.tmpdir(), 'mesa-')); t.after(() => fs.rmSync(p, { recursive: true, force: true, maxRetries: 5 })); return p; };
+const pastaNova = (t) => { const p = fs.mkdtempSync(path.join(os.tmpdir(), 'mesa-')); t.after(() => { try { fs.rmSync(p, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch { /* sobra só uma pasta temporária */ } }); return p; };
 
 test('abre, protege a janela, responde e avisa quando a impressora não existe', { skip: semTela }, async (t) => {
   const dados = pastaNova(t), porta = await portaLivre(), url = `http://localhost:${porta}`;
@@ -93,6 +93,7 @@ test('porta ocupada: explica e não abre', { skip: semTela }, async (t) => {
     p.once('exit', () => falhou(new Error('Fechou sem avisar: ' + saida)));
   });
   assert.match(saida, /EADDRINUSE/);
+  await new Promise((ok) => { p.removeAllListeners('exit'); p.once('exit', ok); p.kill(); }); // o Windows só apaga a pasta com o programa fechado
 });
 
 // Estes só fazem sentido no Windows (o GitHub roda num Windows de verdade)
