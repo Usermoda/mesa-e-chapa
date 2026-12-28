@@ -1,0 +1,40 @@
+plugins { id 'com.android.application' }
+
+// A versão do aplicativo é a mesma do programa: vem do package.json. Ex.: 1.2.3 vira o número 10203.
+def versao = new groovy.json.JsonSlurper().parse(file('../../package.json')).version
+def numeros = (versao =~ /^(\d+)\.(\d+)\.(\d+)/)
+if (!numeros.find()) throw new GradleException("Versão estranha no package.json: ${versao}")
+
+// Só existem quando o dono cadastrou a chave dele (veja docs/celular-android.md)
+def arquivoChave = System.getenv('ANDROID_KEYSTORE_ARQUIVO')
+def senhaChave = System.getenv('ANDROID_KEYSTORE_SENHA')
+
+android {
+    namespace = 'br.com.mesaechapa.app'
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = 'br.com.mesaechapa.app'
+        minSdk = 24     // Android 7: aparelhos de venda antigos
+        targetSdk = 36  // ao subir para 37, será preciso pedir a permissão ACCESS_LOCAL_NETWORK
+        versionCode = numeros.group(1).toInteger() * 10000 + numeros.group(2).toInteger() * 100 + numeros.group(3).toInteger()
+        versionName = versao
+    }
+
+    if (arquivoChave) {
+        signingConfigs {
+            dono {
+                storeFile = file(arquivoChave)
+                storePassword = senhaChave
+                keyAlias = 'mesaechapa'
+                keyPassword = senhaChave
+            }
+        }
+        buildTypes { release { signingConfig = signingConfigs.dono } }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}

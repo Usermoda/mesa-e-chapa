@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- O computador do caixa usa http simples, dentro da rede do restaurante. O Android não deixa
+     listar aqui "só redes privadas"; quem barra endereços da internet é a classe Regras. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

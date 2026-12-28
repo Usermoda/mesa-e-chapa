@@ -1,0 +1,53 @@
+/* =====================================================================
+   VISUAL DO APLICATIVO
+   Letras grandes, botões grandes, poucas cores. A cor principal vem dos
+   Ajustes do restaurante (variável --cor).
+   ===================================================================== */
+@font-face { font-family: Atkinson; font-weight: 400; src: url(/lib/atkinson-hyperlegible-latin-400-normal.woff2) format('woff2'); }
+@font-face { font-family: Atkinson; font-weight: 700; src: url(/lib/atkinson-hyperlegible-latin-700-normal.woff2) format('woff2'); }
+:root { --cor: #0B6B45; --sobre-cor: #FFFFFF; --texto: #17211C; --suave: #48554E; --fundo: #EEF2F0; --linha: #8A9890; --amarelo: #FFC45C; --azul: #123E7C; --laranja: #A34A00; --vermelho: #A3201C; --raio: 14px; }
+html { font-size: 18px; } html.letra-grande { font-size: 20px; } html.letra-enorme { font-size: 23px; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--fundo); color: var(--texto); font-family: Atkinson, Verdana, sans-serif; line-height: 1.35; }
+h1, h2, h3, p { margin: 0; } h1 { font-size: 1.6rem; line-height: 1.15; } h2 { font-size: 1.3rem; line-height: 1.2; } h3 { font-size: 1.1rem; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 4px solid var(--azul); outline-offset: 2px; }
+
+/* Botões: .botao é o principal; .claro é o segundo; .perigo apaga ou cancela */
+.botao { font: inherit; font-weight: 700; cursor: pointer; min-height: 3.1rem; padding: .5rem 1.1rem; border-radius: var(--raio); border: 2px solid var(--cor); background: var(--cor); color: var(--sobre-cor); text-align: center; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: .5rem; touch-action: manipulation; }
+.botao.claro { background: #FFF; color: var(--texto); border-color: var(--texto); }
+.botao.perigo { background: #FFF; color: var(--vermelho); border-color: var(--vermelho); }
+.botao.grande { min-height: 3.9rem; font-size: 1.2rem; } .botao.largo { width: 100%; }
+.botao.redondo { width: 3rem; min-height: 3rem; padding: 0; font-size: 1.6rem; line-height: 1; flex: none; }
+.botao:disabled { background: #D5DBD8; border-color: #D5DBD8; color: #55615A; cursor: not-allowed; }
+/* Botões de escolher (abas, categorias, sim/não): aria-pressed="true" fica escuro */
+.escolha { font: inherit; font-weight: 700; cursor: pointer; min-height: 3rem; padding: .4rem 1rem; border-radius: var(--raio); border: 2px solid var(--texto); background: #FFF; color: var(--texto); touch-action: manipulation; }
+.escolha[aria-pressed="true"], .escolha[aria-current="page"] { background: var(--texto); color: #FFF; }
+
+/* Campos: <label class="campo">Nome<input></label> */
+.campo { display: flex; flex-direction: column; gap: .35rem; font-weight: 700; min-width: 0; }
+.campo small { font-weight: 400; color: var(--suave); font-size: .9rem; }
+.campo input, .campo select, .campo textarea { font: inherit; font-weight: 400; width: 100%; min-height: 3.1rem; padding: .5rem .8rem; border: 2px solid #6B7A72; border-radius: var(--raio); background: #FFF; color: var(--texto); }
+
+/* Blocos e organização */
+.cartao { background: #FFF; border-radius: var(--raio); padding: 1rem; }
+.coluna { display: flex; flex-direction: column; gap: .8rem; min-width: 0; } .linha { display: flex; align-items: center; gap: .8rem; min-width: 0; } .quebra { flex-wrap: wrap; }
+.entre { justify-content: space-between; } .cresce { flex: 1; min-width: 0; } .centro { text-align: center; padding: 2rem 1rem; }
+.suave { color: var(--suave); } .forte { font-weight: 700; } .valor { font-variant-numeric: tabular-nums; white-space: nowrap; } .total { font-size: 1.6rem; font-weight: 700; }
+.etiqueta { display: inline-block; font-weight: 700; font-size: .9rem; padding: .15rem .6rem; border-radius: 99px; background: #E3E9E6; } .etiqueta.amarela { background: var(--amarelo); } .etiqueta.azul { background: var(--azul); color: #FFF; } .etiqueta.vermelha { background: var(--vermelho); color: #FFF; }
+.aviso { border-radius: var(--raio); padding: .8rem 1rem; background: #FFF3D6; border: 2px solid var(--amarelo); font-weight: 700; } .aviso.erro { background: #FBE6E5; border-color: var(--vermelho); }
+table { border-collapse: collapse; width: 100%; } th, td { text-align: left; padding: .55rem .5rem; border-bottom: 1px solid #D5DBD8; } td.valor, th.valor { text-align: right; } .rolar { overflow-x: auto; }
+
+/* Topo com o menu (caixa, gestor e admin) */
+.topo { background: #FFF; padding: .7rem 1.2rem; display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; border-bottom: 1px solid #D5DBD8; }
+.topo .marca { font-size: 1.2rem; font-weight: 700; margin-right: auto; display: flex; align-items: center; gap: .6rem; } .topo .marca img { height: 2.4rem; max-width: 8rem; object-fit: contain; }
+.so-celular { display: none; }
+@media (max-width: 700px) { .so-celular { display: inline-block; } .topo .recolhido { display: none; } .topo { padding: .6rem .8rem; } }
+.conteudo { padding: 1.2rem; max-width: 1400px; margin: 0 auto; }
+
+/* Janela por cima da tela e recado rápido */
+dialog { border: 0; border-radius: 18px; padding: 1.4rem; width: min(34rem, calc(100vw - 1.5rem)); max-height: calc(100dvh - 1.5rem); overflow: auto; color: inherit; font: inherit; } dialog::backdrop { background: rgba(10, 20, 15, .6); }
+.recado { position: fixed; inset: auto auto 1.2rem 50%; margin: 0; border: 0; transform: translateX(-50%); z-index: 99; width: max-content; max-width: calc(100vw - 2rem); background: var(--texto); color: #FFF; padding: .9rem 1.3rem; border-radius: var(--raio); font-weight: 700; } .recado.erro { background: var(--vermelho); }
+.sem-rede { position: sticky; top: 0; z-index: 50; background: var(--vermelho); color: #FFF; text-align: center; font-weight: 700; padding: .6rem; }
+/* No topo cabe mais com menos folga dos lados */
+.topo .escolha { padding: .4rem .7rem; }
