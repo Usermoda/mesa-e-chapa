@@ -174,5 +174,5 @@ function Terminar({ p, como, formas, concluir, fechar }) {
 // O que ele recebeu e ainda não passou para o caixa
 function Acerto({ lista }) {
   const soma = {}; for (const a of lista) soma[a.forma] = (soma[a.forma] || 0) + a.valor;
-  return html`<section class="cartao coluna" aria-label="Acertar no caixa" style="border:3px solid var(--amarelo)"><h2>Acerte no caixa</h2>${Object.entries(soma).map(([f, v]) => html`<div class="linha entre forte"><span>${f}</span><span class="valor">${reais(v)}</span></div>`)}<p class="suave">Pedidos ${lista.map((a) => a.id).join(', ')}. Some daqui quando o caixa receber. Devolva também o troco que sobrou.</p></section>`;
+  return html`<section class="cartao coluna" aria-label="Acertar no caixa" style="border:3px solid var(--amarelo)"><h2>Acerte no caixa</h2>${Object.entries(soma).map(([f, v]) => html`<div class="linha entre forte"><span>${f}</span><span class="valor">${reais(v)}</span></div>`)}<p class="suave">${lista.length === 1 ? 'Pedido' : 'Pedidos'} ${lista.map((a) => a.id).join(', ')}. Some daqui quando o caixa receber. Devolva também o troco que sobrou.</p></section>`;
 }
