@@ -28,4 +28,4 @@ Se o celular não abrir, use o botão **Liberar no Windows** e confira se a rede
 | Garçom | Pedidos nas mesas |
 
 ## Onde ficam os dados
-Em `%APPDATA%\mesa-e-chapa` (arquivo `restaurante.db`), com cópias diárias na pasta `copias`. Desinstalar o programa não apaga os dados.
+Em `%APPDATA%\Mesa e Chapa` (arquivo `restaurante.db`), com cópias diárias na pasta `copias`. Desinstalar o programa não apaga os dados.
