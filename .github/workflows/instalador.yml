@@ -1,0 +1,102 @@
+# Roda os testes e monta o instalador do Windows.
+# - Em cada mudança: o instalador fica em Actions > (a execução) > Artifacts.
+# - Ao criar a tag v0.1.0 (igual à versão do package.json): publica em Releases,
+#   e os programas já instalados se atualizam sozinhos.
+name: Instalador
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: instalador-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - name: A tag precisa ser igual à versão do package.json
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          versao="v$(node -p "require('./package.json').version")"
+          if [ "$versao" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::A tag é $GITHUB_REF_NAME, mas o package.json diz $versao."
+            exit 1
+          fi
+      - run: npm ci
+      - run: npx install-electron --no
+      - run: npm run teste
+        env:
+          CHROME: /usr/bin/google-chrome
+
+  windows:
+    needs: testes
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Montar o instalador
+        run: npm run instalador
+      - uses: actions/upload-artifact@v7
+        with:
+          name: instalador-windows
+          path: |
+            release/*.exe
+            release/*.exe.blockmap
+            release/latest.yml
+          if-no-files-found: error
+      # Daqui para baixo conferimos num Windows de verdade
+      - run: npx install-electron --no
+      - run: node --test --test-force-exit --test-timeout=120000 testes/electron.test.js
+      - name: Instalar, abrir e conferir se responde
+        shell: pwsh
+        run: |
+          $instalador = Get-ChildItem release/*.exe | Select-Object -First 1
+          Start-Process $instalador.FullName -ArgumentList '/S' -Wait
+          $programa = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter 'Mesa e Chapa.exe' | Select-Object -First 1
+          if (-not $programa) { throw 'O programa não foi instalado.' }
+          Start-Process $programa.FullName
+          $r = Invoke-RestMethod http://localhost:8090/api/inicio -MaximumRetryCount 20 -RetryIntervalSec 2
+          Write-Host "Versão instalada: $($r.versao)"
+          if ($r.versao -ne (Get-Content package.json | ConvertFrom-Json).version) { throw 'Versão errada.' }
+      - name: Conferir a regra que libera os celulares
+        shell: pwsh
+        run: |
+          node -e "require('./electron/powershell').powershell(require('./electron/firewall').comandoRegra(8090)).catch((e) => { console.error(e.message); process.exit(1); })"
+          Get-NetFirewallRule -DisplayName 'Mesa e Chapa (celulares)' | Format-List DisplayName, Enabled, Direction, Action, Profile
+
+  publicar:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # só este passo pode escrever: é ele que cria a Release
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: instalador-windows, path: release }
+      # O aplicativo Android vai para a mesma Release e pode chegar primeiro
+      - name: Criar a Release, se ainda não existir
+        run: gh release create "$TAG" --verify-tag --title "Mesa e Chapa $TAG" --generate-notes || gh release view "$TAG"
+      # latest.yml vai por último: é ele que avisa os programas que há versão nova
+      - run: |
+          gh release upload "$TAG" release/*.exe release/*.blockmap --clobber
+          gh release upload "$TAG" release/latest.yml --clobber

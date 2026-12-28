@@ -1,0 +1,110 @@
+// Abre o programa de verdade (Electron), com dados numa pasta temporária.
+// No Linux precisa de uma tela; sem ela usamos o Xvfb (tela de mentira).
+// Se nenhum dos dois existir, o teste é pulado.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { spawn, spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const net = require('node:net');
+const os = require('node:os');
+const path = require('node:path');
+const { _electron } = require('playwright-core');
+
+const RAIZ = path.join(__dirname, '..');
+const windows = process.platform === 'win32';
+const temXvfb = !windows && spawnSync('which', ['Xvfb']).status === 0;
+const semTela = !windows && !process.env.DISPLAY && !temXvfb && 'sem tela neste computador';
+
+let tela = null;
+test.before(async () => {
+  if (windows || process.env.DISPLAY || !temXvfb) return;
+  tela = spawn('Xvfb', ['-displayfd', '3', '-screen', '0', '1280x800x24', '-nolisten', 'tcp'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe'] });
+  process.env.DISPLAY = ':' + await new Promise((ok) => tela.stdio[3].once('data', (d) => ok(String(d).trim())));
+});
+test.after(() => tela?.kill());
+
+const portaLivre = () => new Promise((ok) => { const s = net.createServer().listen(0, () => { const { port } = s.address(); s.close(() => ok(port)); }); });
+const argumentos = (dados) => [RAIZ, `--user-data-dir=${dados}`, ...(windows ? [] : ['--no-sandbox'])];
+const pastaNova = (t) => { const p = fs.mkdtempSync(path.join(os.tmpdir(), 'mesa-')); t.after(() => fs.rmSync(p, { recursive: true, force: true, maxRetries: 5 })); return p; };
+
+test('abre, protege a janela, responde e avisa quando a impressora não existe', { skip: semTela }, async (t) => {
+  const dados = pastaNova(t), porta = await portaLivre(), url = `http://localhost:${porta}`;
+  const programa = await _electron.launch({ executablePath: require('electron'), args: argumentos(dados), env: { ...process.env, PORTA: String(porta) } });
+  t.after(() => programa.close().catch(() => {}));
+  const pagina = await programa.firstWindow();
+  await pagina.waitForURL(url + '/');
+
+  // O servidor responde e os dados ficam na pasta certa
+  const inicio = await (await fetch(url + '/api/inicio')).json();
+  assert.equal(inicio.configurado, false);
+  assert.equal(inicio.versao, require('../package.json').version);
+  assert.ok(fs.existsSync(path.join(dados, 'restaurante.db')));
+
+  // A tela não alcança o computador nem abre outros sites
+  assert.deepEqual(await pagina.evaluate(() => [typeof window.require, typeof window.process]), ['undefined', 'undefined']);
+  assert.equal(await pagina.evaluate(() => window.open('https://example.com')), null);
+  await pagina.evaluate(() => { location.href = 'https://example.com'; });
+  await pagina.waitForTimeout(300);
+  assert.equal(pagina.url(), url + '/');
+  assert.equal(await pagina.evaluate(async () => (await navigator.permissions.query({ name: 'geolocation' })).state), 'denied');
+
+  // Instala com uma impressora que não existe e manda um teste
+  let cookie = '';
+  const api = async (metodo, rota, corpo) => {
+    const r = await fetch(url + '/api' + rota, { method: metodo, headers: { 'Content-Type': 'application/json', cookie }, body: corpo && JSON.stringify(corpo) });
+    cookie = r.headers.get('set-cookie')?.split(';')[0] || cookie;
+    return r.json();
+  };
+  await api('POST', '/instalar', { nome_restaurante: 'Lancheria Exemplo', qtd_mesas: 5, pin: '1234', impressora_caixa: 'Não Existe', impressora_cozinha: 'Não Existe', exemplo: true });
+  await api('POST', '/impressoes/teste', { impressora: 'Não Existe', largura: 80 });
+  let papel;
+  for (let i = 0; i < 50 && (!papel || papel.status === 'pendente'); i++) { await new Promise((ok) => setTimeout(ok, 200)); papel = (await api('GET', '/impressoes')).lista[0]; }
+  assert.equal(papel.status, 'erro');
+  assert.match(papel.erro, /Não achei a impressora "Não Existe"/);
+
+  // Rodando sem instalar, a atualização explica em vez de falhar
+  assert.match((await api('GET', '/atualizacao')).texto, /programa instalado/);
+
+  // Fechar pelo X pergunta antes; "Deixar funcionando" esconde a janela e o servidor continua
+  const fecharPeloX = (resposta) => programa.evaluate(async ({ BrowserWindow, dialog }, response) => {
+    let texto = ''; dialog.showMessageBox = async (_, o) => { texto = o.message; return { response }; };
+    const j = BrowserWindow.getAllWindows()[0]; j.close(); await new Promise((ok) => setTimeout(ok, 200));
+    return { texto, visivel: j.isVisible() };
+  }, resposta);
+  const escondida = await fecharPeloX(0);
+  assert.match(escondida.texto, /celulares param/); assert.equal(escondida.visivel, false);
+  assert.equal((await fetch(url + '/api/inicio')).status, 200);
+
+  // "Fechar tudo" desliga o servidor e termina o programa
+  const terminou = new Promise((ok) => programa.process().once('exit', ok));
+  await fecharPeloX(1).catch(() => {}); // o programa some no meio da resposta
+  assert.equal(await terminou, 0);
+  await assert.rejects(fetch(url + '/api/inicio'));
+});
+
+test('porta ocupada: explica e não abre', { skip: semTela }, async (t) => {
+  const ocupa = net.createServer(); await new Promise((ok) => ocupa.listen(0, '0.0.0.0', ok));
+  t.after(() => ocupa.close());
+  const p = spawn(require('electron'), argumentos(pastaNova(t)), { env: { ...process.env, PORTA: String(ocupa.address().port) } });
+  t.after(() => p.kill());
+  let saida = '';
+  await new Promise((ok, falhou) => {
+    p.stderr.on('data', (d) => { saida += d; if (/Não abriu/.test(saida)) ok(); });
+    p.once('exit', () => falhou(new Error('Fechou sem avisar: ' + saida)));
+  });
+  assert.match(saida, /EADDRINUSE/);
+});
+
+// Estes só fazem sentido no Windows (o GitHub roda num Windows de verdade)
+test('Windows: gaveta com impressora inexistente falha com o motivo', { skip: !windows && 'só no Windows' }, async (t) => {
+  const saida = spawnSync(require('electron'), ['-e', "require('./electron/impressora').abrirGaveta('Nao Existe').then(()=>console.log('abriu'),(e)=>console.log(e.message))"],
+    { cwd: RAIZ, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8' });
+  t.diagnostic(saida.stdout + saida.stderr);
+  assert.match(saida.stdout, /OpenPrinter/); // chegou até o Windows: o comando está certo
+});
+
+test('regra do firewall: só a nossa porta, só rede privada, e nada além de números', () => {
+  const { comandoRegra } = require('../electron/firewall');
+  assert.match(comandoRegra(8090), /-Protocol TCP -LocalPort 8090 -Profile Private$/);
+  for (const ruim of ['8090', '8090; calc', 0, 70_000, NaN]) assert.throws(() => comandoRegra(ruim), /Porta inválida/);
+});

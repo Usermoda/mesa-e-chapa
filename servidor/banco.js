@@ -1,0 +1,244 @@
+// =====================================================================
+// BANCO DE DADOS
+// Usa SQLite: o banco inteiro é UM arquivo que fica junto com o programa.
+// Não precisa instalar nada. Todo valor em dinheiro é guardado em CENTAVOS
+// (número inteiro), para nunca dar erro de arredondamento.
+// =====================================================================
+const { DatabaseSync } = require('node:sqlite');
+const fs = require('node:fs');
+const path = require('node:path');
+const MARCA = require('../marca.json'); // nome e cor do programa, num lugar só
+
+// Cada item desta lista é uma "migração": um passo que evolui o banco.
+// Para mudar o banco no futuro, ACRESCENTE um item no fim. Nunca edite os antigos,
+// porque eles já rodaram nos computadores dos clientes.
+const MIGRACOES = [
+  `
+  -- Configurações gerais (nome, cor, quantidade de mesas...)
+  CREATE TABLE config (chave TEXT PRIMARY KEY, valor TEXT NOT NULL);
+
+  -- Pessoas que usam o sistema. O PIN nunca é guardado, só o "hash" dele.
+  CREATE TABLE funcionarios (
+    id INTEGER PRIMARY KEY, nome TEXT NOT NULL,
+    papel TEXT NOT NULL CHECK (papel IN ('admin','gestor','atendente','garcom')),
+    pin_hash TEXT NOT NULL,
+    trocar_pin INTEGER NOT NULL DEFAULT 1, -- 1 = precisa criar a própria senha ao entrar
+    ativo INTEGER NOT NULL DEFAULT 1);
+  -- Quem aceitou os termos de uso, qual versão e quando
+  CREATE TABLE aceites (id INTEGER PRIMARY KEY, versao TEXT NOT NULL, funcionario_id INTEGER NOT NULL REFERENCES funcionarios(id), em TEXT NOT NULL);
+  CREATE TABLE sessoes (
+    token_hash TEXT PRIMARY KEY, funcionario_id INTEGER NOT NULL REFERENCES funcionarios(id),
+    criada_em TEXT NOT NULL);
+
+  -- Setor é o lugar que prepara o pedido (Cozinha, Bar). Cada um tem sua impressora.
+  CREATE TABLE setores (
+    id INTEGER PRIMARY KEY, nome TEXT NOT NULL, impressora TEXT NOT NULL DEFAULT '',
+    largura INTEGER NOT NULL DEFAULT 80, ativo INTEGER NOT NULL DEFAULT 1);
+
+  -- Cardápio
+  CREATE TABLE categorias (
+    id INTEGER PRIMARY KEY, nome TEXT NOT NULL, setor_id INTEGER REFERENCES setores(id),
+    ordem INTEGER NOT NULL DEFAULT 0, ativo INTEGER NOT NULL DEFAULT 1);
+  CREATE TABLE produtos (
+    id INTEGER PRIMARY KEY, categoria_id INTEGER NOT NULL REFERENCES categorias(id),
+    nome TEXT NOT NULL, preco INTEGER NOT NULL CHECK (preco >= 0),
+    codigo TEXT NOT NULL DEFAULT '', -- mesmo código usado no iFood/99 para reconhecer o produto
+    disponivel INTEGER NOT NULL DEFAULT 1, ativo INTEGER NOT NULL DEFAULT 1,
+    controla_estoque INTEGER NOT NULL DEFAULT 0, estoque INTEGER NOT NULL DEFAULT 0, estoque_minimo INTEGER NOT NULL DEFAULT 0,
+    -- Campos da nota fiscal (podem ficar vazios enquanto não houver integração)
+    ncm TEXT NOT NULL DEFAULT '', cest TEXT NOT NULL DEFAULT '', cfop TEXT NOT NULL DEFAULT '',
+    csosn_cst TEXT NOT NULL DEFAULT '', origem TEXT NOT NULL DEFAULT '0',
+    unidade TEXT NOT NULL DEFAULT 'UN', cst_ibscbs TEXT NOT NULL DEFAULT '',
+    cclasstrib TEXT NOT NULL DEFAULT '');
+  -- Opções de cada categoria: "Sem cebola" (R$ 0,00), "Bacon extra" (R$ 5,00)
+  CREATE TABLE opcoes (
+    id INTEGER PRIMARY KEY, categoria_id INTEGER NOT NULL REFERENCES categorias(id),
+    nome TEXT NOT NULL, preco INTEGER NOT NULL DEFAULT 0 CHECK (preco >= 0),
+    ativo INTEGER NOT NULL DEFAULT 1);
+
+  -- Delivery
+  CREATE TABLE bairros (
+    id INTEGER PRIMARY KEY, nome TEXT NOT NULL, taxa INTEGER NOT NULL CHECK (taxa >= 0),
+    ativo INTEGER NOT NULL DEFAULT 1);
+  CREATE TABLE clientes (
+    id INTEGER PRIMARY KEY, nome TEXT NOT NULL, telefone TEXT NOT NULL UNIQUE,
+    criado_em TEXT NOT NULL);
+  CREATE TABLE enderecos (
+    id INTEGER PRIMARY KEY, cliente_id INTEGER NOT NULL REFERENCES clientes(id),
+    apelido TEXT NOT NULL, rua TEXT NOT NULL, numero TEXT NOT NULL,
+    bairro_id INTEGER NOT NULL REFERENCES bairros(id),
+    complemento TEXT NOT NULL DEFAULT '', referencia TEXT NOT NULL DEFAULT '',
+    ativo INTEGER NOT NULL DEFAULT 1);
+
+  -- Dinheiro
+  CREATE TABLE formas_pagamento (
+    id INTEGER PRIMARY KEY, nome TEXT NOT NULL,
+    tipo TEXT NOT NULL CHECK (tipo IN ('dinheiro','pix','debito','credito','outro')),
+    ativo INTEGER NOT NULL DEFAULT 1);
+  CREATE TABLE caixas (
+    id INTEGER PRIMARY KEY, aberto_em TEXT NOT NULL, aberto_por INTEGER NOT NULL REFERENCES funcionarios(id),
+    valor_inicial INTEGER NOT NULL CHECK (valor_inicial >= 0),
+    fechado_em TEXT, fechado_por INTEGER REFERENCES funcionarios(id),
+    esperado INTEGER, contado INTEGER);
+  CREATE UNIQUE INDEX um_caixa_aberto ON caixas ((1)) WHERE fechado_em IS NULL;
+  CREATE TABLE caixa_movimentos (
+    id INTEGER PRIMARY KEY, caixa_id INTEGER NOT NULL REFERENCES caixas(id),
+    tipo TEXT NOT NULL CHECK (tipo IN ('retirada','reforco')),
+    valor INTEGER NOT NULL CHECK (valor > 0), motivo TEXT NOT NULL,
+    funcionario_id INTEGER NOT NULL REFERENCES funcionarios(id), em TEXT NOT NULL);
+
+  -- Vendas: conta de mesa, balcão, entrega ou retirada
+  CREATE TABLE vendas (
+    id INTEGER PRIMARY KEY, chave TEXT UNIQUE,
+    tipo TEXT NOT NULL CHECK (tipo IN ('mesa','balcao','entrega','retirada')),
+    status TEXT NOT NULL DEFAULT 'aberta' CHECK (status IN ('aberta','paga','cancelada')),
+    mesa INTEGER, quer_conta INTEGER NOT NULL DEFAULT 0,
+    cliente_id INTEGER REFERENCES clientes(id), endereco TEXT NOT NULL DEFAULT '', bairro TEXT NOT NULL DEFAULT '',
+    taxa_entrega INTEGER NOT NULL DEFAULT 0, entrega_status TEXT,
+    pagamento_previsto TEXT NOT NULL DEFAULT '', troco_para INTEGER NOT NULL DEFAULT 0,
+    servico_pct INTEGER NOT NULL DEFAULT 0, desconto INTEGER NOT NULL DEFAULT 0,
+    -- Pedidos que chegam de aplicativos (iFood, 99Food)
+    canal TEXT NOT NULL DEFAULT '', externo_id TEXT, externo_numero TEXT NOT NULL DEFAULT '',
+    pago_online INTEGER NOT NULL DEFAULT 0, ajuste_canal INTEGER NOT NULL DEFAULT 0,
+    cliente_nome TEXT NOT NULL DEFAULT '', cliente_telefone TEXT NOT NULL DEFAULT '',
+    cpf_nota TEXT NOT NULL DEFAULT '', total INTEGER NOT NULL DEFAULT 0,
+    funcionario_id INTEGER NOT NULL REFERENCES funcionarios(id),
+    aberta_em TEXT NOT NULL, encerrada_em TEXT, motivo_cancelamento TEXT);
+  CREATE UNIQUE INDEX uma_conta_por_mesa ON vendas (mesa) WHERE status = 'aberta' AND tipo = 'mesa';
+  CREATE UNIQUE INDEX pedido_externo ON vendas (canal, externo_id) WHERE externo_id IS NOT NULL;
+  CREATE INDEX vendas_status ON vendas (status, tipo);
+  -- Envio é cada "Enviar para a cozinha". A chave impede pedido repetido se o Wi-Fi falhar.
+  CREATE TABLE envios (
+    id INTEGER PRIMARY KEY, chave TEXT NOT NULL UNIQUE, venda_id INTEGER NOT NULL REFERENCES vendas(id),
+    recado TEXT NOT NULL DEFAULT '', funcionario_id INTEGER NOT NULL REFERENCES funcionarios(id), em TEXT NOT NULL);
+  CREATE TABLE venda_itens (
+    id INTEGER PRIMARY KEY, venda_id INTEGER NOT NULL REFERENCES vendas(id), envio_id INTEGER NOT NULL REFERENCES envios(id),
+    produto_id INTEGER REFERENCES produtos(id), nome TEXT NOT NULL,
+    preco INTEGER NOT NULL, qtd INTEGER NOT NULL CHECK (qtd > 0), detalhes TEXT NOT NULL DEFAULT '',
+    cancelado_em TEXT, cancelado_por INTEGER REFERENCES funcionarios(id), motivo TEXT);
+  CREATE INDEX itens_venda ON venda_itens (venda_id);
+  -- Entrou, saiu ou foi contado: a história de cada produto no estoque
+  CREATE TABLE estoque_movimentos (
+    id INTEGER PRIMARY KEY, produto_id INTEGER NOT NULL REFERENCES produtos(id),
+    tipo TEXT NOT NULL CHECK (tipo IN ('entrada','perda','contagem','venda','devolucao')),
+    qtd INTEGER NOT NULL, saldo INTEGER NOT NULL, motivo TEXT NOT NULL DEFAULT '',
+    item_id INTEGER REFERENCES venda_itens(id), funcionario_id INTEGER REFERENCES funcionarios(id), em TEXT NOT NULL);
+  CREATE INDEX estoque_item ON estoque_movimentos (item_id);
+  CREATE TABLE pagamentos (
+    id INTEGER PRIMARY KEY, chave TEXT NOT NULL UNIQUE, venda_id INTEGER NOT NULL REFERENCES vendas(id),
+    caixa_id INTEGER NOT NULL REFERENCES caixas(id), forma_id INTEGER NOT NULL REFERENCES formas_pagamento(id),
+    valor INTEGER NOT NULL CHECK (valor > 0), troco INTEGER NOT NULL DEFAULT 0,
+    funcionario_id INTEGER NOT NULL REFERENCES funcionarios(id), em TEXT NOT NULL, estornado_em TEXT);
+  CREATE INDEX pagamentos_venda ON pagamentos (venda_id);
+
+  -- Fila da impressora: nada se perde se faltar papel, dá para imprimir de novo
+  CREATE TABLE impressoes (
+    id INTEGER PRIMARY KEY, titulo TEXT NOT NULL, impressora TEXT NOT NULL, largura INTEGER NOT NULL DEFAULT 80,
+    abrir_gaveta INTEGER NOT NULL DEFAULT 0, conteudo TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pendente' CHECK (status IN ('pendente','impressa','erro','vista')),
+    erro TEXT NOT NULL DEFAULT '', em TEXT NOT NULL);
+
+  -- Nota fiscal: guarda os dados prontos de cada venda. Nada é transmitido ainda.
+  CREATE TABLE notas_fiscais (
+    id INTEGER PRIMARY KEY, venda_id INTEGER NOT NULL UNIQUE REFERENCES vendas(id),
+    status TEXT NOT NULL DEFAULT 'preparada'
+      CHECK (status IN ('preparada','enviando','autorizada','rejeitada','cancelada')),
+    dados TEXT NOT NULL, serie TEXT, numero INTEGER, chave_acesso TEXT, protocolo TEXT, xml TEXT,
+    erro TEXT NOT NULL DEFAULT '', em TEXT NOT NULL);
+
+  -- Integrações com aplicativos. As senhas ficam cifradas pelo Windows.
+  CREATE TABLE integracoes (
+    canal TEXT PRIMARY KEY, ativo INTEGER NOT NULL DEFAULT 0, credenciais TEXT NOT NULL DEFAULT '',
+    situacao TEXT NOT NULL DEFAULT '', em TEXT);
+
+  -- Registro de ações importantes: quem cancelou, quem deu desconto...
+  CREATE TABLE registro (
+    id INTEGER PRIMARY KEY, em TEXT NOT NULL, funcionario_id INTEGER, acao TEXT NOT NULL, detalhe TEXT NOT NULL DEFAULT '');
+  `,
+];
+
+// Valores usados enquanto a pessoa não personaliza
+const CONFIG_PADRAO = {
+  configurado: '0', nome_programa: MARCA.nome, nome_restaurante: 'Meu Restaurante', logo: '',
+  cor: MARCA.cor, letra: 'normal', qtd_mesas: '12', palavra_mesa: 'Mesa',
+  usa_mesas: '1', usa_balcao: '1', usa_delivery: '1', servico_pct: '0',
+  impressora_caixa: '', largura_papel: '80', rodape_cupom: 'Obrigado pela preferência!', rede_sem_acento: '0',
+  // Ajustes do caixa
+  pedir_inicial: '1', comprovante_auto: '1', abrir_gaveta: '0', fechamento_cego: '1', desconto_max: '5', avisar_retirada: '50000',
+  // Cópia de segurança fora do computador
+  pasta_copia: '',
+  estoque_bloquear: '1', // 1 = não deixa vender produto controlado que acabou
+  fiscal_preparar: '1', fiscal_pedir_cpf: '0', cnpj: '', razao_social: '', inscricao_estadual: '',
+  regime_tributario: '', endereco_fiscal: '', municipio_ibge: '', uf: 'RS',
+};
+
+function abrirBanco(arquivo) {
+  if (arquivo !== ':memory:') fs.mkdirSync(path.dirname(arquivo), { recursive: true });
+  const db = new DatabaseSync(arquivo);
+  // WAL deixa ler e gravar ao mesmo tempo; synchronous FULL protege se faltar luz
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+
+  // "Preparar" um SQL custa tempo; guardamos os já preparados
+  const prontos = new Map();
+  const preparar = (sql) => {
+    if (!prontos.has(sql)) prontos.set(sql, db.prepare(sql));
+    return prontos.get(sql);
+  };
+
+  const banco = {
+    db,
+    // Devolve todas as linhas
+    todos: (sql, ...p) => preparar(sql).all(...p),
+    // Devolve só a primeira linha (ou undefined)
+    um: (sql, ...p) => preparar(sql).get(...p),
+    // INSERT/UPDATE/DELETE. Em INSERT, .id traz o número criado
+    executar: (sql, ...p) => {
+      const r = preparar(sql).run(...p);
+      return { id: Number(r.lastInsertRowid), linhas: Number(r.changes) };
+    },
+    // Transação: ou grava TUDO, ou não grava NADA
+    transacao(fn) {
+      if (db.isTransaction) return fn();
+      db.exec('BEGIN IMMEDIATE');
+      try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; }
+    },
+    config() {
+      const c = { ...CONFIG_PADRAO };
+      for (const l of banco.todos('SELECT chave, valor FROM config')) c[l.chave] = l.valor;
+      return c;
+    },
+    salvarConfig(novos) {
+      for (const [k, v] of Object.entries(novos)) {
+        banco.executar('INSERT INTO config (chave, valor) VALUES (?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor', k, String(v));
+      }
+    },
+    // Cópia de segurança segura, mesmo com o sistema em uso
+    copiarPara(destino) {
+      fs.mkdirSync(path.dirname(destino), { recursive: true });
+      const provisorio = destino + '.tmp';
+      fs.rmSync(provisorio, { force: true });
+      db.prepare('VACUUM INTO ?').run(provisorio);
+      fs.renameSync(provisorio, destino);
+    },
+    fechar: () => db.close(),
+  };
+
+  // Roda só as migrações que ainda faltam
+  const atual = banco.um('PRAGMA user_version').user_version;
+  if (atual > MIGRACOES.length) throw new Error('Este banco foi criado por uma versão mais nova do programa. Atualize o programa.');
+  if (atual > 0 && atual < MIGRACOES.length && arquivo !== ':memory:') {
+    banco.copiarPara(path.join(path.dirname(arquivo), 'copias', `antes-da-versao-${MIGRACOES.length}.db`));
+  }
+  for (let i = atual; i < MIGRACOES.length; i++) {
+    banco.transacao(() => { db.exec(MIGRACOES[i]); db.exec(`PRAGMA user_version = ${i + 1}`); });
+  }
+  return banco;
+}
+
+// Data e hora do computador no formato 2026-12-28 19:30:00
+function agora(d = new Date()) {
+  const z = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`;
+}
+
+module.exports = { abrirBanco, agora, CONFIG_PADRAO };

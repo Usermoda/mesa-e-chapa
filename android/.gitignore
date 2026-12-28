@@ -1,0 +1,8 @@
+.gradle/
+build/
+local.properties
+*.apk
+# A chave de assinatura NUNCA vai para o GitHub
+*.jks
+*.keystore
+*.p12

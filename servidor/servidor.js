@@ -1,0 +1,456 @@
+// =====================================================================
+// SERVIDOR
+// Entrega as telas (pasta "telas") e responde aos pedidos em /api/...
+// Os celulares e o caixa conversam com ele pela rede do restaurante.
+// =====================================================================
+const http = require('node:http');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const QRCode = require('qrcode');
+const { abrirBanco, agora } = require('./banco');
+const { Aviso, exigir, texto, inteiro, hashPin, conferirPin, hashToken } = require('./util');
+const { criarImpressao } = require('./impressao');
+const { criarFiscal } = require('./fiscal');
+const { criarVendas } = require('./vendas');
+const { criarIntegracoes } = require('./integracoes');
+const { criarCopia, abrir: abrirCopia } = require('./copia');
+const { cardapioExemplo } = require('./exemplo');
+const { criarEstoque } = require('./estoque');
+const { licenca } = require('./licenca');
+const TERMOS = require('./termos');
+const MARCA = require('../marca.json');
+
+const TELAS = path.join(__dirname, '..', 'telas');
+const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json' };
+
+// Quem pode o quê. Cada tipo inclui os que vêm depois dele.
+const NIVEL = { admin: 4, gestor: 3, atendente: 2, garcom: 1 };
+
+// Cadastros simples: colunas que a tela pode gravar e como conferir cada uma
+const t = (nome, max, obrig = true) => (v) => texto(v, nome, max, obrig);
+const n = (nome, min, max) => (v) => inteiro(v, nome, min, max);
+const simNao = (v) => (v ? 1 : 0);
+const fiscal = (nome, padrao) => (v) => { const x = texto(v, nome, 10, false); exigir(!x || padrao.test(x), `${nome} inválido.`); return x; };
+const CADASTROS = {
+  categorias: { nome: t('Nome', 40), setor_id: n('Setor', 1), ordem: n('Ordem', 0, 999) },
+  produtos: { nome: t('Nome', 80), categoria_id: n('Categoria', 1), preco: n('Preço', 0, 10_000_000), codigo: t('Código', 40, false), disponivel: simNao,
+    controla_estoque: simNao, estoque_minimo: n('Avisar quando chegar em', 0, 1_000_000),
+    ncm: fiscal('NCM', /^\d{8}$/), cest: fiscal('CEST', /^\d{7}$/), cfop: fiscal('CFOP', /^\d{4}$/), csosn_cst: fiscal('CSOSN/CST', /^\d{2,3}$/), origem: fiscal('Origem', /^[0-8]$/),
+    unidade: t('Unidade', 6, false), cst_ibscbs: fiscal('CST IBS/CBS', /^\d{3}$/), cclasstrib: fiscal('cClassTrib', /^\d{6}$/) },
+  opcoes: { nome: t('Nome', 60), categoria_id: n('Categoria', 1), preco: n('Preço', 0, 10_000_000) },
+  bairros: { nome: t('Nome', 80), taxa: n('Taxa', 0, 10_000_000) },
+  setores: { nome: t('Nome', 40), impressora: (v) => impressoraValida(v), largura: (v) => { exigir(v === 58 || v === 80, 'Largura inválida.'); return v; } },
+  formas_pagamento: { nome: t('Nome', 40), tipo: (v) => { exigir(['dinheiro', 'pix', 'debito', 'credito', 'outro'].includes(v), 'Tipo inválido.'); return v; } },
+};
+const impressoraValida = (v) => { const x = texto(v, 'Impressora', 200, false); exigir(!x.startsWith('rede:') || /^rede:\d{1,3}(\.\d{1,3}){3}(:\d{1,5})?$/.test(x), 'Endereço da impressora inválido. Exemplo: 192.168.0.50'); return x; };
+
+// Conferência dos ajustes gerais
+const liga = (v) => { exigir(v === '0' || v === '1', 'Opção inválida.'); return v; };
+const numero = (nome, min, max) => (v) => { exigir(/^\d+$/.test(v) && +v >= min && +v <= max, `${nome}: use um número de ${min} a ${max}.`); return String(+v); };
+const AJUSTES = {
+  nome_programa: t('Nome do programa', 40), nome_restaurante: t('Nome do restaurante', 80), palavra_mesa: t('Como chamar a mesa', 20),
+  cor: (v) => { exigir(/^#[0-9a-f]{6}$/i.test(v), 'Cor inválida.'); return v; }, letra: (v) => { exigir(['normal', 'grande', 'enorme'].includes(v), 'Tamanho inválido.'); return v; },
+  logo: (v) => { exigir(v === '' || (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length < 700_000), 'Use uma imagem PNG ou JPG de até 500 KB.'); return v; },
+  qtd_mesas: numero('Mesas', 1, 300), servico_pct: numero('Serviço', 0, 30), desconto_max: numero('Desconto', 0, 100), avisar_retirada: numero('Aviso de retirada', 0, 100_000_000),
+  usa_mesas: liga, usa_balcao: liga, usa_delivery: liga, pedir_inicial: liga, comprovante_auto: liga, abrir_gaveta: liga, fechamento_cego: liga, rede_sem_acento: liga, estoque_bloquear: liga,
+  impressora_caixa: impressoraValida, largura_papel: (v) => { exigir(v === '58' || v === '80', 'Largura inválida.'); return v; }, rodape_cupom: t('Mensagem no fim', 200, false),
+  fiscal_preparar: liga, fiscal_pedir_cpf: liga, cnpj: t('CNPJ', 20, false), razao_social: t('Razão social', 120, false), inscricao_estadual: t('Inscrição estadual', 20, false),
+  regime_tributario: t('Regime tributário', 40, false), endereco_fiscal: t('Endereço', 200, false), municipio_ibge: fiscal('Código IBGE', /^\d{7}$/), uf: fiscal('UF', /^[A-Z]{2}$/),
+};
+const SO_ADMIN = ['cnpj', 'razao_social', 'inscricao_estadual', 'regime_tributario', 'endereco_fiscal', 'municipio_ibge', 'uf', 'fiscal_preparar'];
+
+function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
+  // Se alguém pediu para restaurar uma cópia, ela entra no lugar agora
+  const restaurar = arquivoBanco + '.restaurar';
+  if (arquivoBanco !== ':memory:' && fs.existsSync(restaurar)) {
+    for (const f of ['', '-wal', '-shm']) if (fs.existsSync(arquivoBanco + f)) fs.renameSync(arquivoBanco + f, `${arquivoBanco}.antes${f}`);
+    fs.renameSync(restaurar, arquivoBanco);
+  }
+  const banco = abrirBanco(arquivoBanco);
+
+  // ---------- Avisos em tempo real: "algo mudou, atualize a tela" ----------
+  const ouvintes = new Set();
+  let agendado = false;
+  const avisar = () => {
+    if (agendado) return;
+    agendado = true;
+    setTimeout(() => { agendado = false; for (const r of ouvintes) r.write('data: mudou\n\n'); }, 60).unref();
+  };
+  const batida = setInterval(() => { for (const r of ouvintes) r.write(': vivo\n\n'); }, 25_000); batida.unref();
+
+  const impressao = criarImpressao(banco, avisar);
+  const notas = criarFiscal(banco);
+  const estoque = criarEstoque(banco);
+  const vendas = criarVendas(banco, impressao, notas, estoque);
+  const integracoes = criarIntegracoes(banco, vendas, avisar, sistema.integracoes);
+
+  // Cofre: guarda segredos (senha da cópia) cifrados pelo Windows
+  const cofre = sistema.cofre || { guardar: (x) => 'aberto:' + x, abrir: (x) => x.replace(/^aberto:/, '') };
+  integracoes.definirCofre(cofre);
+  const segredo = (chave) => { const l = banco.um('SELECT valor FROM config WHERE chave = ?', chave); if (!l?.valor) return ''; try { return cofre.abrir(l.valor); } catch { return ''; } };
+  const copia = arquivoBanco === ':memory:' ? null : criarCopia(banco, arquivoBanco, () => segredo('senha_copia'));
+  const rotina = () => {
+    try {
+      // Papéis velhos têm nome e endereço de cliente: apagamos depois de 7 dias
+      banco.executar('DELETE FROM impressoes WHERE em < ?', agora(new Date(Date.now() - 7 * 864e5)));
+      banco.executar('DELETE FROM sessoes WHERE criada_em < ?', agora(new Date(Date.now() - 30 * 864e5)));
+      if (copia && !copia.feitaHoje()) copia.fazer();
+    } catch (e) { console.error('Rotina diária:', e.message); }
+  };
+  rotina();
+  const relogio = setInterval(rotina, 3600e3); relogio.unref();
+
+  // ---------- Entrar e sair ----------
+  const erros = new Map(); // conta senhas erradas de cada pessoa
+  function entrar({ id, pin }) {
+    const f = banco.um('SELECT * FROM funcionarios WHERE id = ? AND ativo = 1', inteiro(id, 'usuário', 1));
+    exigir(f, 'Usuário não encontrado.');
+    const e = erros.get(id) || { vezes: 0, ate: 0 };
+    exigir(e.ate < Date.now(), 'Muitas tentativas. Espere 1 minuto.', 429);
+    if (!conferirPin(pin, f.pin_hash)) {
+      e.vezes += 1; if (e.vezes >= 5) { e.vezes = 0; e.ate = Date.now() + 60_000; }
+      erros.set(id, e);
+      throw new Aviso('Senha errada. Tente de novo.', 401);
+    }
+    erros.delete(id);
+    return { f, token: novaSessao(f.id) };
+  }
+  function novaSessao(id) {
+    const token = crypto.randomBytes(32).toString('base64url');
+    banco.executar('INSERT INTO sessoes (token_hash, funcionario_id, criada_em) VALUES (?,?,?)', hashToken(token), id, agora());
+    return token;
+  }
+  const lerCookie = (req) => /(?:^|;\s*)sessao=([\w-]+)/.exec(req.headers.cookie || '')?.[1];
+  function quem(req) {
+    const c = lerCookie(req);
+    return c && banco.um('SELECT f.id, f.nome, f.papel, f.trocar_pin FROM sessoes s JOIN funcionarios f ON f.id = s.funcionario_id WHERE s.token_hash = ? AND f.ativo = 1', hashToken(c));
+  }
+  const local = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress) && /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host || '');
+  const pinProvisorio = () => String(crypto.randomInt(1000, 10000));
+
+  function configPublica() {
+    const c = banco.config();
+    return Object.fromEntries(['nome_programa', 'nome_restaurante', 'logo', 'cor', 'letra', 'palavra_mesa', 'qtd_mesas', 'usa_mesas', 'usa_balcao', 'usa_delivery', 'servico_pct', 'pedir_inicial', 'fechamento_cego', 'avisar_retirada', 'fiscal_pedir_cpf', 'estoque_bloquear'].map((k) => [k, c[k]]));
+  }
+
+  // ---------- Primeira configuração ----------
+  function configurar(d) {
+    exigir(banco.config().configurado !== '1', 'O sistema já foi configurado.', 409);
+    exigir(!TERMOS.versao || d.aceite === TERMOS.versao, 'É preciso aceitar os termos de uso.');
+    return banco.transacao(() => {
+      banco.salvarConfig({ configurado: '1', nome_restaurante: AJUSTES.nome_restaurante(d.nome_restaurante),
+        qtd_mesas: AJUSTES.qtd_mesas(String(d.qtd_mesas)), impressora_caixa: impressoraValida(d.impressora_caixa) });
+      const inserir = (nome, papel, pin, trocar) => banco.executar('INSERT INTO funcionarios (nome, papel, pin_hash, trocar_pin) VALUES (?,?,?,?)', nome, papel, hashPin(pin), trocar).id;
+      const admin = inserir(texto(d.nome_admin || 'Admin', 'Nome', 40), 'admin', d.pin, 0);
+      // Vendedor e Garçom nascem com senha provisória sorteada: trocam ao entrar
+      const provisorias = [['Vendedor', 'atendente'], ['Garçom', 'garcom']].map(([nome, papel]) => { const pin = pinProvisorio(); inserir(nome, papel, pin, 1); return { nome, pin }; });
+      banco.executar("INSERT INTO setores (nome, impressora) VALUES ('Cozinha', ?)", impressoraValida(d.impressora_cozinha));
+      for (const [nome, tipo] of [['Dinheiro', 'dinheiro'], ['Pix', 'pix'], ['Cartão de débito', 'debito'], ['Cartão de crédito', 'credito']]) banco.executar('INSERT INTO formas_pagamento (nome, tipo) VALUES (?,?)', nome, tipo);
+      if (d.exemplo) cardapioExemplo(banco);
+      if (TERMOS.versao) banco.executar('INSERT INTO aceites (versao, funcionario_id, em) VALUES (?,?,?)', TERMOS.versao, admin, agora());
+      return { token: novaSessao(admin), provisorias };
+    });
+  }
+
+  // ---------- Clientes ----------
+  const soNumeros = (v) => { const x = String(v ?? '').replace(/\D/g, ''); exigir(x.length >= 10 && x.length <= 13, 'Telefone incompleto. Digite com o DDD.'); return x; };
+  const cliente = (id) => {
+    const c = banco.um('SELECT id, nome, telefone, criado_em FROM clientes WHERE id = ?', id);
+    exigir(c, 'Cliente não encontrado.', 404);
+    c.enderecos = banco.todos('SELECT e.*, b.nome AS bairro, b.taxa FROM enderecos e JOIN bairros b ON b.id = e.bairro_id WHERE e.cliente_id = ? AND e.ativo = 1 ORDER BY e.id', id);
+    return c;
+  };
+  function salvarEndereco(clienteId, d) {
+    const bairro = banco.um('SELECT id FROM bairros WHERE id = ? AND ativo = 1', inteiro(d.bairro_id, 'bairro', 1));
+    exigir(bairro, 'Escolha o bairro.');
+    return banco.executar('INSERT INTO enderecos (cliente_id, apelido, rua, numero, bairro_id, complemento, referencia) VALUES (?,?,?,?,?,?,?)', clienteId, texto(d.apelido || 'Casa', 'Apelido', 30),
+      texto(d.rua, 'Rua', 120), texto(d.numero, 'Número', 20), bairro.id, texto(d.complemento, 'Complemento', 80, false), texto(d.referencia, 'Ponto de referência', 120, false)).id;
+  }
+  // Apaga os dados da pessoa, mas mantém as vendas (exigência contábil)
+  function apagarCliente(id, eu) {
+    banco.transacao(() => {
+      cliente(id);
+      exigir(!banco.um("SELECT 1 FROM vendas WHERE cliente_id = ? AND status = 'aberta'", id), 'Este cliente tem pedido em andamento.');
+      banco.executar("UPDATE vendas SET cliente_id = NULL, endereco = '' WHERE cliente_id = ?", id);
+      banco.executar('DELETE FROM enderecos WHERE cliente_id = ?', id);
+      banco.executar('DELETE FROM clientes WHERE id = ?', id);
+      banco.executar("DELETE FROM impressoes WHERE status <> 'pendente'");
+      vendas.anotar(eu, 'apagou cadastro de cliente');
+    });
+  }
+
+  const enderecosRede = () => Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === 'IPv4' && !i.internal && !i.address.startsWith('169.254.'))
+    .map((i) => i.address).sort((a, b) => Number(b.startsWith('192.168.')) - Number(a.startsWith('192.168.')));
+
+  // =================================================================
+  // ROTAS: [método, endereço, nível mínimo (0 = sem entrar), função]
+  // A função recebe { corpo, p (números do endereço), eu, req, busca }
+  // =================================================================
+  const ROTAS = [
+    ['GET', '/api/inicio', 0, ({ req, eu }) => ({ configurado: banco.config().configurado === '1', local: local(req), termos: TERMOS.versao, config: configPublica(), versao: sistema.versao || 'teste', marca: MARCA.nome, licenca: licenca(),
+      eu: eu || null, usuarios: banco.todos('SELECT id, nome, papel FROM funcionarios WHERE ativo = 1 ORDER BY id') })],
+    ['GET', '/api/instalar/impressoras', 0, async ({ req }) => { exigir(local(req) && banco.config().configurado !== '1', 'Sem permissão.', 403); return (await sistema.impressoras?.()) || []; }],
+    ['POST', '/api/instalar', 0, ({ req, corpo, res }) => {
+      exigir(local(req), 'Faça a primeira configuração no computador principal.', 403);
+      const r = configurar(corpo); porCookie(res, r.token); return { provisorias: r.provisorias };
+    }],
+    ['POST', '/api/instalar/restaurar', 0, ({ req, corpo }) => {
+      exigir(local(req) && banco.config().configurado !== '1', 'Só dá para restaurar antes de configurar.', 403);
+      abrirCopia(texto(corpo.arquivo, 'Arquivo', 500), String(corpo.senha || ''), restaurar);
+      setTimeout(() => sistema.reiniciar?.(), 500); return { ok: true };
+    }],
+    ['POST', '/api/entrar', 0, ({ corpo, res }) => { const { f, token } = entrar(corpo); porCookie(res, token); return { id: f.id, nome: f.nome, papel: f.papel, trocar_pin: f.trocar_pin }; }],
+    ['POST', '/api/sair', 0, ({ req, res }) => { const c = lerCookie(req); if (c) banco.executar('DELETE FROM sessoes WHERE token_hash = ?', hashToken(c)); porCookie(res, '', 0); return { ok: true }; }],
+    ['POST', '/api/minha-senha', 1, ({ corpo, eu, res }) => {
+      const f = banco.um('SELECT pin_hash FROM funcionarios WHERE id = ?', eu.id);
+      exigir(!conferirPin(corpo.pin, f.pin_hash), 'Escolha uma senha diferente da provisória.');
+      banco.executar('UPDATE funcionarios SET pin_hash = ?, trocar_pin = 0 WHERE id = ?', hashPin(corpo.pin), eu.id);
+      banco.executar('DELETE FROM sessoes WHERE funcionario_id = ?', eu.id); // derruba quem entrou com a senha antiga
+      porCookie(res, novaSessao(eu.id)); return { ok: true };
+    }],
+
+    ['GET', '/api/cardapio', 1, () => ({ categorias: banco.todos('SELECT id, nome FROM categorias WHERE ativo = 1 ORDER BY ordem, id'),
+      produtos: banco.todos('SELECT p.id, p.categoria_id, p.nome, p.preco, p.disponivel, CASE WHEN p.controla_estoque = 1 THEN p.estoque END AS estoque FROM produtos p JOIN categorias c ON c.id = p.categoria_id AND c.ativo = 1 WHERE p.ativo = 1 ORDER BY p.nome COLLATE NOCASE'),
+      opcoes: banco.todos('SELECT id, categoria_id, nome, preco FROM opcoes WHERE ativo = 1 ORDER BY preco, id'),
+      formas: banco.todos('SELECT id, nome, tipo FROM formas_pagamento WHERE ativo = 1 ORDER BY id') })],
+
+    // Mesas
+    ['GET', '/api/mesas', 1, () => vendas.mesas()],
+    ['GET', '/api/mesas/:n', 1, ({ p }) => { vendas.mesaValida(p[0]); const id = vendas.daMesa(p[0]); return id ? vendas.ler(id) : null; }],
+    ['POST', '/api/mesas/:n/pedido', 1, ({ p, corpo, eu }) => vendas.pedirNaMesa(p[0], corpo, eu)],
+    ['POST', '/api/mesas/:n/conta', 1, ({ p }) => { const v = vendas.querConta(p[0]); impressao.conta(v); return v; }],
+    ['POST', '/api/mesas/:n/trocar', 1, ({ p, corpo }) => vendas.trocarMesa(p[0], inteiro(corpo.para, 'mesa', 1, 999))],
+
+    // Vendas e pagamentos
+    ['GET', '/api/vendas/abertas', 2, () => vendas.abertas()],
+    ['GET', '/api/vendas/:n', 2, ({ p }) => vendas.ler(p[0])],
+    ['POST', '/api/vendas', 2, ({ corpo, eu }) => vendas.novaVenda(corpo, eu)],
+    ['POST', '/api/vendas/:n/pagar', 2, ({ p, corpo, eu }) => vendas.pagar(p[0], corpo, eu)],
+    ['POST', '/api/vendas/:n/servico', 2, ({ p, corpo }) => vendas.servico(p[0], !!corpo.cobrar)],
+    ['POST', '/api/vendas/:n/desconto', 2, ({ p, corpo, eu }) => vendas.desconto(p[0], corpo.valor, eu)],
+    ['POST', '/api/vendas/:n/imprimir', 2, ({ p }) => { impressao.conta(vendas.ler(p[0])); return { ok: true }; }],
+    ['GET', '/api/vendas/:n/cupom', 2, ({ p, busca }) => ({ dados: impressao.contaEscPos(vendas.ler(p[0]), busca.get('largura') === '80' ? 80 : 58).toString('base64') })],
+    ['POST', '/api/vendas/:n/itens/:n/cancelar', 2, ({ p, corpo, eu }) => vendas.cancelarItem(p[0], p[1], corpo.motivo, eu)],
+    ['POST', '/api/vendas/:n/cancelar', 3, ({ p, corpo, eu }) => vendas.cancelar(p[0], corpo.motivo, eu)],
+
+    // Delivery
+    ['GET', '/api/bairros', 2, () => banco.todos('SELECT id, nome, taxa FROM bairros WHERE ativo = 1 ORDER BY nome COLLATE NOCASE')],
+    ['GET', '/api/clientes', 2, ({ busca }) => {
+      const q = String(busca.get('q') || '').trim(), num = q.replace(/\D/g, '');
+      if (busca.get('telefone') === '1') { const c = banco.um('SELECT id FROM clientes WHERE telefone = ?', num); return c ? cliente(c.id) : null; }
+      const parecido = (x) => `%${x.replace(/[\\%_]/g, '\\$&')}%`;
+      return banco.todos("SELECT id, nome, telefone FROM clientes WHERE nome LIKE ? ESCAPE '\\' OR (? <> '' AND telefone LIKE ?) ORDER BY nome COLLATE NOCASE LIMIT 50", parecido(q), num, `%${num}%`);
+    }],
+    ['GET', '/api/clientes/:n', 2, ({ p }) => cliente(p[0])],
+    ['POST', '/api/clientes', 2, ({ corpo }) => banco.transacao(() => {
+      const tel = soNumeros(corpo.telefone);
+      exigir(!banco.um('SELECT 1 FROM clientes WHERE telefone = ?', tel), 'Este telefone já tem cadastro.', 409);
+      const id = banco.executar('INSERT INTO clientes (nome, telefone, criado_em) VALUES (?,?,?)', texto(corpo.nome, 'Nome', 80), tel, agora()).id;
+      if (corpo.endereco) salvarEndereco(id, corpo.endereco);
+      return cliente(id);
+    })],
+    ['POST', '/api/clientes/:n', 2, ({ p, corpo }) => {
+      cliente(p[0]); const tel = soNumeros(corpo.telefone);
+      exigir(!banco.um('SELECT 1 FROM clientes WHERE telefone = ? AND id <> ?', tel, p[0]), 'Este telefone já é de outro cliente.', 409);
+      banco.executar('UPDATE clientes SET nome = ?, telefone = ? WHERE id = ?', texto(corpo.nome, 'Nome', 80), tel, p[0]); return cliente(p[0]);
+    }],
+    ['POST', '/api/clientes/:n/enderecos', 2, ({ p, corpo }) => { cliente(p[0]); const endereco_id = salvarEndereco(p[0], corpo); return { ...cliente(p[0]), endereco_id }; }],
+    ['DELETE', '/api/clientes/:n/enderecos/:n', 2, ({ p }) => { banco.executar('UPDATE enderecos SET ativo = 0 WHERE id = ? AND cliente_id = ?', p[1], p[0]); return cliente(p[0]); }],
+    ['GET', '/api/clientes/:n/exportar', 3, ({ p }) => ({ ...cliente(p[0]), pedidos: banco.todos('SELECT id, tipo, status, total, endereco, aberta_em FROM vendas WHERE cliente_id = ? ORDER BY id', p[0]) })],
+    ['DELETE', '/api/clientes/:n', 3, ({ p, eu }) => { apagarCliente(p[0], eu); return { ok: true }; }],
+    ['GET', '/api/entregas', 2, () => vendas.entregas()],
+    ['POST', '/api/entregas/:n', 2, async ({ p, corpo }) => {
+      const antes = vendas.ler(p[0]);
+      const canal = antes.canal && antes.entrega_status !== corpo.para;
+      if (canal && antes.entrega_status === 'novo') await integracoes.informar(antes, corpo.para); // só aceita aqui se o aplicativo aceitou
+      const v = vendas.andarEntrega(p[0], corpo.para);
+      if (canal && antes.entrega_status !== 'novo') integracoes.informar(antes, corpo.para).catch((e) => console.error('Aviso ao aplicativo:', e.message));
+      return v;
+    }],
+
+    // Caixa
+    ['GET', '/api/caixa', 2, ({ eu }) => {
+      const c = vendas.caixaAberto(); if (!c) return null;
+      const cfg = banco.config();
+      c.avisar = Number(cfg.avisar_retirada) > 0 && c.na_gaveta > Number(cfg.avisar_retirada);
+      // Fechamento "às cegas": o atendente conta sem saber quanto deveria ter
+      if (cfg.fechamento_cego === '1' && NIVEL[eu.papel] < 3) { c.na_gaveta = null; c.dinheiro = null; c.recebido = null; c.formas = c.formas.filter((f) => f.tipo !== 'dinheiro'); }
+      return c;
+    }],
+    ['POST', '/api/caixa/abrir', 2, ({ corpo, eu }) => vendas.abrirCaixa(corpo.valor, eu)],
+    ['POST', '/api/caixa/movimento', 2, ({ corpo, eu }) => { vendas.movimentar(corpo, eu); return { ok: true }; }],
+    ['POST', '/api/caixa/fechar', 2, ({ corpo, eu }) => vendas.fecharCaixa(corpo.contado, eu)],
+    ['GET', '/api/relatorio', 3, ({ busca }) => vendas.relatorio(busca.get('de') || '', busca.get('ate') || '')],
+
+    // Impressões
+    ['GET', '/api/impressoes', 1, ({ eu }) => ({ erros: banco.um("SELECT COUNT(*) AS n FROM impressoes WHERE status = 'erro'").n,
+      lista: NIVEL[eu.papel] < 2 ? [] : banco.todos('SELECT id, titulo, impressora, status, erro, em, conteudo FROM impressoes ORDER BY id DESC LIMIT 40').map((i) => ({ ...i, conteudo: JSON.parse(i.conteudo) })) })],
+    ['POST', '/api/impressoes/:n/de-novo', 2, ({ p }) => {
+      const i = banco.um('SELECT * FROM impressoes WHERE id = ?', p[0]); exigir(i, 'Não encontrado.', 404);
+      // Se a impressora foi trocada nos ajustes, usa a nova
+      const cfg = banco.config(), setor = banco.um('SELECT impressora, largura FROM setores WHERE nome = ? AND ativo = 1', i.titulo.split(':')[0]) || (i.titulo.startsWith('CANCELADO') ? banco.um('SELECT impressora, largura FROM setores WHERE ativo = 1 ORDER BY id LIMIT 1') : null);
+      const nova = i.titulo.startsWith('Conta:') ? { impressora: cfg.impressora_caixa, largura: Number(cfg.largura_papel) } : setor || i;
+      exigir(nova.impressora, 'Escolha a impressora em Ajustes primeiro.');
+      banco.executar("UPDATE impressoes SET status = 'pendente', erro = '', abrir_gaveta = 0, impressora = ?, largura = ? WHERE id = ?", nova.impressora, nova.largura, p[0]);
+      impressao.processar(); return { ok: true };
+    }],
+    ['POST', '/api/impressoes/:n/visto', 2, ({ p }) => { banco.executar("UPDATE impressoes SET status = 'vista' WHERE id = ? AND status = 'erro'", p[0]); return { ok: true }; }],
+    ['POST', '/api/impressoes/teste', 3, ({ corpo }) => { const i = impressoraValida(corpo.impressora); exigir(i, 'Escolha a impressora primeiro.'); impressao.teste(i, corpo.largura === 58 ? 58 : 80); return { ok: true }; }],
+
+    // Ajustes (gestor e admin)
+    ['GET', '/api/ajustes', 3, async ({ eu }) => {
+      const c = banco.config(); delete c.senha_copia;
+      const r = { config: c, impressoras: (await sistema.impressoras?.()) || [] };
+      for (const tab of Object.keys(CADASTROS)) r[tab] = banco.todos(`SELECT * FROM ${tab} WHERE ativo = 1 ORDER BY ${tab === 'categorias' ? 'ordem, id' : 'id'}`);
+      if (eu.papel === 'admin') {
+        r.funcionarios = banco.todos('SELECT id, nome, papel, trocar_pin FROM funcionarios WHERE ativo = 1 ORDER BY id');
+        r.integracoes = integracoes.listar();
+        r.notas = { guardadas: banco.um('SELECT COUNT(*) AS n FROM notas_fiscais').n, integrado: notas.integrado() };
+        r.copia = { tem_senha: !!segredo('senha_copia'), pasta: copia?.pasta || '', no_programa: !!sistema.escolherPasta };
+      }
+      return r;
+    }],
+    ['POST', '/api/ajustes', 3, ({ corpo, eu }) => {
+      const novos = {};
+      for (const [k, v] of Object.entries(corpo)) {
+        exigir(Object.hasOwn(AJUSTES, k), `Ajuste desconhecido: ${k}.`);
+        exigir(eu.papel === 'admin' || !SO_ADMIN.includes(k), 'Só o Admin muda isto.', 403);
+        novos[k] = AJUSTES[k](String(v));
+      }
+      banco.transacao(() => banco.salvarConfig(novos)); return { ok: true };
+    }],
+    ['POST', '/api/cadastro/:t', 3, ({ p, corpo }) => gravar(p[0], null, corpo)],
+    ['POST', '/api/cadastro/:t/:n', 3, ({ p, corpo }) => gravar(p[0], p[1], corpo)],
+    ['DELETE', '/api/cadastro/:t/:n', 3, ({ p }) => {
+      exigir(Object.hasOwn(CADASTROS, p[0]), 'Cadastro não encontrado.', 404);
+      if (p[0] === 'categorias') exigir(!banco.um('SELECT 1 FROM produtos WHERE categoria_id = ? AND ativo = 1', p[1]), 'Esta categoria ainda tem produtos.');
+      if (p[0] === 'setores') { exigir(banco.um('SELECT COUNT(*) AS n FROM setores WHERE ativo = 1').n > 1, 'É preciso ter pelo menos um setor.'); banco.executar('UPDATE categorias SET setor_id = NULL WHERE setor_id = ?', p[1]); }
+      if (p[0] === 'formas_pagamento') exigir(banco.um('SELECT COUNT(*) AS n FROM formas_pagamento WHERE ativo = 1').n > 1, 'É preciso ter pelo menos uma forma de pagamento.');
+      if (p[0] === 'bairros') exigir(!banco.um('SELECT 1 FROM enderecos WHERE bairro_id = ? AND ativo = 1', p[1]), 'Há clientes com endereço neste bairro. Mude o nome ou a taxa em vez de apagar.');
+      banco.executar(`UPDATE ${p[0]} SET ativo = 0 WHERE id = ?`, p[1]); return { ok: true };
+    }],
+
+    // Estoque
+    ['GET', '/api/estoque', 3, () => estoque.listar()],
+    ['POST', '/api/estoque/:n', 3, ({ p, corpo, eu }) => estoque.lancar(p[0], corpo, eu)],
+
+    // Só o Admin: usuários, aplicativos, cópia de segurança, sistema
+    ['POST', '/api/usuarios', 4, ({ corpo, eu }) => {
+      const nome = texto(corpo.nome, 'Nome', 40); exigir(Object.hasOwn(NIVEL, corpo.papel), 'Escolha o tipo de usuário.');
+      if (!corpo.id) { const pin = pinProvisorio(); banco.executar('INSERT INTO funcionarios (nome, papel, pin_hash) VALUES (?,?,?)', nome, corpo.papel, hashPin(pin)); return { nome, pin }; }
+      const f = banco.um('SELECT * FROM funcionarios WHERE id = ? AND ativo = 1', inteiro(corpo.id, 'usuário', 1)); exigir(f, 'Usuário não encontrado.', 404);
+      exigir(f.id !== eu.id || corpo.papel === 'admin', 'Você não pode tirar o seu próprio acesso de Admin.');
+      banco.executar('UPDATE funcionarios SET nome = ?, papel = ? WHERE id = ?', nome, corpo.papel, f.id); return { nome };
+    }],
+    ['POST', '/api/usuarios/:n/nova-senha', 4, ({ p, eu }) => {
+      exigir(p[0] !== eu.id, 'Para mudar a sua senha, use o botão Minha senha.');
+      const pin = pinProvisorio(); const r = banco.executar('UPDATE funcionarios SET pin_hash = ?, trocar_pin = 1 WHERE id = ? AND ativo = 1', hashPin(pin), p[0]); exigir(r.linhas, 'Usuário não encontrado.', 404);
+      banco.executar('DELETE FROM sessoes WHERE funcionario_id = ?', p[0]); return { nome: banco.um('SELECT nome FROM funcionarios WHERE id = ?', p[0]).nome, pin };
+    }],
+    ['DELETE', '/api/usuarios/:n', 4, ({ p, eu }) => { exigir(p[0] !== eu.id, 'Você não pode apagar o seu próprio usuário.'); banco.executar('UPDATE funcionarios SET ativo = 0 WHERE id = ?', p[0]); banco.executar('DELETE FROM sessoes WHERE funcionario_id = ?', p[0]); return { ok: true }; }],
+    ['POST', '/api/integracoes/:t', 4, ({ p, corpo }) => { integracoes.salvar(p[0], corpo); return { ok: true }; }],
+    ['POST', '/api/notas/:n/emitir', 4, ({ p }) => notas.emitir(p[0])],
+    ['POST', '/api/copia', 4, () => { exigir(copia, 'Indisponível.'); return copia.fazer(); }],
+    ['POST', '/api/copia/destino', 4, async ({ corpo }) => {
+      const s = texto(corpo.senha, 'Senha da cópia', 100); exigir(s.length >= 8, 'A senha da cópia precisa ter pelo menos 8 letras ou números.');
+      exigir(sistema.escolherPasta, 'Escolha a pasta no computador principal.'); const pasta = await sistema.escolherPasta(); exigir(pasta, 'Nenhuma pasta escolhida.');
+      banco.salvarConfig({ pasta_copia: pasta, senha_copia: cofre.guardar(s) }); return copia.fazer();
+    }],
+    ['GET', '/api/celulares', 2, async () => { const lista = enderecosRede().map((ip) => `http://${ip}:${servidor.address().port}`); return { enderecos: lista, qr: lista[0] ? await QRCode.toDataURL(lista[0], { width: 320, margin: 2 }) : '' }; }],
+    ['POST', '/api/celulares/liberar', 4, async () => { exigir(sistema.liberarFirewall, 'Só funciona no Windows.'); await sistema.liberarFirewall(porta); return { ok: true }; }],
+    ['GET', '/api/atualizacao', 4, () => sistema.atualizacao?.() || { texto: 'A atualização só funciona no programa instalado.' }],
+    ['POST', '/api/atualizacao', 4, async () => { exigir(sistema.procurarAtualizacao, 'A atualização só funciona no programa instalado.'); await sistema.procurarAtualizacao(); return { ok: true }; }],
+  ].map(([metodo, rota, nivel, fn]) => ({ metodo, nivel, fn, re: new RegExp('^' + rota.replace(/:n/g, '(\\d{1,12})').replace(/:t/g, '([\\w]+)') + '$') }));
+
+  function gravar(tabela, id, d) {
+    exigir(Object.hasOwn(CADASTROS, tabela), 'Cadastro não encontrado.', 404);
+    const regras = CADASTROS[tabela], cols = Object.keys(regras).filter((k) => (id ? d[k] !== undefined : d[k] !== undefined || k === 'nome'));
+    const vals = cols.map((k) => regras[k](d[k]));
+    if (d.categoria_id) exigir(banco.um('SELECT 1 FROM categorias WHERE id = ? AND ativo = 1', d.categoria_id), 'Escolha a categoria.');
+    if (d.setor_id) exigir(banco.um('SELECT 1 FROM setores WHERE id = ? AND ativo = 1', d.setor_id), 'Escolha o setor.');
+    if (!id) {
+      if (tabela === 'produtos' || tabela === 'opcoes') exigir(d.categoria_id, 'Escolha a categoria.');
+      if (tabela === 'produtos') exigir(d.preco !== undefined, 'Preencha: Preço.');
+      if (tabela === 'bairros') exigir(d.taxa !== undefined, 'Preencha: Taxa.');
+      if (tabela === 'formas_pagamento') exigir(d.tipo, 'Escolha o tipo.');
+      return { id: banco.executar(`INSERT INTO ${tabela} (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`, ...vals).id };
+    }
+    exigir(cols.length, 'Nada para mudar.');
+    const r = banco.executar(`UPDATE ${tabela} SET ${cols.map((c) => c + ' = ?').join(', ')} WHERE id = ? AND ativo = 1`, ...vals, id);
+    exigir(r.linhas, 'Cadastro não encontrado.', 404); return { id };
+  }
+
+  const porCookie = (res, token, dias = 30) => res.setHeader('Set-Cookie', `sessao=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${dias * 86400}`);
+
+  const lerCorpo = (req) => new Promise((ok, falhou) => {
+    const partes = []; let tamanho = 0;
+    req.on('data', (d) => { tamanho += d.length; if (tamanho > 1_000_000) { falhou(new Aviso('Arquivo grande demais.', 413)); req.destroy(); } else partes.push(d); });
+    req.on('end', () => { try { const j = JSON.parse(Buffer.concat(partes).toString() || '{}'); exigir(j && typeof j === 'object' && !Array.isArray(j), 'Dados inválidos.'); ok(j); } catch (e) { falhou(e instanceof Aviso ? e : new Aviso('Dados inválidos.')); } });
+    req.on('error', falhou);
+  });
+
+  function arquivo(req, res, caminho) {
+    const alvo = path.normalize(path.join(TELAS, decodeURIComponent(caminho === '/' ? '/index.html' : caminho)));
+    if (!alvo.startsWith(TELAS + path.sep) || !fs.existsSync(alvo) || !fs.statSync(alvo).isFile()) { res.writeHead(404); return res.end('Não encontrado'); }
+    res.writeHead(200, { 'Content-Type': TIPOS[path.extname(alvo)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    fs.createReadStream(alvo).pipe(res);
+  }
+
+  const servidor = http.createServer(async (req, res) => {
+    // Proteções do navegador: nada de fora roda dentro das nossas telas
+    res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+    res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Referrer-Policy', 'no-referrer');
+    const responder = (status, dados) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(dados)); };
+    try {
+      const url = new URL(req.url, 'http://local');
+      if (url.pathname === '/app.webmanifest') { // "ficha" que o celular lê para criar o ícone
+        const c = banco.config();
+        res.writeHead(200, { 'Content-Type': TIPOS['.webmanifest'], 'Cache-Control': 'no-cache' });
+        return res.end(JSON.stringify({ name: c.nome_programa, short_name: c.nome_programa, lang: 'pt-BR', start_url: '/', display: 'standalone', background_color: '#F6F4EE', theme_color: c.cor,
+          icons: [{ src: '/icones/192.png', sizes: '192x192', type: 'image/png' }, { src: '/icones/512.png', sizes: '512x512', type: 'image/png' }, { src: '/icones/mascara.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }] }));
+      }
+      if (!url.pathname.startsWith('/api/')) { exigir(req.method === 'GET', 'Não permitido.', 405); return arquivo(req, res, url.pathname); }
+      const eu = quem(req);
+      if (url.pathname === '/api/eventos') {
+        exigir(eu, 'Entre de novo.', 401);
+        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' }); res.write(': oi\n\n');
+        ouvintes.add(res); req.on('close', () => ouvintes.delete(res)); return;
+      }
+      for (const r of ROTAS) {
+        const m = r.metodo === req.method && r.re.exec(url.pathname);
+        if (!m) continue;
+        if (r.nivel) {
+          exigir(eu, 'Entre de novo.', 401);
+          exigir(!eu.trocar_pin || url.pathname === '/api/minha-senha', 'Crie a sua senha primeiro.', 403);
+          exigir(NIVEL[eu.papel] >= r.nivel, 'Você não tem permissão para isto.', 403);
+        }
+        // Só aceitamos JSON: impede que outro site mande formulários escondidos
+        if (req.method === 'POST') exigir((req.headers['content-type'] || '').startsWith('application/json'), 'Formato inválido.', 415);
+        const corpo = req.method === 'POST' ? await lerCorpo(req) : {};
+        const p = m.slice(1).map((x) => (/^\d+$/.test(x) ? Number(x) : x));
+        const dados = await r.fn({ corpo, p, eu, req, res, busca: url.searchParams });
+        responder(200, dados ?? null);
+        if (req.method !== 'GET') avisar();
+        return;
+      }
+      throw new Aviso('Não encontrado.', 404);
+    } catch (e) {
+      if (!(e instanceof Aviso)) console.error(e);
+      if (!res.headersSent) responder(e instanceof Aviso ? e.status : 500, { erro: e instanceof Aviso ? e.message : 'Algo deu errado. Tente de novo.' });
+    }
+  });
+
+  return {
+    banco, vendas, impressao, integracoes, notas, servidor,
+    ouvir: () => new Promise((ok, falhou) => { servidor.once('error', falhou); servidor.listen(porta, '0.0.0.0', () => { setImmediate(impressao.processar); ok(servidor.address().port); }); }),
+    fechar: () => new Promise((ok) => {
+      clearInterval(batida); clearInterval(relogio); integracoes.parar();
+      for (const r of ouvintes) r.end();
+      servidor.close(() => { banco.fechar(); ok(); }); servidor.closeAllConnections();
+    }),
+  };
+}
+
+module.exports = { criarServidor };

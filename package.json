@@ -1,0 +1,83 @@
+{
+  "name": "mesa-e-chapa",
+  "version": "0.1.0",
+  "description": "Sistema simples para restaurante: garçom no celular, caixa e delivery",
+  "main": "electron/main.js",
+  "private": true,
+  "license": "UNLICENSED",
+  "author": "Gabriel",
+  "scripts": {
+    "start": "electron .",
+    "servidor": "node servidor/iniciar.js",
+    "teste": "node --test --test-force-exit --test-timeout=60000 testes/*.test.js",
+    "instalador": "electron-builder --win --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "@fontsource/atkinson-hyperlegible": "6.0.0",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "htm": "3.1.1",
+    "playwright-core": "1.66.1"
+  },
+  "productName": "Mesa e Chapa",
+  "build": {
+    "appId": "br.com.mesaechapa.app",
+    "productName": "Mesa e Chapa",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "package.json",
+      "marca.json",
+      "servidor/**/*",
+      "telas/**/*",
+      "electron/**/*"
+    ],
+    "electronLanguages": [
+      "pt-BR",
+      "en-US"
+    ],
+    "npmRebuild": false,
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "onlyLoadAppFromAsar": true
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "deleteAppDataOnUninstall": false,
+      "createDesktopShortcut": true,
+      "shortcutName": "Mesa e Chapa",
+      "runAfterFinish": true,
+      "installerLanguages": [
+        "pt_BR"
+      ],
+      "language": "1046",
+      "include": "build/instalador.nsh",
+      "artifactName": "Mesa-e-Chapa-Instalador-${version}.${ext}"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "Usermoda",
+      "repo": "mesa-e-chapa"
+    }
+  }
+}
