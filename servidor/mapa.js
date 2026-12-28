@@ -17,6 +17,8 @@ const zlib = require('node:zlib');
 const { Aviso, exigir } = require('./util');
 
 const BASE = 'https://ftp.ibge.gov.br/Cadastro_Nacional_de_Enderecos_para_Fins_Estatisticos/Censo_Demografico_2022/Arquivos_CNEFE/CSV/Municipio/';
+// Nome do arquivo de uma cidade: "4314902_PORTO_ALEGRE". Alguns têm acento, como "4317509_SANTO_ÂNGELO"
+const CODIGO = /^\d{7}_\p{Lu}[\p{Lu}0-9_'-]*$/u;
 // Número de cada estado no IBGE. A pasta do Rio Grande do Sul, por exemplo, é "43_RS"
 const ESTADOS = { RO: 11, AC: 12, AM: 13, RR: 14, PA: 15, AP: 16, TO: 17, MA: 21, PI: 22, CE: 23, RN: 24, PB: 25, PE: 26, AL: 27, SE: 28, BA: 29, MG: 31, ES: 32, RJ: 33, SP: 35, PR: 41, SC: 42, RS: 43, MS: 50, MT: 51, GO: 52, DF: 53 };
 
@@ -123,7 +125,7 @@ function criarMapa(arquivo, { buscar = fetch, base = BASE } = {}) {
   // As cidades de um estado saem da própria lista de arquivos do IBGE
   async function cidades(uf) {
     const pagina = await (await pedir(pasta(uf), 30_000)).text();
-    const codigos = [...pagina.matchAll(/href="([^"?]+)\.zip"/gi)].map((m) => decodeURIComponent(m[1].split('/').pop())).filter((c) => /^\d{7}_[A-Z][A-Z0-9_'-]*$/.test(c));
+    const codigos = [...pagina.matchAll(/href="([^"?]+)\.zip"/gi)].map((m) => decodeURIComponent(m[1].split('/').pop())).filter((c) => CODIGO.test(c));
     exigir(codigos.length, 'O site do IBGE mudou e não consegui ler a lista de cidades.', 502);
     return [...new Set(codigos)].map((codigo) => ({ codigo, nome: bonito(codigo) })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   }
@@ -131,7 +133,7 @@ function criarMapa(arquivo, { buscar = fetch, base = BASE } = {}) {
   // Começa a baixar e volta na hora. A tela acompanha por situacao()
   function baixar(uf, codigo) {
     const url = pasta(uf);
-    exigir(typeof codigo === 'string' && /^\d{7}_[A-Z][A-Z0-9_'-]*$/.test(codigo) && codigo.startsWith(String(ESTADOS[uf])), 'Escolha a cidade.');
+    exigir(typeof codigo === 'string' && CODIGO.test(codigo) && codigo.startsWith(String(ESTADOS[uf])), 'Escolha a cidade.');
     exigir(!andamento, 'O mapa já está sendo baixado.', 409);
     andamento = { pct: 0 }; erro = '';
     const pronto = trazer(url + encodeURIComponent(codigo) + '.zip', uf, codigo)

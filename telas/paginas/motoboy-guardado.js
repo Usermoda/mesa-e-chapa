@@ -2,19 +2,26 @@
 // O QUE FICA GUARDADO NO CELULAR DO MOTOBOY
 // Na rua não há Wi-Fi do restaurante. Por isso a rota e o que ele já marcou
 // ficam no celular até tudo ser entregue ao caixa.
-// Os dados do cliente saem do celular quando a entrega termina, ou em 24 horas.
+// Os dados do cliente saem do celular quando a entrega termina. Se ela não for marcada,
+// saem na primeira vez que o aplicativo abrir depois de 24 horas da saída.
 // =====================================================================
 const CHAVE = 'motoboy-rota-', ATUAL = 'motoboy-atual', DIA = 864e5;
 const VAZIO = { minhas: [], fila: [], feitas: [], formas: [], acertar: [] };
 
 export function lerGuardado(id) {
   let g; try { g = JSON.parse(localStorage.getItem(CHAVE + id)); } catch { /* estragado: começa de novo */ }
-  if (!g) return VAZIO;
-  return Date.now() - g.em > DIA ? { ...VAZIO, ...g, minhas: [] } : { ...VAZIO, ...g };
+  return g ? { ...VAZIO, ...g } : VAZIO;
 }
 export function guardar(id, g) {
   if (!g.minhas.length && !g.fila.length) localStorage.removeItem(CHAVE + id);
   else localStorage.setItem(CHAVE + id, JSON.stringify({ ...g, em: Date.now() }));
+}
+// Roda sempre que o aplicativo abre, com ou sem conexão e seja quem for o usuário: apaga de verdade os pedidos vencidos.
+// O que falta mandar ao caixa (fila) continua, porque não tem dados do cliente.
+for (const k of Object.keys(localStorage).filter((x) => x.startsWith(CHAVE))) {
+  const id = k.slice(CHAVE.length), g = lerGuardado(id);
+  const validas = g.minhas.filter((p) => Date.now() - new Date(String(p.saiu_em).replace(' ', 'T')) < DIA);
+  if (validas.length !== g.minhas.length) guardar(id, { ...g, minhas: validas });
 }
 // Quem está usando e as cores, para a tela abrir sem falar com o caixa
 export const guardarQuem = (eu, config) => localStorage.setItem(ATUAL, JSON.stringify({ eu, config: { ...config, logo: '' } }));

@@ -39,7 +39,7 @@ test('mapa: baixa a cidade, acha endereços e aceita o que não acha', async () 
   const chamadas = [], pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'mapa-teste-')); let fora = false;
   const m = criarMapa(path.join(pasta, 'mapa.db'), { buscar: ibgeFalso({ chamadas, falhar: () => fora }) });
   assert.equal(m.localizar({ rua: 'Rua do Centro', numero: '10', bairro: 'Centro' }), null); // antes de baixar
-  assert.deepEqual((await m.cidades('RS')).map((c) => c.nome), ['Cidade de Teste', "Santa Barbara D'oeste"]);
+  assert.deepEqual((await m.cidades('RS')).map((c) => c.nome), ['Cidade de Teste', "Santa Barbara D'oeste", 'Santo Ângelo']);
   assert.throws(() => m.baixar('RS', '../../x'), /cidade/); assert.throws(() => m.baixar('XX', CIDADE), /estado/);
   const { pronto } = m.baixar('RS', CIDADE); assert.throws(() => m.baixar('RS', CIDADE), /já está/); await pronto;
   assert.equal(m.situacao().erro, ''); assert.equal(m.situacao().mapa.enderecos, '101');
@@ -137,6 +137,15 @@ test('motoboy: abre a rota guardada sem o caixa, e muda a ordem', async (t) => {
   await a.pagina.unroute('**/api/**'); // a própria tela percebe e volta ao normal
   await a.ver('não feche nem atualize'); assert.equal((await no(a, dois.id)).motoboy.motivo, 'Endereço errado');
   assert.deepEqual(a.erros, []);
+});
+
+test('celular: pedidos com mais de 24 horas são apagados ao abrir, mesmo sem conexão', async (t) => {
+  const a = await iniciar(t); const v = await a.pedido('Rua do Centro', '100');
+  await a.pagina.getByRole('checkbox').click(); await a.botao('Sair com 1 pedido').click(); await a.ver('Sua rota: falta 1 entrega'); await a.pagina.waitForTimeout(300);
+  await a.pagina.route('**/api/**', (r) => r.abort()); a.pagina.on('dialog', (d) => d.accept());
+  await a.pagina.evaluate((id) => { const g = JSON.parse(localStorage.getItem('motoboy-rota-4')); g.minhas[0].saiu_em = '2020-01-01 10:00:00'; g.fila = [{ id, vez: 'x', resultado: 'voltou', motivo: 'Teste' }]; localStorage.setItem('motoboy-rota-4', JSON.stringify(g)); }, v.id);
+  await a.pagina.reload(); await a.ver('1 entrega guardada no celular');
+  const g = JSON.parse(await a.pagina.evaluate(() => localStorage.getItem('motoboy-rota-4'))); assert.deepEqual(g.minhas, []); assert.equal(g.fila.length, 1);
 });
 
 test('aplicativo Android: guarda os arquivos da tela ao sair e solta ao terminar', async (t) => {

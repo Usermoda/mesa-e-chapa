@@ -26,7 +26,7 @@ const arquivo = zip(CIDADE + '.csv', csv);
 // chamadas = lista onde ficam os endereços pedidos; falhar() = true simula a internet fora
 const ibgeFalso = ({ chamadas = [], falhar = () => false } = {}) => async (url) => {
   chamadas.push(url); if (falhar()) throw new Error('sem internet');
-  if (url.endsWith('/43_RS/')) return new Response(`<a href="?C=N;O=D">Name</a> <a href="${CIDADE}.zip">${CIDADE.slice(0, 15)}..&gt;</a> <a href="4300001_SANTA_BARBARA_D%27OESTE.zip">x</a>`);
+  if (url.endsWith('/43_RS/')) return new Response(`<a href="?C=N;O=D">Name</a> <a href="${CIDADE}.zip">${CIDADE.slice(0, 15)}..&gt;</a> <a href="4300001_SANTA_BARBARA_D%27OESTE.zip">x</a> <a href="4317509_SANTO_%c3%82NGELO.zip">x</a>`);
   if (url.endsWith(`/43_RS/${CIDADE}.zip`)) return new Response(arquivo, { headers: { 'content-length': String(arquivo.length) } });
   return new Response('', { status: 404 });
 };

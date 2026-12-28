@@ -34,4 +34,4 @@ Do [CNEFE](https://ftp.ibge.gov.br/Cadastro_Nacional_de_Enderecos_para_Fins_Esta
 - A distância é em linha reta. Rio, viaduto e mão única não entram na conta: o caminho de verdade é o do aplicativo de mapa.
 - Rua nova ou escrita muito diferente pode não ser achada. O pedido fica no fim da rota, com um aviso, e a entrega segue normal.
 
-O nome, o telefone e o endereço ficam no celular só durante a rota: saem quando a entrega é marcada, ou em 24 horas.
+O nome, o telefone e o endereço ficam no celular só durante a rota: saem quando a entrega é marcada. Se ela não for marcada, saem na primeira vez que o aplicativo abrir depois de 24 horas da saída. Com o aplicativo fechado não há como apagar.
