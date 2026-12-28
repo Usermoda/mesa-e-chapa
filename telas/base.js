@@ -3,6 +3,7 @@
 // =====================================================================
 import { h, html, render, Component, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from '/lib/preact.js';
 export { h, html, render, Component, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState };
+import { Icone } from '/icones.js';
 
 // ---------- Conversar com o servidor ----------
 // Exemplo:  await api('/mesas')      await api('/mesas/4/conta', {})      await api('/usuarios/3', null, 'DELETE')
@@ -72,20 +73,21 @@ export const Lista = ({ nome, ajuda, valor, mudar, opcoes, ...resto }) => html`<
 // Sim ou não com dois botões grandes. valor é true/false
 export const SimNao = ({ nome, ajuda, valor, mudar }) => html`<div class="linha entre quebra" role="group" aria-label=${nome}><div class="cresce" style="flex-basis:14rem"><div class="forte">${nome}</div>${ajuda && html`<div class="suave">${ajuda}</div>`}</div><div class="linha"><button type="button" class="escolha" aria-pressed=${!!valor} onClick=${() => mudar(true)}>Sim</button><button type="button" class="escolha" aria-pressed=${!valor} onClick=${() => mudar(false)}>Não</button></div></div>`;
 // Quantidade com − e +
-export const Quantidade = ({ valor, mudar, nome = 'item', max = 999 }) => html`<div class="linha" style="gap:.4rem">${valor > 0 && html`<button type="button" class="botao claro redondo" aria-label=${'Tirar um ' + nome} onClick=${() => mudar(valor - 1)}>−</button><span class="forte" style="min-width:1.8rem;text-align:center;font-size:1.3rem" aria-live="polite">${valor}</span>`}<button type="button" class="botao redondo" aria-label=${'Colocar mais um ' + nome} disabled=${valor >= max} onClick=${() => mudar(valor + 1)}>+</button></div>`;
+export const Quantidade = ({ valor, mudar, nome = 'item', max = 999 }) => html`<div class="linha" style="gap:.35rem">${valor > 0 && html`<button type="button" class="botao claro redondo" aria-label=${'Tirar um ' + nome} onClick=${() => mudar(valor - 1)}>−</button><span class="forte" style="min-width:1.9rem;text-align:center;font-size:1.2rem" aria-live="polite">${valor}</span>`}<button type="button" class="botao redondo" aria-label=${'Colocar mais um ' + nome} disabled=${valor >= max} onClick=${() => mudar(valor + 1)}>+</button></div>`;
 
 // ---------- Janela por cima da tela ----------
-// ${aberta && html`<${Janela} titulo="Receber" fechar=${() => abrir(false)}>...<//>`}
-export function Janela({ titulo, fechar, children, largura }) {
+// ${aberta && html`<${Janela} titulo="Receber" fechar=${() => abrir(false)} pe=${html`<botão principal>`}>...<//>`}
+// "pe" é a parte de baixo, sempre à vista. O meio rola quando não cabe.
+export function Janela({ titulo, fechar, children, pe, largura }) {
   const ref = useRef();
   useEffect(() => { const d = ref.current; d.showModal(); return () => d.close(); }, []);
-  return html`<dialog ref=${ref} aria-label=${titulo} style=${largura ? `width:min(${largura},calc(100vw - 1.5rem))` : ''} onCancel=${(e) => { e.preventDefault(); fechar(); }}><div class="coluna"><div class="linha entre"><h2>${titulo}</h2><button type="button" class="botao claro" onClick=${fechar}>Fechar</button></div>${children}</div></dialog>`;
+  return html`<dialog ref=${ref} aria-label=${titulo} style=${largura ? `width:min(${largura},calc(100vw - 1.5rem))` : ''} onCancel=${(e) => { e.preventDefault(); fechar(); }}><div class="janela-topo linha entre"><h2>${titulo}</h2><button type="button" class="botao claro" aria-label="Fechar" onClick=${fechar}><${Icone} nome="fechar" /></button></div><div class="janela-meio coluna">${children}</div>${pe && html`<div class="janela-pe">${pe}</div>`}</dialog>`;
 }
 // Pergunta antes de fazer algo sério.  pedirMotivo=true mostra um campo e fazer(motivo) recebe o texto
 export function Confirmar({ titulo, texto, botao = 'Confirmar', fazer, fechar, pedirMotivo }) {
   const [motivo, mudar] = useState('');
-  return html`<${Janela} titulo=${titulo} fechar=${fechar}>${texto && html`<p>${texto}</p>`}${pedirMotivo && html`<${Campo} nome="Qual o motivo?" valor=${motivo} mudar=${mudar} maxlength="100" />`}
-    <${Acao} classe="perigo grande largo" disabled=${pedirMotivo && !motivo.trim()} fazer=${async () => { await fazer(motivo.trim()); fechar(); }}>${botao}<//><//>`;
+  return html`<${Janela} titulo=${titulo} fechar=${fechar} pe=${html`<${Acao} classe="perigo grande largo" disabled=${pedirMotivo && !motivo.trim()} fazer=${async () => { await fazer(motivo.trim()); fechar(); }}>${botao}<//>`}>
+    ${texto && html`<p>${texto}</p>`}${pedirMotivo && html`<${Campo} nome="Qual o motivo?" valor=${motivo} mudar=${mudar} maxlength="100" />`}<//>`;
 }
 // Enquanto carrega ou se deu erro.  ${!dados && html`<${Espera} erro=${erro} />`}
 export const Espera = ({ erro }) => (erro ? html`<p class="aviso erro" role="alert">${erro}</p>` : html`<p class="centro suave">Carregando...</p>`);

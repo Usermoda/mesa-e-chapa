@@ -1,6 +1,6 @@
 // =====================================================================
 // CARDÁPIO: escolher itens e conferir o pedido.
-// Usado pelo garçom, pelo balcão e pelo delivery.
+// Usado pelo garçom, pelo caixa e pelo delivery.
 //
 //   const carrinho = useCarrinho();
 //   <${EscolherItens} cardapio=${cardapio} carrinho=${carrinho} />
@@ -8,45 +8,64 @@
 //   await api('/vendas', { chave, tipo: 'balcao', itens: carrinho.paraEnviar() });
 //
 // "cardapio" é a resposta de useDados('/cardapio').
+// Os dois ocupam a altura que receberem e rolam por dentro.
+//
+// UNIDADE = um lanche só. "2 X-Burger, um deles sem cebola" são duas unidades:
+//   [{ opcoes: [], obs: '' }, { opcoes: [5], obs: '' }]
+// Unidades iguais ficam na mesma linha do pedido; diferentes, em linhas separadas.
 // =====================================================================
-import { html, useState, useApp, useDados, reais, semAcento, Quantidade } from '/base.js';
+import { html, useState, useRef, useApp, useDados, reais, semAcento, Quantidade, Janela, Campo } from '/base.js';
+import { Icone } from '/icones.js';
+import { Foto, desenho } from '/comida.js';
+
+// As opções que aparecem para um produto: as dele e as da categoria inteira
+export const opcoesDe = (cardapio, produto) => cardapio.opcoes.filter((o) => (o.produto_id ? o.produto_id === produto.id : o.categoria_id === produto.categoria_id));
+
+const marca = (u) => JSON.stringify([[...u.opcoes].sort((a, b) => a - b), u.obs.trim()]); // unidades iguais têm a mesma marca
+let ultimaLinha = 0;
+// Junta as unidades iguais:  [normal, normal, sem cebola]  vira  [{ qtd: 2 }, { qtd: 1, sem cebola }]
+function juntar(produto, unidades) {
+  const linhas = [];
+  for (const u of unidades) {
+    const igual = linhas.find((l) => marca(l) === marca(u));
+    if (igual) igual.qtd += 1; else linhas.push({ id: ++ultimaLinha, produto, qtd: 1, opcoes: u.opcoes, obs: u.obs.trim() });
+  }
+  return linhas;
+}
 
 // ---------- Os itens escolhidos ----------
 export function useCarrinho() {
-  const [linhas, mudar] = useState([]); // [{ produto, qtd, opcoes: [ids] }]
+  const [linhas, mudar] = useState([]); // [{ id, produto, qtd, opcoes: [ids], obs }]
   const { dados } = useDados('/cardapio');
 
   // Usa sempre o preço mais novo e esquece as opções que saíram do cardápio
-  const itens = linhas.map((l) => ({ ...l, produto: dados?.produtos.find((p) => p.id === l.produto.id) || l.produto,
-    opcoes: dados ? l.opcoes.filter((id) => dados.opcoes.some((o) => o.id === id)) : l.opcoes }));
-  const adicionais = (i) => i.opcoes.reduce((s, id) => s + (dados?.opcoes.find((o) => o.id === id)?.preco || 0), 0);
-
-  // "qtd" é a quantidade TOTAL do produto. A diferença entra na última linha dele
-  // (ou na linha "idx", se ela for informada).
-  const mudarQtd = (produto, qtd, idx) => mudar((antes) => {
-    const novas = antes.map((l) => ({ ...l }));
-    const doProduto = novas.filter((l) => l.produto.id === produto.id);
-    let diferenca = qtd - doProduto.reduce((s, l) => s + l.qtd, 0);
-    if (!doProduto.length) return qtd > 0 ? [...novas, { produto, qtd, opcoes: [] }] : antes;
-    const ordem = [novas[idx], ...doProduto.reverse()].filter(Boolean);
-    if (diferenca > 0) ordem[0].qtd += diferenca;
-    else for (const l of ordem) { const tirar = Math.min(l.qtd, -diferenca); l.qtd -= tirar; diferenca += tirar; }
-    return novas.filter((l) => l.qtd > 0);
+  const itens = linhas.map((l) => {
+    const produto = dados?.produtos.find((p) => p.id === l.produto.id) || l.produto;
+    const lista = dados ? opcoesDe(dados, produto).filter((o) => l.opcoes.includes(o.id)) : [];
+    return { ...l, produto, opcoes: dados ? lista.map((o) => o.id) : l.opcoes,
+      preco: produto.preco + lista.reduce((s, o) => s + o.preco, 0), // preço de uma unidade
+      detalhes: [...lista.map((o) => o.nome), l.obs].filter(Boolean) };
   });
 
-  // Liga ou desliga uma opção ("Sem cebola") de uma linha
-  const mudarOpcao = (idx, id) => mudar((antes) => antes.map((l, i) => (i !== idx ? l : { ...l, opcoes: l.opcoes.includes(id) ? l.opcoes.filter((x) => x !== id) : [...l.opcoes, id] })));
+  // Coloca unidades no pedido. Se já existe uma linha igual, só aumenta a quantidade dela.
+  const colocar = (produto, unidades = [{ opcoes: [], obs: '' }]) => mudar((antes) => {
+    const novas = antes.map((l) => ({ ...l }));
+    for (const nova of juntar(produto, unidades)) {
+      const igual = novas.find((l) => l.produto.id === produto.id && marca(l) === marca(nova));
+      if (igual) igual.qtd += nova.qtd; else novas.push(nova);
+    }
+    return novas;
+  });
+  // Troca uma linha pelas unidades que a pessoa acabou de personalizar
+  const trocar = (id, unidades) => mudar((antes) => antes.flatMap((l) => (l.id === id ? juntar(l.produto, unidades) : [l])));
+  const mudarQtd = (id, qtd) => mudar((antes) => antes.map((l) => (l.id === id ? { ...l, qtd } : l)).filter((l) => l.qtd > 0));
 
-  // Tira 1 unidade para uma linha nova, logo abaixo: "2 X-Burger, um deles sem cebola"
-  const separar = (idx) => mudar((antes) => antes.flatMap((l, i) => (i !== idx || l.qtd < 2 ? [l] : [{ ...l, qtd: l.qtd - 1 }, { ...l, qtd: 1 }])));
-
-  return { itens, mudarQtd, mudarOpcao, separar, limpar: () => mudar([]),
-    total: itens.reduce((s, i) => s + (i.produto.preco + adicionais(i)) * i.qtd, 0),
+  return { itens, colocar, trocar, mudarQtd, limpar: () => mudar([]),
+    qtdDe: (produtoId) => itens.reduce((s, i) => s + (i.produto.id === produtoId ? i.qtd : 0), 0),
+    total: itens.reduce((s, i) => s + i.preco * i.qtd, 0),
     quantidade: itens.reduce((s, i) => s + i.qtd, 0),
-    paraEnviar: () => itens.map((i) => ({ produto_id: i.produto.id, qtd: i.qtd, opcoes: i.opcoes })) };
+    paraEnviar: () => itens.map((i) => ({ produto_id: i.produto.id, qtd: i.qtd, opcoes: i.opcoes, obs: i.obs })) };
 }
-
-const totalDoProduto = (carrinho, id) => carrinho.itens.reduce((s, i) => s + (i.produto.id === id ? i.qtd : 0), 0);
 
 // Diz se ainda dá para vender o produto, quantos no máximo e qual aviso mostrar
 function situacao(produto, config) {
@@ -58,61 +77,118 @@ function situacao(produto, config) {
 }
 
 const ESTILO = html`<style>
-  .cardapio-abas { display: flex; flex-wrap: wrap; gap: .5rem; padding: .4rem 0; background: var(--fundo); }
-  .cardapio-abas.fixas { position: sticky; top: 0; z-index: 5; }
-  .cardapio-abas .escolha { flex: 1 1 auto; padding: .4rem .7rem; }
-  .cardapio-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: .7rem; }
-  .cardapio-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .6rem; min-height: 5rem; padding: .8rem; }
-  .cardapio-nome { flex: 1 1 6.5rem; min-width: 0; overflow-wrap: anywhere; }
-  .cardapio-nome .forte { font-size: 1.1rem; line-height: 1.2; }
-  .cardapio-opcoes { display: flex; flex-wrap: wrap; gap: .5rem; }
-  .cardapio-opcoes .escolha { flex: 1 1 auto; border-color: var(--laranja); color: var(--laranja); }
-  .cardapio-opcoes .escolha[aria-pressed="true"] { background: var(--laranja); color: #FFF; }
+  .cardapio { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: .7rem; }
+  .cardapio-abas { flex: none; display: flex; gap: .5rem; overflow-x: auto; padding: 2px 2px .3rem; scrollbar-width: none; }
+  .cardapio-abas .escolha { flex: none; display: flex; align-items: center; gap: .5rem; padding: .25rem .9rem .25rem .45rem; border-radius: 99px; } .cardapio-abas img { width: 2rem; height: 2rem; }
+  .cardapio-lista { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; grid-template-columns: repeat(auto-fill, minmax(9.2rem, 1fr)); gap: .75rem; align-content: start; padding: 2px 2px 1rem; }
+  .cardapio-item { position: relative; font: inherit; color: inherit; text-align: left; cursor: pointer; padding: 0; background: #FFF; border: 1.5px solid var(--fio); border-radius: 14px; overflow: hidden; box-shadow: var(--sombra); display: flex; flex-direction: column; touch-action: manipulation; }
+  .cardapio-item:hover:not(:disabled) { border-color: var(--cor); } .cardapio-item:active:not(:disabled) { transform: scale(.985); }
+  .cardapio-item.tem { border-color: var(--cor); box-shadow: 0 0 0 1.5px var(--cor), var(--sombra); }
+  .cardapio-item:disabled { cursor: not-allowed; } .cardapio-item:disabled .foto { filter: grayscale(1); opacity: .5; }
+  .cardapio-foto { height: 6.4rem; width: 100%; } .cardapio-nome { padding: .55rem .7rem .7rem; flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: .25rem; overflow-wrap: anywhere; line-height: 1.2; }
+  .cardapio-qtd { position: absolute; top: .5rem; right: .5rem; min-width: 2rem; height: 2rem; font-size: 1.05rem; background: var(--cor); color: var(--sobre-cor); box-shadow: 0 0 0 3px #FFF; }
+  .cardapio-aviso { position: absolute; top: .5rem; left: .5rem; }
+  @media (max-height: 620px) { .cardapio-foto { height: 4.6rem; } }
+  @media (max-width: 760px) { .cardapio-lista { grid-template-columns: repeat(auto-fill, minmax(8.4rem, 1fr)); gap: .65rem; } .cardapio-foto { height: 5.8rem; } }
+  .conferir-item { display: flex; gap: .7rem; padding: .75rem 0; border-bottom: 1px solid var(--fio); }
+  .conferir-item:last-child { border-bottom: 0; } .conferir-detalhe { color: var(--laranja); font-weight: 650; font-size: .95rem; line-height: 1.25; }
+  .conferir-mudar { font: inherit; font-size: .92rem; font-weight: 700; color: var(--cor-escura); background: none; border: 0; padding: .4rem .2rem; margin-left: -.2rem; min-height: 2.4rem; cursor: pointer; display: inline-flex; align-items: center; gap: .35rem; }
+  .conferir-item .botao.redondo { width: 2.5rem; min-height: 2.5rem; font-size: 1.3rem; }
+  .unidade { border: 1.5px solid var(--fio); border-radius: 14px; } .unidade.aberta { border-color: var(--cor); }
+  .unidade-topo { font: inherit; color: inherit; width: 100%; text-align: left; background: none; border: 0; cursor: pointer; padding: .75rem .9rem; display: flex; justify-content: space-between; align-items: center; gap: .6rem; }
+  .unidade-corpo { padding: 0 .9rem .9rem; } .opcoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr)); gap: .5rem; }
+  .opcoes .escolha { display: flex; align-items: center; gap: .5rem; text-align: left; line-height: 1.15; } .opcoes .escolha small { margin-left: auto; font-weight: 650; white-space: nowrap; }
+  .opcoes .quadro { width: 1.35rem; height: 1.35rem; border: 1.5px solid var(--campo); border-radius: 6px; flex: none; display: grid; place-items: center; } .escolha[aria-pressed="true"] .quadro { background: var(--cor); border-color: var(--cor); color: var(--sobre-cor); }
 </style>`;
 
-// ---------- Escolher: busca, categorias e lista ----------
+// ---------- Escolher: busca, categorias e produtos com foto ----------
 export function EscolherItens({ cardapio, carrinho }) {
   const { config } = useApp();
   const [busca, mudarBusca] = useState('');
   const [escolhida, escolher] = useState(null);
+  const [personalizando, personalizar] = useState(null); // produto aberto na janela de opções
+  const lista = useRef();
   const categorias = cardapio.categorias.filter((c) => cardapio.produtos.some((p) => p.categoria_id === c.id));
   const atual = categorias.find((c) => c.id === escolhida) || categorias[0];
-  if (!atual) return html`<p class="cartao centro">O cardápio está vazio. Peça ao gestor para cadastrar os produtos em Ajustes.</p>`;
+  if (!atual) return html`<div class="vazio"><${Icone} nome="cardapio" t="3" /><p>O cardápio está vazio. Peça ao gestor para cadastrar os produtos em Ajustes.</p></div>`;
+  const nomeCategoria = (p) => categorias.find((c) => c.id === p.categoria_id)?.nome;
 
   // Com algo escrito na busca, procura em todas as categorias
   const procura = semAcento(busca.trim());
-  const lista = cardapio.produtos.filter((p) => (procura ? semAcento(p.nome).includes(procura) : p.categoria_id === atual.id));
+  const produtos = cardapio.produtos.filter((p) => (procura ? semAcento(p.nome).includes(procura) : p.categoria_id === atual.id));
+  // Produto com opções abre a janela na hora. Sem opções, entra direto no pedido.
+  const tocar = (p) => (opcoesDe(cardapio, p).length ? personalizar(p) : carrinho.colocar(p));
 
-  return html`<div class="coluna">${ESTILO}
-    <div class="campo"><input type="search" aria-label="Procurar no cardápio" placeholder="Procurar no cardápio" autocomplete="off" value=${busca} onInput=${(e) => mudarBusca(e.target.value)} /></div>
-    <div class=${'cardapio-abas' + (categorias.length <= 6 ? ' fixas' : '')} role="group" aria-label="Categorias">
-      ${categorias.map((c) => html`<button key=${c.id} type="button" class="escolha" aria-pressed=${!procura && c.id === atual.id} onClick=${() => { escolher(c.id); mudarBusca(''); }}>${c.nome}</button>`)}</div>
-    ${!lista.length && html`<p class="cartao centro">Nada encontrado com “${busca.trim()}”.</p>`}
-    <div class="cardapio-lista">${lista.map((p) => {
-      const s = situacao(p, config), qtd = totalDoProduto(carrinho, p.id);
-      return html`<div key=${p.id} class="cartao cardapio-item">
-        <div class="cardapio-nome"><div class="forte">${p.nome}</div><div class="suave">${reais(p.preco)}</div>${s.aviso && html`<span class=${'etiqueta ' + s.cor}>${s.aviso}</span>`}</div>
-        ${(s.max > 0 || qtd > 0) && html`<${Quantidade} valor=${qtd} max=${s.max} nome=${p.nome} mudar=${(n) => carrinho.mudarQtd(p, n)} />`}</div>`;
-    })}</div></div>`;
+  return html`<div class="cardapio">${ESTILO}
+    <div class="campo procurar" style="flex:none"><${Icone} nome="busca" /><input type="search" aria-label="Procurar no cardápio" placeholder="Procurar no cardápio" autocomplete="off" value=${busca} onInput=${(e) => mudarBusca(e.target.value)} /></div>
+    <div class="cardapio-abas" role="group" aria-label="Categorias">
+      ${categorias.map((c) => html`<button key=${c.id} type="button" class="escolha" aria-pressed=${!procura && c.id === atual.id} onClick=${(e) => { escolher(c.id); mudarBusca(''); lista.current.scrollTop = 0; e.currentTarget.scrollIntoView({ inline: 'center', block: 'nearest' }); }}>
+        <${DesenhoCategoria} categoria=${c} produtos=${cardapio.produtos} />${c.nome}</button>`)}</div>
+    <div class="cardapio-lista" ref=${lista}>${!produtos.length && html`<p class="suave" style="grid-column:1/-1">Nada encontrado com “${busca.trim()}”.</p>`}
+      ${produtos.map((p) => {
+        const s = situacao(p, config), qtd = carrinho.qtdDe(p.id);
+        return html`<button key=${p.id} type="button" class=${'cardapio-item' + (qtd ? ' tem' : '')} disabled=${qtd >= s.max} aria-label=${`Colocar ${p.nome}, ${reais(p.preco)}${qtd ? `. Já tem ${qtd}` : ''}`} onClick=${() => tocar(p)}>
+          <span class="cardapio-foto"><${Foto} produto=${p} categoria=${nomeCategoria(p)} /></span>
+          <span class="cardapio-nome"><span class="forte">${p.nome}</span><span class="suave valor">${reais(p.preco)}</span></span>
+          ${s.aviso && html`<span class=${'etiqueta cardapio-aviso ' + s.cor}>${s.aviso}</span>`}${qtd > 0 && html`<span class="bolha cardapio-qtd">${qtd}</span>`}</button>`;
+      })}</div>
+    ${personalizando && html`<${Personalizar} cardapio=${cardapio} produto=${personalizando} max=${situacao(personalizando, config).max - carrinho.qtdDe(personalizando.id)} botao="Colocar no pedido"
+      fechar=${() => personalizar(null)} salvar=${(unidades) => carrinho.colocar(personalizando, unidades)} />`}</div>`;
+}
+const DesenhoCategoria = ({ categoria, produtos }) => html`<span style="width:2rem;height:2rem;border-radius:99px;overflow:hidden;flex:none"><img class="foto desenho" alt="" src=${desenho(categoria.nome, produtos.find((p) => p.categoria_id === categoria.id)?.nome)} /></span>`;
+
+// ---------- Personalizar: cada unidade com as suas opções ----------
+// unidades = o que já estava escolhido (ao mudar uma linha do pedido)
+export function Personalizar({ cardapio, produto, unidades: iniciais, max, botao, salvar, fechar }) {
+  const opcoes = opcoesDe(cardapio, produto);
+  const [unidades, mudar] = useState(iniciais || [{ opcoes: [], obs: '' }]);
+  const [aberta, abrir] = useState(0); // qual unidade está mostrando as opções
+  const mudarUma = (i, novo) => mudar((antes) => antes.map((u, x) => (x === i ? { ...u, ...novo } : u)));
+  const mudarQtd = (n) => {
+    if (n < 1) return;
+    mudar((antes) => (n > antes.length ? [...antes, ...Array.from({ length: n - antes.length }, () => ({ opcoes: [], obs: '' }))] : antes.slice(0, n)));
+    abrir(n > unidades.length ? n - 1 : Math.min(aberta, n - 1)); // a unidade nova já abre, pronta para mudar
+  };
+  const extra = (u) => opcoes.reduce((s, o) => s + (u.opcoes.includes(o.id) ? o.preco : 0), 0);
+  const resumo = (u) => [...opcoes.filter((o) => u.opcoes.includes(o.id)).map((o) => o.nome), u.obs.trim()].filter(Boolean).join(', ');
+  const total = unidades.reduce((s, u) => s + produto.preco + extra(u), 0);
+  const grupos = [['Tirar ou mudar', opcoes.filter((o) => !o.preco)], ['Acrescentar', opcoes.filter((o) => o.preco)]].filter(([, l]) => l.length);
+  const varias = unidades.length > 1, diferentes = new Set(unidades.map(marca)).size > 1;
+
+  const corpo = (u, i) => html`<div class="coluna">
+    ${grupos.map(([nome, lista]) => html`<div class="coluna" style="gap:.4rem" role="group" aria-label=${nome}><span class="suave forte" style="font-size:.9rem">${nome}</span><div class="opcoes">${lista.map((o) => { const sim = u.opcoes.includes(o.id); return html`
+      <button key=${o.id} type="button" class="escolha" aria-pressed=${sim} onClick=${() => mudarUma(i, { opcoes: sim ? u.opcoes.filter((x) => x !== o.id) : [...u.opcoes, o.id] })}>
+        <span class="quadro">${sim && html`<${Icone} nome="certo" t="1" />`}</span>${o.nome}${o.preco > 0 && html` <small>+ ${reais(o.preco)}</small>`}</button>`; })}</div></div>`)}
+    <${Campo} nome="Outro pedido do cliente" placeholder="Exemplo: cortar ao meio" maxlength="80" autocomplete="off" valor=${u.obs} mudar=${(t) => mudarUma(i, { obs: t })} /></div>`;
+
+  return html`<${Janela} titulo=${produto.nome} fechar=${fechar} pe=${html`<div class="linha quebra">
+      <${Quantidade} valor=${unidades.length} nome=${produto.nome} max=${max} mudar=${mudarQtd} />
+      <button type="button" class="botao grande cresce" style="flex-basis:12rem" onClick=${() => { salvar(unidades); fechar(); }}>${botao}<span class="valor">${reais(total)}</span></button></div>`}>
+    ${ESTILO}${!varias ? corpo(unidades[0], 0) : html`
+      <p class="suave">Toque em cada um para mudar só ele.</p>
+      ${unidades.map((u, i) => html`<div key=${i} class=${'unidade' + (i === aberta ? ' aberta' : '')} role="group" aria-label=${`${i + 1}º ${produto.nome}`}>
+        <button type="button" class="unidade-topo" aria-expanded=${i === aberta} onClick=${() => abrir(i === aberta ? -1 : i)}><span><span class="forte">${i + 1}º ${produto.nome}</span><br /><span class=${resumo(u) ? 'conferir-detalhe' : 'suave'}>${resumo(u) || 'Completo'}</span></span><${Icone} nome=${i === aberta ? 'menos' : 'lapis'} t="1.15" /></button>
+        ${i === aberta && html`<div class="unidade-corpo">${corpo(u, i)}</div>`}</div>`)}
+      ${diferentes && aberta >= 0 && html`<button type="button" class="botao claro" onClick=${() => mudar(unidades.map(() => ({ ...unidades[aberta] })))}>Deixar todos iguais ao ${aberta + 1}º</button>`}`}<//>`;
 }
 
-// ---------- Conferir: quantidade e opções de cada linha ----------
+// ---------- Conferir: quantidade e personalização de cada linha ----------
 export function ConferirItens({ cardapio, carrinho }) {
   const { config } = useApp();
-  return html`<div class="coluna">${ESTILO}${carrinho.itens.map((item, idx) => {
-    const { produto, qtd } = item;
-    const opcoes = cardapio.opcoes.filter((o) => o.categoria_id === produto.categoria_id);
-    const preco = produto.preco + opcoes.reduce((s, o) => s + (item.opcoes.includes(o.id) ? o.preco : 0), 0);
-    const total = totalDoProduto(carrinho, produto.id);
-    const saiu = !cardapio.produtos.some((p) => p.id === produto.id);
+  const [mudando, mudarLinha] = useState(null); // número da linha aberta na janela de opções
+  const linha = carrinho.itens.find((i) => i.id === mudando);
+  const maximo = (item) => situacao(item.produto, config).max - (carrinho.qtdDe(item.produto.id) - item.qtd); // o estoque vale para todas as linhas do produto
+  return html`<div>${ESTILO}${carrinho.itens.map((item) => {
+    const { produto, qtd } = item, saiu = !cardapio.produtos.some((p) => p.id === produto.id);
     const s = saiu ? { max: 0, aviso: 'Saiu do cardápio', cor: 'vermelha' } : situacao(produto, config);
-    const aviso = s.max < total ? { texto: s.max ? `Só tem ${s.max}` : `${s.aviso}. Tire do pedido`, cor: 'vermelha' } : s.aviso && { texto: s.aviso, cor: s.cor };
-    return html`<div key=${idx} class="cartao coluna" role="group" aria-label=${produto.nome}>
-      <div class="cardapio-item" style="padding:0;min-height:0">
-        <div class="cardapio-nome"><div class="forte">${produto.nome}</div><div class="suave">${reais(preco * qtd)}</div>${aviso && html`<span class=${'etiqueta ' + aviso.cor}>${aviso.texto}</span>`}</div>
-        <${Quantidade} valor=${qtd} max=${s.max - (total - qtd)} nome=${produto.nome} mudar=${(n) => carrinho.mudarQtd(produto, total - qtd + n, idx)} /></div>
-      ${opcoes.length > 0 && html`<div class="cardapio-opcoes">${opcoes.map((o) => html`<button key=${o.id} type="button" class="escolha" aria-pressed=${item.opcoes.includes(o.id)} onClick=${() => carrinho.mudarOpcao(idx, o.id)}>${o.nome}${o.preco > 0 && ` + ${reais(o.preco)}`}</button>`)}</div>`}
-      ${qtd > 1 && opcoes.length > 0 && html`<div class="linha quebra entre"><span class="suave">As opções valem para os ${qtd}.</span><button type="button" class="botao claro" onClick=${() => carrinho.separar(idx)}>Separar um</button></div>`}
-    </div>`;
-  })}</div>`;
+    const aviso = s.max < carrinho.qtdDe(produto.id) ? { texto: s.max ? `Só tem ${s.max}` : `${s.aviso}. Tire do pedido`, cor: 'vermelha' } : s.aviso && { texto: s.aviso, cor: s.cor };
+    return html`<div key=${item.id} class="conferir-item" role="group" aria-label=${produto.nome}>
+      <div class="cresce" style="overflow-wrap:anywhere"><div class="forte">${produto.nome}</div>
+        ${item.detalhes.length > 0 && html`<div class="conferir-detalhe">${item.detalhes.join(', ')}</div>`}
+        ${aviso && html`<span class=${'etiqueta ' + aviso.cor}>${aviso.texto}</span>`}
+        ${!saiu && html`<div><button type="button" class="conferir-mudar" aria-label=${'Personalizar ' + produto.nome} onClick=${() => mudarLinha(item.id)}><${Icone} nome="lapis" t="1" />Personalizar</button></div>`}</div>
+      <div class="coluna" style="align-items:flex-end;gap:.35rem"><span class="valor forte">${reais(item.preco * qtd)}</span><${Quantidade} valor=${qtd} max=${maximo(item)} nome=${produto.nome} mudar=${(n) => carrinho.mudarQtd(item.id, n)} /></div></div>`;
+  })}
+  ${linha && html`<${Personalizar} key=${linha.id} cardapio=${cardapio} produto=${linha.produto} max=${maximo(linha)} botao="Pronto" fechar=${() => mudarLinha(null)}
+    unidades=${Array.from({ length: linha.qtd }, () => ({ opcoes: linha.opcoes, obs: linha.obs }))} salvar=${(u) => carrinho.trocar(linha.id, u)} />`}</div>`;
 }

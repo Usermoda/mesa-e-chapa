@@ -42,7 +42,7 @@ const CADASTROS = {
     controla_estoque: simNao, estoque_minimo: n('Avisar quando chegar em', 0, 1_000_000),
     ncm: fiscal('NCM', /^\d{8}$/), cest: fiscal('CEST', /^\d{7}$/), cfop: fiscal('CFOP', /^\d{4}$/), csosn_cst: fiscal('CSOSN/CST', /^\d{2,3}$/), origem: fiscal('Origem', /^[0-8]$/),
     unidade: t('Unidade', 6, false), cst_ibscbs: fiscal('CST IBS/CBS', /^\d{3}$/), cclasstrib: fiscal('cClassTrib', /^\d{6}$/) },
-  opcoes: { nome: t('Nome', 60), categoria_id: n('Categoria', 1), preco: n('Preço', 0, 10_000_000) },
+  opcoes: { nome: t('Nome', 60), categoria_id: n('Categoria', 1), produto_id: (v) => (v ? inteiro(v, 'Produto', 1) : null), preco: n('Preço', 0, 10_000_000) },
   bairros: { nome: t('Nome', 80), taxa: n('Taxa', 0, 10_000_000) },
   setores: { nome: t('Nome', 40), impressora: (v) => impressoraValida(v), largura: (v) => { exigir(v === 58 || v === 80, 'Largura inválida.'); return v; } },
   formas_pagamento: { nome: t('Nome', 40), tipo: (v) => { exigir(['dinheiro', 'pix', 'debito', 'credito', 'outro'].includes(v), 'Tipo inválido.'); return v; } },
@@ -192,7 +192,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
   // A função recebe { corpo, p (números do endereço), eu, req, busca }
   // =================================================================
   const ROTAS = [
-    ['GET', '/api/inicio', 0, ({ req, eu }) => ({ configurado: banco.config().configurado === '1', local: local(req), termos: TERMOS.versao, config: configPublica(), versao: sistema.versao || 'teste', marca: MARCA.nome, apk: temApk(), licenca: licenca(),
+    ['GET', '/api/inicio', 0, ({ req, eu }) => ({ configurado: banco.config().configurado === '1', local: local(req), termos: TERMOS.versao, config: configPublica(), versao: sistema.versao || 'teste', marca: MARCA.nome, apk: temApk(), licenca: licenca(), versao_nova: local(req) && !!sistema.atualizacao?.().pronta,
       eu: eu || null, usuarios: banco.todos('SELECT id, nome, papel FROM funcionarios WHERE ativo = 1 ORDER BY id') })],
     ['GET', '/api/instalar/impressoras', 0, async ({ req }) => { exigir(local(req) && banco.config().configurado !== '1', 'Sem permissão.', 403); return (await sistema.impressoras?.()) || []; }],
     ['POST', '/api/instalar', 0, ({ req, corpo, res }) => {
@@ -215,9 +215,27 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     }],
 
     ['GET', '/api/cardapio', 1, () => ({ categorias: banco.todos('SELECT id, nome FROM categorias WHERE ativo = 1 ORDER BY ordem, id'),
-      produtos: banco.todos('SELECT p.id, p.categoria_id, p.nome, p.preco, p.disponivel, CASE WHEN p.controla_estoque = 1 THEN p.estoque END AS estoque FROM produtos p JOIN categorias c ON c.id = p.categoria_id AND c.ativo = 1 WHERE p.ativo = 1 ORDER BY p.nome COLLATE NOCASE'),
-      opcoes: banco.todos('SELECT id, categoria_id, nome, preco FROM opcoes WHERE ativo = 1 ORDER BY preco, id'),
+      produtos: banco.todos('SELECT p.id, p.categoria_id, p.nome, p.preco, p.disponivel, p.foto, CASE WHEN p.controla_estoque = 1 THEN p.estoque END AS estoque FROM produtos p JOIN categorias c ON c.id = p.categoria_id AND c.ativo = 1 WHERE p.ativo = 1 ORDER BY p.nome COLLATE NOCASE'),
+      opcoes: banco.todos('SELECT id, categoria_id, produto_id, nome, preco FROM opcoes WHERE ativo = 1 ORDER BY preco, id'),
       formas: banco.todos('SELECT id, nome, tipo FROM formas_pagamento WHERE ativo = 1 ORDER BY id') })],
+
+    // A foto entra pronta e pequena (a tela já diminuiu). O código em produtos.foto muda junto,
+    // então o celular pode guardar a imagem e só baixa de novo quando ela for trocada.
+    ['GET', '/api/produtos/:n/foto', 1, ({ p, res }) => {
+      const f = banco.um('SELECT tipo, imagem FROM produto_fotos WHERE produto_id = ?', p[0]); exigir(f, 'Este produto não tem foto.', 404);
+      res.writeHead(200, { 'Content-Type': f.tipo, 'Cache-Control': 'private, max-age=31536000, immutable' }); res.end(f.imagem);
+    }],
+    ['POST', '/api/produtos/:n/foto', 3, ({ p, corpo }) => {
+      const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+=*)$/.exec(corpo.imagem || '');
+      exigir(m && m[2].length < 400_000, 'Use uma foto JPG ou PNG.');
+      const codigo = crypto.randomBytes(6).toString('hex');
+      return banco.transacao(() => {
+        exigir(banco.executar('UPDATE produtos SET foto = ? WHERE id = ? AND ativo = 1', codigo, p[0]).linhas, 'Produto não encontrado.', 404);
+        banco.executar('INSERT INTO produto_fotos (produto_id, tipo, imagem) VALUES (?,?,?) ON CONFLICT(produto_id) DO UPDATE SET tipo = excluded.tipo, imagem = excluded.imagem', p[0], m[1], Buffer.from(m[2], 'base64'));
+        return { foto: codigo };
+      });
+    }],
+    ['DELETE', '/api/produtos/:n/foto', 3, ({ p }) => banco.transacao(() => { banco.executar("UPDATE produtos SET foto = '' WHERE id = ?", p[0]); banco.executar('DELETE FROM produto_fotos WHERE produto_id = ?', p[0]); return { ok: true }; })],
 
     // Mesas
     ['GET', '/api/mesas', 1, () => vendas.mesas()],
@@ -329,6 +347,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     ['DELETE', '/api/cadastro/:t/:n', 3, ({ p }) => {
       exigir(Object.hasOwn(CADASTROS, p[0]), 'Cadastro não encontrado.', 404);
       if (p[0] === 'categorias') exigir(!banco.um('SELECT 1 FROM produtos WHERE categoria_id = ? AND ativo = 1', p[1]), 'Esta categoria ainda tem produtos.');
+      if (p[0] === 'produtos') banco.executar('DELETE FROM produto_fotos WHERE produto_id = ?', p[1]);
       if (p[0] === 'setores') { exigir(banco.um('SELECT COUNT(*) AS n FROM setores WHERE ativo = 1').n > 1, 'É preciso ter pelo menos um setor.'); banco.executar('UPDATE categorias SET setor_id = NULL WHERE setor_id = ?', p[1]); }
       if (p[0] === 'formas_pagamento') exigir(banco.um('SELECT COUNT(*) AS n FROM formas_pagamento WHERE ativo = 1').n > 1, 'É preciso ter pelo menos uma forma de pagamento.');
       if (p[0] === 'bairros') exigir(!banco.um('SELECT 1 FROM enderecos WHERE bairro_id = ? AND ativo = 1', p[1]), 'Há clientes com endereço neste bairro. Mude o nome ou a taxa em vez de apagar.');
@@ -364,6 +383,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     ['GET', '/api/celulares', 2, async () => { const lista = enderecosRede().map((ip) => `http://${ip}:${servidor.address().port}`); return { enderecos: lista, apk: temApk(), qr: lista[0] ? await QRCode.toDataURL(`${lista[0]}/baixar`, { width: 320, margin: 2 }) : '' }; }],
     ['POST', '/api/celulares/liberar', 4, async () => { exigir(sistema.liberarFirewall, 'Só funciona no Windows.'); await sistema.liberarFirewall(porta); return { ok: true }; }],
     ['GET', '/api/atualizacao', 4, () => sistema.atualizacao?.() || { texto: 'A atualização só funciona no programa instalado.' }],
+    ['POST', '/api/atualizacao/instalar', 2, ({ req }) => { exigir(local(req) && sistema.instalarAtualizacao, 'Instale pelo computador principal.', 403); setTimeout(sistema.instalarAtualizacao, 800); return { ok: true }; }],
     ['POST', '/api/atualizacao', 4, async () => { exigir(sistema.procurarAtualizacao, 'A atualização só funciona no programa instalado.'); await sistema.procurarAtualizacao(); return { ok: true }; }],
   ].map(([metodo, rota, nivel, fn]) => ({ metodo, nivel, fn, re: new RegExp('^' + rota.replace(/:n/g, '(\\d{1,12})').replace(/:t/g, '([\\w]+)') + '$') }));
 
@@ -373,6 +393,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     const vals = cols.map((k) => regras[k](d[k]));
     if (d.categoria_id) exigir(banco.um('SELECT 1 FROM categorias WHERE id = ? AND ativo = 1', d.categoria_id), 'Escolha a categoria.');
     if (d.setor_id) exigir(banco.um('SELECT 1 FROM setores WHERE id = ? AND ativo = 1', d.setor_id), 'Escolha o setor.');
+    if (d.produto_id) { const dono = banco.um('SELECT categoria_id FROM produtos WHERE id = ? AND ativo = 1', d.produto_id); exigir(dono, 'Produto não encontrado.'); d.categoria_id ??= dono.categoria_id; if (!cols.includes('categoria_id')) { cols.push('categoria_id'); vals.push(d.categoria_id); } }
     if (!id) {
       if (tabela === 'produtos' || tabela === 'opcoes') exigir(d.categoria_id, 'Escolha a categoria.');
       if (tabela === 'produtos') exigir(d.preco !== undefined, 'Preencha: Preço.');
@@ -400,6 +421,10 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     res.writeHead(200, { 'Content-Type': TIPOS[path.extname(alvo)] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'Content-Length': fs.statSync(alvo).size });
     fs.createReadStream(alvo).pipe(res);
   }
+
+  let ultimoUso = Date.now(); // último pedido que mudou algo, para saber se o restaurante está parado
+  // Parado = caixa fechado, nenhuma conta ou entrega aberta e ninguém mexendo há alguns minutos
+  const parado = (minutos) => Date.now() - ultimoUso > minutos * 60_000 && !vendas.caixaAberto() && !banco.um("SELECT 1 FROM vendas WHERE status = 'aberta'");
 
   const servidor = http.createServer(async (req, res) => {
     // Proteções do navegador: nada de fora roda dentro das nossas telas
@@ -434,8 +459,8 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
         const corpo = req.method === 'POST' ? await lerCorpo(req) : {};
         const p = m.slice(1).map((x) => (/^\d+$/.test(x) ? Number(x) : x));
         const dados = await r.fn({ corpo, p, eu, req, res, busca: url.searchParams });
-        responder(200, dados ?? null);
-        if (req.method !== 'GET') avisar();
+        if (!res.writableEnded) responder(200, dados ?? null); // a foto já respondeu sozinha
+        if (req.method !== 'GET') { ultimoUso = Date.now(); avisar(); }
         return;
       }
       throw new Aviso('Não encontrado.', 404);
@@ -446,7 +471,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
   });
 
   return {
-    banco, vendas, impressao, integracoes, notas, servidor,
+    banco, vendas, impressao, integracoes, notas, servidor, parado, avisar,
     ouvir: () => new Promise((ok, falhou) => { servidor.once('error', falhou); servidor.listen(porta, '0.0.0.0', () => { setImmediate(impressao.processar); ok(servidor.address().port); }); }),
     fechar: () => new Promise((ok) => {
       clearInterval(batida); clearInterval(relogio); integracoes.parar();

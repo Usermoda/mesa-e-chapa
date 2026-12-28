@@ -1,13 +1,13 @@
 // =====================================================================
 // COMEÇO DE TUDO: decide qual tela mostrar para cada pessoa
 // =====================================================================
-import { html, render, useState, useEffect, useRef, useCallback, App, api, pode, PAPEIS, recado } from '/base.js';
+import { html, render, useApp, useState, useEffect, useRef, useCallback, App, api, pode, PAPEIS, recado, useDados, Janela, Acao } from '/base.js';
+import { Icone } from '/icones.js';
 import { Convite } from '/convite.js';
 import { Instalacao } from '/paginas/instalacao.js';
 import { Entrar, CriarSenha } from '/paginas/entrar.js';
 import { Garcom } from '/paginas/garcom.js';
 import { Caixa } from '/paginas/caixa.js';
-import { Balcao } from '/paginas/balcao.js';
 import { FecharCaixa } from '/paginas/fechar-caixa.js';
 import { Delivery } from '/paginas/delivery.js';
 import { Entregas } from '/paginas/entregas.js';
@@ -16,19 +16,19 @@ import { Estoque } from '/paginas/estoque.js';
 import { Relatorios } from '/paginas/relatorios.js';
 import { Ajustes } from '/paginas/ajustes.js';
 
-// Telas do menu: [endereço, nome, quem pode, componente, só aparece se...]
+// Telas do menu: [endereço, nome, ícone, quem pode, componente, só aparece se...]
 const MENU = [
-  ['caixa', 'Caixa', 'atendente', Caixa],
-  ['mesas', 'Mesas', 'garcom', Garcom, 'usa_mesas'],
-  ['balcao', 'Balcão', 'atendente', Balcao, 'usa_balcao'],
-  ['delivery', 'Delivery', 'atendente', Delivery, 'usa_delivery'],
-  ['entregas', 'Entregas', 'atendente', Entregas],
-  ['clientes', 'Clientes', 'atendente', Clientes],
-  ['fechar', 'Abrir e fechar', 'atendente', FecharCaixa],
-  ['estoque', 'Estoque', 'gestor', Estoque],
-  ['relatorios', 'Relatórios', 'gestor', Relatorios],
-  ['ajustes', 'Ajustes', 'gestor', Ajustes],
+  ['caixa', 'Caixa', 'loja', 'atendente', Caixa],
+  ['mesas', 'Mesas', 'mesas', 'garcom', Garcom, 'usa_mesas'],
+  ['delivery', 'Delivery', 'pedido', 'atendente', Delivery, 'usa_delivery'],
+  ['entregas', 'Entregas', 'moto', 'atendente', Entregas],
+  ['clientes', 'Clientes', 'clientes', 'atendente', Clientes],
+  ['fechar', 'Abrir e fechar', 'cadeado', 'atendente', FecharCaixa],
+  ['estoque', 'Estoque', 'estoque', 'gestor', Estoque],
+  ['relatorios', 'Relatórios', 'grafico', 'gestor', Relatorios],
+  ['ajustes', 'Ajustes', 'ajustes', 'gestor', Ajustes],
 ];
+const NA_BARRA = 4; // no celular cabem 4 telas na barra de baixo; o resto fica em "Mais"
 
 // Letra branca ou preta em cima da cor escolhida: a que der mais contraste
 function sobreCor(cor) {
@@ -44,7 +44,6 @@ function Recado({ texto, erro }) {
 }
 
 function Principal() {
-  const [menuAberto, abrirMenu] = useState(false); // só no celular, onde o menu fica recolhido
   const [inicio, mudarInicio] = useState(null);
   const [erro, mudarErro] = useState('');
   const [tela, mudarTela] = useState(location.hash.slice(1));
@@ -71,7 +70,7 @@ function Principal() {
   useEffect(() => {
     if (!idEu) return;
     const e = new EventSource('/api/eventos'); let caiu = false;
-    const avisar = () => window.dispatchEvent(new Event('mudou'));
+    const avisar = (m) => { if (m?.data === 'inicio') recarregarTudo(); window.dispatchEvent(new Event('mudou')); };
     e.onmessage = avisar; e.onopen = () => { mudarRede(false); if (caiu) { caiu = false; avisar(); recarregarTudo(); } }; e.onerror = () => { caiu = true; mudarRede(true); };
     return () => { e.close(); mudarRede(false); };
   }, [idEu]);
@@ -94,17 +93,38 @@ function Principal() {
   else if (!eu) corpo = html`<${Entrar} />`;
   else if (eu.trocar_pin) corpo = html`<${CriarSenha} />`;
   else if (eu.papel === 'garcom') corpo = html`<${Garcom} />`;
-  else {
-    const menu = MENU.filter(([, , papel, , ligado]) => pode(eu, papel) && (!ligado || config[ligado] === '1'));
-    const atual = menu.find(([id]) => id === tela.split('/')[0]) || menu[0]; const Tela = atual[3];
-    corpo = html`<header class="topo"><span class="marca">${config.logo && html`<img src=${config.logo} alt="" />`}${config.nome_restaurante}</span>
-      <button class="escolha so-celular" aria-expanded=${menuAberto} onClick=${() => abrirMenu(!menuAberto)}>${menuAberto ? 'Fechar menu' : `Menu: ${atual[1]}`}</button>
-      <nav class=${'linha quebra' + (menuAberto ? '' : ' recolhido')} aria-label="Menu" style="gap:.4rem">${menu.map(([id, nome]) => html`<button class="escolha" aria-current=${id === atual[0] ? 'page' : undefined} onClick=${() => { ir(id); abrirMenu(false); }}>${nome}</button>`)}</nav>
-      <button class=${'escolha' + (menuAberto ? '' : ' recolhido')} onClick=${() => sair().catch((e) => recado(e.message, true))} aria-label=${`Sair. Você é ${eu.nome}, ${PAPEIS[eu.papel]}`}>${eu.nome}: sair</button></header>
-      <main class="conteudo"><${Tela} key=${atual[0]} /></main>`;
-  }
+  else corpo = html`<${Casca} tela=${tela} sair=${sair} />`;
   return html`<${App.Provider} value=${app}>${semRede && html`<div class="sem-rede" role="alert">Sem conexão com o caixa. Tentando de novo...</div>`}${corpo}${inicio.configurado && html`<${Convite} nome=${config.nome_programa} apk=${inicio.apk} />`}${pedacoAviso}<//>`;
 }
+
+// ---------- Menu ao lado (no celular, embaixo) e a tela escolhida ----------
+function Casca({ tela, sair }) {
+  const { inicio, eu, config, ir } = useApp();
+  const [mais, abrirMais] = useState(false);
+  const { dados: entregas } = useDados('/entregas'), { dados: contas } = useDados('/vendas/abertas');
+  const menu = MENU.filter(([, , , papel, , ligado]) => pode(eu, papel) && (!ligado || config[ligado] === '1'));
+  const atual = menu.find(([id]) => id === tela.split('/')[0]) || menu[0], Tela = atual[4];
+  // Bolinha amarela: quantas coisas esperam alguém naquela tela
+  const esperando = { caixa: contas?.filter((v) => v.quer_conta).length, entregas: entregas?.filter((v) => v.entrega_status === 'novo').length };
+  const botao = ([id, nome, icone], classe = '') => html`<button key=${id} type="button" class=${classe} aria-current=${id === atual[0] ? 'page' : undefined} onClick=${() => { ir(id); abrirMais(false); }}><${Icone} nome=${icone} />${nome}${esperando[id] > 0 && html`<span class="bolha" aria-label=${`${esperando[id]} esperando`}>${esperando[id]}</span>`}</button>`;
+  const resto = menu.slice(NA_BARRA), sairAgora = () => sair().catch((e) => recado(e.message, true));
+  return html`<div class="casca">
+    <aside class="lado"><div class="marca">${config.logo && html`<img src=${config.logo} alt="" />`}<span>${config.nome_restaurante}</span></div>
+      <nav aria-label="Menu">${menu.map((m, i) => botao(m, i >= NA_BARRA ? 'no-mais' : ''))}
+        <button type="button" class="so-celular" aria-current=${resto.includes(atual) ? 'page' : undefined} onClick=${() => abrirMais(true)}><${Icone} nome="menu" />Mais</button></nav>
+      <div class="lado-pe">
+        ${inicio.versao_nova && html`<button type="button" onClick=${() => atualizar()}><${Icone} nome="baixar" />Atualizar o programa</button>`}
+        <button type="button" onClick=${sairAgora} aria-label=${`Sair. Você é ${eu.nome}, ${PAPEIS[eu.papel]}`}><${Icone} nome="sair" /><span>Sair<small>${eu.nome}</small></span></button></div></aside>
+    <main class="palco"><${Tela} key=${atual[0]} /></main>
+    ${mais && html`<${Janela} titulo="Mais telas" fechar=${() => abrirMais(false)}>
+      ${resto.map(([id, nome, icone]) => html`<button key=${id} type="button" class="escolha linha" style="min-height:3.2rem" aria-current=${id === atual[0] ? 'page' : undefined} onClick=${() => { ir(id); abrirMais(false); }}><${Icone} nome=${icone} />${nome}</button>`)}
+      <button type="button" class="botao claro" onClick=${sairAgora}><${Icone} nome="sair" />Sair (${eu.nome})</button><//>`}</div>`;
+}
+// A versão nova já foi baixada. O programa fecha, instala e abre de novo sozinho.
+async function atualizar() {
+  try { await api('/atualizacao/instalar', {}); recado('Atualizando. O programa fecha e abre de novo sozinho.'); } catch (e) { recado(e.message, true); }
+}
+
 const lugar = document.getElementById('app');
 lugar.textContent = ''; // tira o "Abrindo..."
 render(html`<${Principal} />`, lugar);

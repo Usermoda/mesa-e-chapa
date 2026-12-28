@@ -65,19 +65,19 @@ test('abre, protege a janela, responde e avisa quando a impressora não existe',
   // Rodando sem instalar, a atualização explica em vez de falhar
   assert.match((await api('GET', '/atualizacao')).texto, /programa instalado/);
 
-  // Fechar pelo X pergunta antes; "Deixar funcionando" esconde a janela e o servidor continua
-  const fecharPeloX = (resposta) => programa.evaluate(async ({ BrowserWindow, dialog }, response) => {
-    let texto = ''; dialog.showMessageBox = async (_, o) => { texto = o.message; return { response }; };
-    const j = BrowserWindow.getAllWindows()[0]; j.close(); await new Promise((ok) => setTimeout(ok, 200));
-    return { texto, visivel: j.isVisible() };
-  }, resposta);
-  const escondida = await fecharPeloX(0);
-  assert.match(escondida.texto, /celulares param/); assert.equal(escondida.visivel, false);
+  // Fechar pelo X só minimiza: não pergunta nada, a janela continua existindo e o servidor responde
+  const depois = await programa.evaluate(async ({ BrowserWindow, dialog }) => {
+    let perguntou = false; dialog.showMessageBox = async () => { perguntou = true; return { response: 0 }; };
+    const j = BrowserWindow.getAllWindows()[0]; let minimizou = false; const minimizar = j.minimize.bind(j); j.minimize = () => { minimizou = true; minimizar(); };
+    j.close(); await new Promise((ok) => setTimeout(ok, 300));
+    return { perguntou, minimizou, janelas: BrowserWindow.getAllWindows().includes(j) };
+  });
+  assert.deepEqual(depois, { perguntou: false, minimizou: true, janelas: true });
   assert.equal((await fetch(url + '/api/inicio')).status, 200);
 
-  // "Fechar tudo" desliga o servidor e termina o programa
+  // Quando o Windows desliga o programa, o servidor fecha direito
   const terminou = new Promise((ok) => programa.process().once('exit', ok));
-  await fecharPeloX(1).catch(() => {}); // o programa some no meio da resposta
+  await programa.evaluate(({ app }) => { setTimeout(() => app.quit(), 50); }).catch(() => {});
   assert.equal(await terminou, 0);
   await assert.rejects(fetch(url + '/api/inicio'));
 });
