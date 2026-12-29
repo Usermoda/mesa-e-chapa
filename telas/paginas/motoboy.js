@@ -63,12 +63,14 @@ export function Motoboy() {
   const { dados, erro, recarregar } = useDados('/motoboy');
   const [g, porG] = useState(() => lerGuardado(eu.id));
   const atual = useRef(g), trava = useRef(false);
-  const [marcados, marcar] = useState([]);
   const [pegando, pegar] = useState(false);       // já tem rota e quer levar mais pedidos
   const [fim, terminar] = useState(null);         // { p, como: 'entregue' | 'voltou' }
   const [tela, porTela] = useState(null);         // os arquivos da tela estão guardados?
   const [saindo, porSaindo] = useState(false);
   const mudar = (fn) => { atual.current = fn(atual.current); guardar(eu.id, atual.current); porG(atual.current); };
+
+  // Os escolhidos ficam marcados na própria lista: só deles o celular guarda nome, telefone e itens
+  const marcar = (ids) => mudar((x) => ({ ...x, esperando: x.esperando.map((p) => ({ ...p, marcado: ids.includes(p.id) })) }));
 
   // Chegou lista nova do servidor: troca a guardada, sem desfazer o que ele marcou e ainda não foi enviado
   const receber = (d) => mudar((x) => {
@@ -77,7 +79,7 @@ export function Motoboy() {
     novas.push(...x.minhas.filter((p) => saindo.includes(p.id)));
     // Se são os mesmos pedidos, respeita a ordem que o motoboy escolheu
     if (novas.every((p) => ordem.includes(vez(p)))) novas.sort((a, b) => ordem.indexOf(vez(a)) - ordem.indexOf(vez(b)));
-    return { ...x, minhas: novas, esperando: d.esperando.filter((p) => !saindo.includes(p.id)), formas: d.formas, acertar: d.acertar, inicio: d.inicio, lista_em: agoraTexto(),
+    return { ...x, minhas: novas, esperando: d.esperando.filter((p) => !saindo.includes(p.id)).map((p) => ({ ...p, marcado: !!x.esperando.find((e) => e.id === p.id)?.marcado })), formas: d.formas, acertar: d.acertar, inicio: d.inicio, lista_em: agoraTexto(),
       feitas: x.feitas.filter((k) => d.minhas.some((p) => vez(p) === k) || x.fila.some((f) => f.vez === k)) };
   });
   useEffect(() => { if (dados) { receber(dados); guardarQuem(eu, config); } }, [dados]);
@@ -166,7 +168,7 @@ export function Motoboy() {
 
   const escolhendo = !g.minhas.length || pegando;
   const esperando = g.esperando, temLista = !!dados || !!g.lista_em;
-  const escolhidos = marcados.filter((id) => esperando.some((p) => p.id === id));
+  const escolhidos = esperando.filter((p) => p.marcado).map((p) => p.id);
   const [agora, ...depois] = g.minhas;
 
   const avisos = g.avisos.length > 0 && html`<section class="aviso erro coluna" role="alert">${g.avisos.map((x) => html`<div key=${x}>${x}</div>`)}<button type="button" class="botao claro" onClick=${() => mudar((x) => ({ ...x, avisos: [] }))}>Entendi</button></section>`;
@@ -212,7 +214,7 @@ function Agora({ p }) {
   const troco = p.troco_para - p.falta;
   return html`<section class="cartao coluna" aria-label="Entrega de agora">
     <div class="linha"><span class="mb-numero">1</span><div class="cresce"><b>Pedido ${p.id}${p.canal && ` (${p.canal} ${p.externo_numero})`}</b><div class="suave">${longe(p)}</div><div class="suave">Saiu às ${hora(p.saiu_em)}${p.chegou_em && html`. <b>Chegou às ${hora(p.chegou_em)}</b>`}</div></div></div>
-    <div class="mb-endereco">${p.endereco}</div><div>${p.cliente}</div>
+    <div class="mb-endereco">${p.endereco}</div>${p.resumido ? html`<p class="aviso">Nome, telefone e itens aparecem quando a conexão voltar.</p>` : html`<div>${p.cliente}</div>`}
     ${!p.posicao && html`<p class="aviso">Não achei este endereço no mapa guardado. Confira com o cliente antes de ir.</p>`}
     <${Fora} href=${noGoogle(p)} classe="grande largo"><${Icone} nome="lugar" t="1.25" />Abrir no Google Maps<//>
     <div class="mb-dois"><${Fora} href=${noWaze(p)} classe="claro">Waze<//>${p.telefone ? html`<a class="botao claro" href=${'tel:' + p.telefone.replace(/[^\d+]/g, '')} aria-label=${'Ligar para ' + telefone(p.telefone)}><${Icone} nome="telefone" t="1.1" />Ligar</a>` : html`<span></span>`}</div>

@@ -196,10 +196,14 @@ test('Ajustes: escolhe a cidade, baixa o mapa e confere o endereço do restauran
 test('sem conexão: abre a lista guardada, sai, chega e entrega; os horários chegam certos depois', async (t) => {
   const a = await iniciar(t), longe = await a.pedido('Avenida Sete de Setembro', '100', { bairro: 'Jardim Teste' }), perto = await a.pedido('Rua do Centro', '100');
   await a.pagina.getByRole('checkbox').nth(1).waitFor(); await a.pagina.waitForTimeout(300);
+  // Só do pedido escolhido o celular guarda nome, telefone, recado e itens
+  const guardado = () => a.pagina.evaluate(() => JSON.parse(localStorage.getItem('motoboy-rota-4')).esperando.map((p) => [p.id, !!p.telefone, !!p.cliente, p.itens.length, !!p.endereco]));
+  assert.deepEqual(await guardado(), [[perto.id, false, false, 0, true], [longe.id, false, false, 0, true]]);
+  await a.pagina.getByRole('checkbox', { name: 'Pedido ' + longe.id }).click(); assert.deepEqual(await guardado(), [[perto.id, false, false, 0, true], [longe.id, true, true, 1, true]]);
   let respostas = 0; const cair = (r) => r.abort(), semResposta = async (r) => { await r.fetch(); await r.abort(); respostas++; }; // chega no caixa, mas a resposta se perde
   await a.pagina.route('**/api/**', cair); await a.pagina.reload(); await a.ver(/Sem conexão com o restaurante. Esta é a lista das/); await a.semRolar(); await foto(a, 'motoboy-lista-sem-rede');
-  for (const v of [longe, perto]) await a.pagina.getByRole('checkbox', { name: 'Pedido ' + v.id }).click();
-  await a.botao('Sair com 2 pedidos').click(); await a.ver('Sua rota: faltam 2 entregas');
+  await a.pagina.getByRole('checkbox', { name: 'Pedido ' + perto.id }).click(); // o outro continua marcado
+  await a.botao('Sair com 2 pedidos').click(); await a.ver('Sua rota: faltam 2 entregas'); await a.ver('aparecem quando a conexão voltar');
   const agora = a.pagina.getByRole('region', { name: 'Entrega de agora' }); await agora.getByText('Rua do Centro, 100').waitFor(); // o mais perto primeiro
   await a.botao('Cheguei').click(); await agora.getByText('Chegou às').waitFor(); assert.equal((await no(a, perto.id)).motoboy, null);
   // Tudo aconteceu há um tempo, e o relógio do celular está 3 horas adiantado
@@ -219,6 +223,7 @@ test('sem conexão: abre a lista guardada, sai, chega e entrega; os horários ch
   const m = (await no(a, perto.id)).motoboy, min = (x) => (Date.now() - new Date(x.replace(' ', 'T'))) / 60000;
   assert.ok(Math.abs(min(m.saiu_em) - 30) < 1.5, m.saiu_em); assert.ok(Math.abs(min(m.chegou_em) - 10) < 1.5, m.chegou_em); // saiu há 30 minutos, chegou há 10
   await a.ver('Sua rota: faltam 2 entregas'); await agora.getByText('Rua do Centro, 100').waitFor(); await agora.getByText('Chegou às').waitFor(); // nada se perdeu na tela
+  await agora.getByText('X-Burger').waitFor(); await agora.getByRole('link', { name: /^Ligar/ }).waitFor(); // o resto do pedido chegou com a conexão
   await a.botao('Entreguei').click(); await a.botao('Dinheiro').click(); await a.ver('Sua rota: falta 1 entrega'); await a.pagina.waitForTimeout(500);
   assert.equal((await no(a, perto.id)).motoboy.resultado, 'entregue'); assert.equal((await no(a, longe.id)).motoboy.nome, 'Motoboy'); assert.deepEqual(a.erros, []);
 });

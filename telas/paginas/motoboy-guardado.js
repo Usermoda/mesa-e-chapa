@@ -1,7 +1,8 @@
 // =====================================================================
 // O QUE FICA GUARDADO NO CELULAR DO MOTOBOY
 // Na rua não há conexão com o restaurante. Por isso ficam no celular:
-//   esperando  os pedidos para entregar, do jeito que estavam na última conexão;
+//   esperando  os pedidos para entregar, do jeito que estavam na última conexão. Nome, telefone,
+//              recado e itens só dos que ele escolheu levar; dos outros, o endereço e quanto cobrar;
 //   minhas     a rota dele;
 //   fila       o que ele marcou e falta mandar (saída, chegada, entrega), na ordem em que aconteceu;
 //   avisos     o que o caixa recusou e ele ainda não leu.
@@ -17,9 +18,11 @@ export function lerGuardado(id) {
   let g; try { g = JSON.parse(localStorage.getItem(CHAVE + id)); } catch { /* estragado: começa de novo */ }
   return g ? { ...VAZIO, ...g } : VAZIO;
 }
+// Pedido que ele não escolheu: fica só o endereço e quanto cobrar, sem nome, telefone, recado nem itens
+const resumir = (p) => ({ ...p, cliente: '', telefone: '', recado: '', itens: [], resumido: true });
 export function guardar(id, g) {
   if (!temAlgo(g)) localStorage.removeItem(CHAVE + id);
-  else localStorage.setItem(CHAVE + id, JSON.stringify({ ...g, em: Date.now() }));
+  else localStorage.setItem(CHAVE + id, JSON.stringify({ ...g, esperando: g.esperando.map((p) => (p.marcado ? p : resumir(p))), em: Date.now() }));
 }
 // Roda sempre que o aplicativo abre, com ou sem conexão e seja quem for o usuário: apaga de verdade os pedidos vencidos.
 // O que falta mandar ao caixa (fila) continua, porque não tem dados do cliente.

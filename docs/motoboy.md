@@ -43,7 +43,12 @@ Do [CNEFE](https://ftp.ibge.gov.br/Cadastro_Nacional_de_Enderecos_para_Fins_Esta
 
 ## O que fica no celular
 
-Nome, telefone, endereço e itens dos pedidos **esperando entrega** e dos que estão na rota dele. Cada um sai do celular quando a entrega é marcada, quando outro motoboy leva (na próxima conexão) ou quando ele sai da conta. O que sobrar sai na primeira vez que o aplicativo abrir depois de 24 horas da saída, ou do pedido se ele não saiu. Com o aplicativo fechado não há como apagar.
+- Dos pedidos que ele **escolheu levar** ou que estão na rota: nome, telefone, endereço, itens, recado e quanto cobrar.
+- Dos outros pedidos **esperando entrega**: só o endereço, o bairro e quanto cobrar.
+
+Se ele fechar o aplicativo, abrir sem conexão e só então escolher um pedido, a entrega funciona, mas o nome, o telefone e os itens aparecem quando a conexão voltar.
+
+Cada pedido sai do celular quando a entrega é marcada, quando outro motoboy leva (na próxima conexão) ou quando ele sai da conta. O que sobrar sai na primeira vez que o aplicativo abrir depois de 24 horas da saída, ou do pedido se ele não saiu. Com o aplicativo fechado não há como apagar.
 
 ## Para quem for programar
 
