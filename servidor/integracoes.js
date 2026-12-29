@@ -14,7 +14,6 @@
 // =====================================================================
 const { agora } = require('./banco');
 const { Aviso, exigir, texto } = require('./util');
-const { temModulo: moduloDaLicenca } = require('./licenca');
 
 const CANAIS = {
   ifood: {
@@ -69,7 +68,7 @@ function traduzir(canal, o) {
 
 const camposObrigatorios = (canal) => Object.entries(CANAIS[canal].campos).filter(([k]) => !CANAIS[canal].opcional?.includes(k));
 
-function criarIntegracoes(banco, vendas, avisar, { buscar = fetch, intervalo = 30_000, chegou = () => {}, temModulo = moduloDaLicenca } = {}) {
+function criarIntegracoes(banco, vendas, avisar, { buscar = fetch, intervalo = 30_000, chegou = () => {}, temModulo = () => true } = {}) {
   // "Cofre" cifra as senhas. O Electron coloca aqui o cofre do Windows.
   let cofre = { guardar: (t) => 'aberto:' + t, abrir: (t) => t.replace(/^aberto:/, '') };
   const tokens = new Map();

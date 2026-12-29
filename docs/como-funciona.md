@@ -37,7 +37,7 @@ O programa do Windows (Electron) liga um servidor na porta 8090. A janela do com
 | Zé Delivery | Em espera: só guarda os dados de acesso |
 | Uber Direct | Só guarda os dados de acesso |
 | Termos de uso | O aceite está programado em `servidor/termos.js`, esperando o texto final |
-| Licença | Lugar reservado em `servidor/licenca.js`. Nada é bloqueado |
+| Licença | Pronta em `servidor/licenca.js` e em **Ajustes > Licença**. Desligada até preencher `servidor/licencas.json`. Veja [licenca.md](licenca.md) |
 
 ## Atalhos de teclado
 

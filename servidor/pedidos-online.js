@@ -26,7 +26,7 @@ function criarContador(relogio = Date.now) {
 }
 
 // chegou(venda) é chamado quando entra um pedido que espera alguém aceitar
-function criarPedidosOnline(banco, vendas, fidelidade, taxas, chegou = () => {}, opcoesAviso) {
+function criarPedidosOnline(banco, vendas, fidelidade, taxas, chegou = () => {}, opcoesAviso, temModulo = () => true) {
   const { um, todos, executar, transacao } = banco;
   // O pedido como o cliente vê, para o aviso que vai ao celular dele
   const avisos = criarAvisosCelular(banco, (vendaId) => {
@@ -47,7 +47,7 @@ function criarPedidosOnline(banco, vendas, fidelidade, taxas, chegou = () => {},
   // ---------- Está recebendo pedidos agora? ----------
   function estado(cfg = banco.config(), quando = new Date()) {
     const h = situacao(lerSemana(cfg.online_horarios), quando), pausado = cfg.online_pausa > agora(quando);
-    const ligado = cfg.online_ligado === '1' && cfg.usa_delivery === '1';
+    const ligado = cfg.online_ligado === '1' && cfg.usa_delivery === '1' && temModulo('cardapio');
     return { ligado, pausado, no_horario: h.aberto, aberto: ligado && h.aberto && !pausado, fecha: h.fecha || '', abre: h.abre || '', fim: h.fim };
   }
   // A pausa acaba sozinha no fim do horário de hoje. Assim ninguém esquece o cardápio parado no dia seguinte.

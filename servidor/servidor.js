@@ -31,7 +31,7 @@ const { criarEntregador } = require('./rotas-entrega');
 const { criarPedidosOnline, codigoReserva } = require('./pedidos-online');
 const { criarPublico } = require('./publico');
 const { conferirSemana, lerSemana, resumo } = require('./horarios');
-const { licenca } = require('./licenca');
+const { criarLicenca } = require('./licenca');
 const { criarLojas } = require('./lojas');
 const { lerEndereco, quemE, PROGRAMA } = require('./rede');
 const TERMOS = require('./termos');
@@ -121,7 +121,8 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
   const VIVO = 'event: vivo\ndata: 1\n\n'; // o aparelho que fica sem ouvir isto sabe que a ligação parou
   const batida = setInterval(() => { for (const r of ouvintes) r.write(VIVO); }, 15_000); batida.unref();
 
-  const fidelidade = criarFidelidade(banco);
+  const licenca = criarLicenca({ banco, avisar, versao: sistema.versao, ...sistema.licenca }), { temModulo } = licenca;
+  const fidelidade = criarFidelidade(banco, temModulo);
   const sequencia = criarSequencia(banco);
   const impressao = criarImpressao(banco, avisar, () => banco.config().endereco_online || enderecosCelular()[0], fidelidade, sequencia);
   const notas = criarFiscal(banco);
@@ -142,7 +143,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
   }
   // Pedido esperando alguém aceitar: o programa do computador mostra o aviso do Windows, se a janela não estiver na frente
   const chegou = (v) => { try { sistema.pedidoNovo?.(`${v.canal || 'Cardápio online'}: pedido ${v.rotulo}, ${reais(v.total)}`); } catch (e) { console.error('Aviso do Windows:', e.message); } };
-  const online = criarPedidosOnline(banco, vendas, fidelidade, taxas, chegou, sistema.avisosCelular), provaPublica = crypto.randomBytes(16).toString('hex');
+  const online = criarPedidosOnline(banco, vendas, fidelidade, taxas, chegou, sistema.avisosCelular, temModulo), provaPublica = crypto.randomBytes(16).toString('hex');
   const publico = criarPublico({ banco, online, avisar: () => avisar('mudou'), prova: provaPublica, ruaNosBairros });
   // Usado aqui dentro (/api/rua) e no cardápio online
   function ruaNosBairros({ rua, numero, daqui: soDaqui = false }) {
@@ -150,7 +151,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     const opcoes = r.opcoes.map(({ chave, ...o }) => { const cidade = daqui(o.cidade), b = nosso(chave, cidade, true); return { ...o, cidade, id: b?.id || null, taxa: b ? taxas.calcular({ rua: o.rua, numero }, b).taxa : null, por_km: b?.por_km || 0, rotulo: comCidade(b?.nome || o.bairro, cidade) }; });
     return { certo: r.certo, opcoes, semMapa: mapa.situacao().mapas.every((m) => m.antigo) };
   }
-  const integracoes = criarIntegracoes(banco, vendas, avisar, { ...sistema.integracoes, chegou });
+  const integracoes = criarIntegracoes(banco, vendas, avisar, { ...sistema.integracoes, chegou, temModulo });
 
   // Cofre: guarda segredos (senha da cópia) cifrados pelo Windows
   const cofre = sistema.cofre || { guardar: (x) => 'aberto:' + x, abrir: (x) => x.replace(/^aberto:/, '') };
@@ -161,6 +162,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     enderecoDaqui: () => { const o = banco.config().endereco_online; return { endereco: o || enderecosCelular()[0] || '', internet: !!o }; } });
   const copia = arquivoBanco === ':memory:' ? null : criarCopia(banco, arquivoBanco, () => segredo('senha_copia'));
   const rotina = () => {
+    licenca.rotina();
     try {
       // Papéis velhos têm nome e endereço de cliente: apagamos depois de 7 dias
       banco.executar('DELETE FROM impressoes WHERE em < ?', agora(new Date(Date.now() - 7 * 864e5)));
@@ -317,7 +319,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
   // A função recebe { corpo, p (números do endereço), eu, req, busca }
   // =================================================================
   const ROTAS = [
-    ['GET', '/api/inicio', 0, ({ req, eu }) => ({ configurado: banco.config().configurado === '1', local: local(req), termos: TERMOS.versao, config: configPublica(), versao: sistema.versao || 'teste', marca: MARCA.nome, apk: temApk(), licenca: licenca(), pode_terminal: !!sistema.virarTerminal && local(req), versao_nova: (local(req) && sistema.atualizacao?.().pronta) || '',
+    ['GET', '/api/inicio', 0, ({ req, eu }) => ({ configurado: banco.config().configurado === '1', local: local(req), termos: TERMOS.versao, config: configPublica(), versao: sistema.versao || 'teste', marca: MARCA.nome, apk: temApk(), licenca: { texto: licenca.resumo(), lembrete: eu?.papel === 'admin' ? licenca.lembrete() : '' }, pode_terminal: !!sistema.virarTerminal && local(req), versao_nova: (local(req) && sistema.atualizacao?.().pronta) || '',
       eu: eu || null, internet: daInternet(req), icone_falta: iconeFalta(eu),
       usuarios: [] })], // até a 0.4 vinha a lista de nomes. Vazia, para um celular que ainda está com a tela antiga não travar
     // Usado para conferir se o endereço do túnel chega mesmo neste computador
@@ -404,12 +406,12 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     }],
     ['GET', '/api/fidelidade/cliente/:n', 2, ({ p }) => { cliente(p[0]); return fidelidade.doCliente(p[0]); }],
     ['GET', '/api/fidelidade', 3, () => fidelidade.listar()],
-    ['POST', '/api/fidelidade/campanhas', 3, ({ corpo }) => fidelidade.salvarCampanha(0, corpo)],
+    ['POST', '/api/fidelidade/campanhas', 3, ({ corpo }) => { licenca.exigirModulo('fidelidade'); return fidelidade.salvarCampanha(0, corpo); }],
     ['POST', '/api/fidelidade/campanhas/:n', 3, ({ p, corpo }) => fidelidade.salvarCampanha(p[0], corpo)],
-    ['POST', '/api/fidelidade/campanhas/:n/situacao', 3, ({ p, corpo }) => fidelidade.situacao('campanhas', p[0], corpo.situacao)],
-    ['POST', '/api/fidelidade/cupons', 3, ({ corpo }) => fidelidade.salvarCupom(0, corpo)],
+    ['POST', '/api/fidelidade/campanhas/:n/situacao', 3, ({ p, corpo }) => { if (corpo.situacao === 'ligar') licenca.exigirModulo('fidelidade'); return fidelidade.situacao('campanhas', p[0], corpo.situacao); }],
+    ['POST', '/api/fidelidade/cupons', 3, ({ corpo }) => { licenca.exigirModulo('fidelidade'); return fidelidade.salvarCupom(0, corpo); }],
     ['POST', '/api/fidelidade/cupons/:n', 3, ({ p, corpo }) => fidelidade.salvarCupom(p[0], corpo)],
-    ['POST', '/api/fidelidade/cupons/:n/situacao', 3, ({ p, corpo }) => fidelidade.situacao('cupons', p[0], corpo.situacao)],
+    ['POST', '/api/fidelidade/cupons/:n/situacao', 3, ({ p, corpo }) => { if (corpo.situacao === 'ligar') licenca.exigirModulo('fidelidade'); return fidelidade.situacao('cupons', p[0], corpo.situacao); }],
     ['GET', '/api/fidelidade/sugestoes', 3, () => { const c = banco.config(); return { lista: fidelidade.sugestoes(), config: Object.fromEntries(['fid_vezes', 'fid_dias', 'fid_valor', 'fid_valor_sumido', 'fid_validade'].map((k) => [k, Number(c[k])])) }; }],
     ['POST', '/api/fidelidade/chamar/:n', 3, ({ p, corpo }) => fidelidade.chamar(p[0], corpo)],
     ['POST', '/api/fidelidade/agora-nao/:n', 3, ({ p }) => fidelidade.agoraNao(p[0])],
@@ -467,7 +469,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     // Motoboy
     ['GET', '/api/motoboy', 0.5, ({ eu }) => { soMotoboy(eu); return { ...entregador.lista(eu), online: banco.config().endereco_online }; }],
     ['POST', '/api/motoboy/sair', 0.5, ({ corpo, eu }) => {
-      soMotoboy(eu);
+      soMotoboy(eu); licenca.exigirModulo('motoboy'); // só para sair com pedidos novos: o que já está na rua termina normalmente
       for (const v of entregador.sair(corpo, eu)) if (v.canal) integracoes.informar(v, 'rua').catch((e) => console.error('Aviso ao aplicativo:', e.message));
       return entregador.lista(eu);
     }],
@@ -548,7 +550,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     ['GET', '/api/lojas', 3, ({ busca }) => lojas.ver(busca.get('de'), busca.get('ate'))],
     ['GET', '/api/lojas/ligacao', 4, () => lojas.situacao()],
     ['GET', '/api/lojas/:n', 3, ({ p, busca }) => lojas.verUma(p[0], busca.get('de'), busca.get('ate'))],
-    ['POST', '/api/lojas', 4, ({ corpo, eu }) => { const r = lojas.criar(corpo); vendas.anotar(eu, 'criou uma filial', corpo.nome); return r; }],
+    ['POST', '/api/lojas', 4, ({ corpo, eu }) => { licenca.exigirModulo('loja'); const r = lojas.criar(corpo); vendas.anotar(eu, 'criou uma filial', corpo.nome); return r; }],
     ['POST', '/api/lojas/:n', 4, ({ p, corpo }) => lojas.mudar(p[0], corpo)],
     ['POST', '/api/lojas/:n/codigo', 4, ({ p, eu }) => { const r = lojas.novoCodigo(p[0]); vendas.anotar(eu, 'gerou código novo para uma filial', String(p[0])); return r; }],
     ['DELETE', '/api/lojas/:n', 4, ({ p, eu }) => { const r = lojas.tirar(p[0]); vendas.anotar(eu, 'tirou uma filial', String(p[0])); return r; }],
@@ -583,8 +585,8 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
 
     // Ajustes (gestor e admin)
     ['GET', '/api/ajustes', 3, async ({ eu }) => {
-      const c = banco.config(); for (const k of ['senha_copia', 'matriz_chave', 'online_icone', 'online_icone_mascara', 'online_icone_de']) delete c[k];
-      const r = { config: c, impressoras: (await sistema.impressoras?.()) || [] };
+      const c = banco.config(); for (const k of ['senha_copia', 'matriz_chave', 'online_icone', 'online_icone_mascara', 'online_icone_de', 'licenca', 'licenca_em', 'licenca_problema', 'licenca_servico']) delete c[k];
+      const r = { config: c, tem_licenca: (({ ligado, teste }) => ligado || teste)(licenca.ver()), impressoras: (await sistema.impressoras?.()) || [] };
       for (const tab of Object.keys(CADASTROS)) r[tab] = banco.todos(`SELECT * FROM ${tab} WHERE ativo = 1 ORDER BY ${tab === 'categorias' ? 'ordem, id' : 'id'}`);
       if (eu.papel === 'admin') {
         r.funcionarios = banco.todos('SELECT id, nome, usuario, papel, trocar_pin FROM funcionarios WHERE ativo = 1 ORDER BY id');
@@ -601,6 +603,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
         exigir(eu.papel === 'admin' || !SO_ADMIN.includes(k), 'Só o Admin muda isto.', 403);
         novos[k] = AJUSTES[k](String(v));
       }
+      if (novos.online_ligado === '1' && banco.config().online_ligado !== '1') licenca.exigirModulo('cardapio');
       if (novos.online_ligado === '1') exigir(lerSemana(novos.online_horarios ?? banco.config().online_horarios).some((d) => d.length), 'Preencha o horário de atendimento antes de ligar.');
       banco.transacao(() => { if (novos.tipo_loja && novos.tipo_loja !== 'filial') lojas.desligar(); banco.salvarConfig(novos); }); return { ok: true };
     }],
@@ -637,6 +640,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     ['POST', '/api/usuarios', 4, async ({ corpo, eu }) => {
       const nome = texto(corpo.nome, 'Nome', 40); exigir(Object.hasOwn(NIVEL, corpo.papel), 'Escolha o tipo de usuário.');
       const escolhido = String(corpo.usuario ?? '').trim() ? Acesso.regraUsuario(corpo.usuario) : ''; // vazio = sai do nome
+      if (corpo.papel === 'motoboy') licenca.exigirModulo('motoboy');
       if (!corpo.id) {
         const senha = Acesso.senhaProvisoria(), hash = await Acesso.hashSenha(senha);
         exigir(!escolhido || livre(escolhido), 'Este usuário já existe. Escolha outro.', 409);
@@ -658,6 +662,10 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     ['DELETE', '/api/usuarios/:n', 4, ({ p, eu }) => { exigir(p[0] !== eu.id, 'Você não pode apagar o seu próprio usuário.'); banco.executar('UPDATE funcionarios SET ativo = 0 WHERE id = ?', p[0]); banco.executar('DELETE FROM sessoes WHERE funcionario_id = ?', p[0]); return { ok: true }; }],
     ['POST', '/api/integracoes/:t', 4, ({ p, corpo }) => { integracoes.salvar(p[0], corpo); return { ok: true }; }],
     ['POST', '/api/notas/:n/emitir', 4, ({ p }) => notas.emitir(p[0])],
+    ['GET', '/api/licenca', 4, () => licenca.ver()],
+    ['POST', '/api/licenca', 4, async ({ corpo, eu }) => { const r = await licenca.ativar(corpo.codigo); vendas.anotar(eu, 'ativou a licença'); return r; }],
+    ['POST', '/api/licenca/teste', 4, ({ corpo }) => licenca.ligarTeste(corpo.ligacao)],
+    ['POST', '/api/licenca/conferir', 4, () => licenca.conferir()],
     ['POST', '/api/copia', 4, () => { exigir(copia, 'Indisponível.'); return copia.fazer(); }],
     ['POST', '/api/copia/destino', 4, async ({ corpo }) => {
       const s = texto(corpo.senha, 'Senha da cópia', 100); exigir(s.length >= 8, 'A senha da cópia precisa ter pelo menos 8 letras ou números.');
@@ -797,7 +805,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
   });
 
   return {
-    banco, vendas, online, publico, impressao, integracoes, notas, mapa, lojas, servidor, parado, avisar,
+    banco, vendas, licenca, online, publico, impressao, integracoes, notas, mapa, lojas, servidor, parado, avisar,
     ouvir: async () => {
       const p = await new Promise((ok, falhou) => { servidor.once('error', falhou); servidor.listen(porta, '0.0.0.0', () => { setImmediate(impressao.processar); ok(servidor.address().port); }); });
       await publico.ouvir(porta ? porta + 1 : 0); // a porta dos clientes é a seguinte: 8091

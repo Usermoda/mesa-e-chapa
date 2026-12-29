@@ -46,7 +46,7 @@ async function preparar() {
 async function servir() {
   process.env.TZ = 'America/Sao_Paulo'; // a máquina da nuvem usa outro horário
   const { criarServidor } = require('../servidor/servidor');
-  const s = criarServidor({ arquivoBanco: BANCO, porta: PORTA, sistema: { versao: require('../package.json').version + ' (teste)' } });
+  const s = criarServidor({ arquivoBanco: BANCO, porta: PORTA, sistema: { versao: require('../package.json').version + ' (teste)', licenca: { teste: true } } });
   await s.ouvir();
   if (!fs.existsSync(ACESSOS)) await preparar();
   // O endereço muda de um Codespace para outro, então é gravado sempre que liga
