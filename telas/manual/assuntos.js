@@ -180,6 +180,7 @@ export const ASSUNTOS = [
         'O aviso aparece em qualquer tela e toca até alguém responder. Toque em **Aceitar pedido**: a comanda sai na cozinha.',
         'Ficou com dúvida? Toque em **WhatsApp** para falar com o cliente.',
         'Não dá para fazer? Toque em **Recusar** e escolha o motivo. O cliente vê o motivo na hora.',
+        'Quer que a comanda saia sem ninguém tocar? Ligue **Aceitar sozinho** em **Ajustes > Cardápio online**. Para o iFood e a 99, fica em **Ajustes > Aplicativos**.',
       ],
       dica: 'Muito movimento? Toque em **Pausar**, no alto da tela. O cardápio volta sozinho na próxima abertura.',
     }],
