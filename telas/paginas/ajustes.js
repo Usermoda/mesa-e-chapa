@@ -5,6 +5,9 @@
 import { html, useState, useApp, useDados, api, recado, Espera } from '/base.js';
 import { Icone } from '/icones.js';
 import { Restaurante } from '/paginas/ajustes/restaurante.js';
+import { Loja } from '/paginas/ajustes/loja.js';
+import { MatrizEFiliais } from '/paginas/ajustes/lojas.js';
+import { Computadores } from '/paginas/ajustes/computadores.js';
 import { Cardapio } from '/paginas/ajustes/cardapio.js';
 import { CardapioOnline } from '/paginas/ajustes/online.js';
 import { Bairros } from '/paginas/ajustes/bairros.js';
@@ -24,6 +27,8 @@ import { Sobre } from '/paginas/ajustes/sobre.js';
 // Para criar um assunto: acrescente uma linha aqui e monte a tela dele com a peça Parte (ajustes/comum.js).
 const ASSUNTOS = [
   ['restaurante', 'Restaurante', Restaurante, false, ['nome_restaurante', 'nome_programa', 'logo', 'logo_papel', 'cor', 'letra', 'palavra_mesa', 'qtd_mesas', 'usa_mesas', 'usa_balcao', 'usa_delivery', 'rodape_cupom'], 'loja'],
+  ['loja', 'Cadastro da loja', Loja, false, ['origem_rua', 'origem_numero', 'origem_bairro', 'loja_telefone', 'loja_cep', 'loja_complemento', 'loja_cidade', 'loja_uf', 'cnpj', 'razao_social'], 'lugar'],
+  ['lojas', 'Matriz e filiais', MatrizEFiliais, true, ['tipo_loja', 'nome_loja'], 'lojas'],
   ['cardapio', 'Cardápio', Cardapio, false, [], 'cardapio'],
   ['online', 'Cardápio online', CardapioOnline, false, ['online_ligado', 'online_aceitar', 'online_buscar', 'online_som', 'online_horarios', 'online_prazo', 'online_prazo_buscar', 'online_minimo', 'online_whatsapp', 'online_chamada', 'online_mensagem'], 'sacola'],
   ['bairros', 'Bairros e taxas', Bairros, false, [], 'bairro'],
@@ -33,6 +38,7 @@ const ASSUNTOS = [
   ['impressoras', 'Impressoras', Impressoras, false, ['rede_sem_acento'], 'impressora'],
   ['modelos', 'Modelos de impressão', Modelos, false, ['modelo_balcao', 'modelo_cozinha', 'modelo_motoboy', 'rodape_cupom', 'logo_papel'], 'conta'],
   ['celulares', 'Celulares', Celulares, false, [], 'celular'],
+  ['computadores', 'Computadores', Computadores, false, [], 'computador'],
   ['usuarios', 'Usuários', Usuarios, true, [], 'clientes'],
   ['aplicativos', 'Aplicativos', Aplicativos, true, [], 'ligado'],
   ['nota', 'Nota fiscal', NotaFiscal, true, ['fiscal_preparar', 'razao_social', 'cnpj', 'inscricao_estadual', 'regime_tributario', 'endereco_fiscal', 'municipio_ibge', 'uf'], 'nota'],

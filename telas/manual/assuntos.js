@@ -402,6 +402,48 @@ export const ASSUNTOS = [
     }],
   },
   {
+    id: 'lojas', grupo: 'Para quem cuida', nome: 'Matriz e filiais', icone: 'lojas', papel: 'admin', tela: 'ajustes/lojas',
+    resumo: 'Para quem tem mais de uma loja: a matriz vê as vendas e o estoque de todas.',
+    busca: 'filial loja rede unidade comunicar código ligar cardápio central total',
+    partes: [{
+      titulo: 'Criar a filial, na matriz', foto: 'filial',
+      passos: [
+        'Escolha **É a matriz** e toque em **Salvar**.',
+        'Toque em **Nova filial**, escreva o nome e crie o código.',
+        'Mande o código só para quem cuida da filial. Se perder, toque em **Gerar outro código**.',
+      ],
+      dica: 'Lojas em lugares diferentes precisam da internet. Ligue antes **Usar pela internet**, em **Celulares**. Só a matriz precisa disso.',
+    }, {
+      titulo: 'Ligar a filial', passos: [
+        'No computador principal da filial, abra **Ajustes** e depois **Matriz e filiais**.',
+        'Escolha **É uma filial** e toque em **Salvar**.',
+        'Cole o código e toque em **Ligar na matriz**.',
+      ],
+      dica: 'A filial continua vendendo sem internet. Os números chegam na matriz quando a internet voltar.',
+    }, {
+      titulo: 'Ver todas as lojas', foto: 'lojas',
+      passos: [
+        'No menu da matriz, abra **Lojas** e escolha o período.',
+        'Veja quanto todas venderam juntas.',
+        'Toque em uma loja para ver o que ela vendeu e o estoque dela.',
+      ],
+    }],
+  },
+  {
+    id: 'computadores', grupo: 'Para quem cuida', nome: 'Computador da gerência', icone: 'computador', papel: 'gestor', tela: 'ajustes/computadores',
+    resumo: 'Coloque outro computador para a gerência ou para um segundo caixa.',
+    busca: 'terminal retaguarda escritório segundo caixa outro computador rede instalar endereço cadastro da loja',
+    partes: [{
+      titulo: 'Escolher para que ele serve', foto: 'computadores',
+      passos: [
+        'Para vender e cuidar do restaurante, escolha **Vendas e gerência**.',
+        'Para usar só no escritório, escolha **Só retaguarda**. As telas de venda somem deste computador.',
+        'Para colocar outro computador, siga os passos do lado. Ele precisa estar na mesma rede.',
+      ],
+      dica: 'O computador principal precisa ficar ligado. Os outros usam os dados que estão nele.',
+    }],
+  },
+  {
     id: 'usuarios', grupo: 'Para quem cuida', nome: 'Usuários e senhas', icone: 'pessoa', papel: 'admin', tela: 'ajustes/usuarios',
     resumo: 'Cada pessoa entra com o próprio usuário e a própria senha.',
     busca: 'esqueceu senha funcionário garçom atendente gestor admin cadastrar',

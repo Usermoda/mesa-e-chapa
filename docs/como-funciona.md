@@ -25,6 +25,7 @@ O programa do Windows (Electron) liga um servidor na porta 8090. A janela do com
 - **Acesso:** usuário, hash da senha (scrypt), limite de tentativas e o que chega pela internet ficam em `servidor/acesso.js`. A coluna `pin_hash` guarda o hash, no formato novo ou no antigo.
 - **Internet:** o túnel do Cloudflare entrega tudo como se viesse deste computador. Use sempre `local(req)` e `daInternet(req)`, nunca só o endereço IP. Veja [internet.md](internet.md).
 - **Cardápio online:** os clientes usam outro servidor, na porta 8091, que só entrega o que está na lista de `servidor/publico.js`. Nunca acrescente rota interna ali. Os avisos no celular do cliente saem de `servidor/avisos-celular.js`, que só manda para os endereços da lista `CORREIOS`. Veja [cardapio-online.md](cardapio-online.md).
+- **Matriz e filiais:** `servidor/lojas.js`. Cada loja tem o próprio servidor, e é sempre a filial que chama a matriz. **Terminal:** `electron/terminal.js`. Veja [filiais.md](filiais.md).
 - **Mudar o banco:** acrescente um item no fim de `MIGRACOES`, em `servidor/banco.js`. Nunca mude os antigos depois de publicar.
 - **Nome e cor do programa:** `marca.json`. O nome também aparece em `package.json` e em `android/`.
 

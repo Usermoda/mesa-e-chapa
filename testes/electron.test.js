@@ -97,6 +97,29 @@ test('abre, protege a janela, responde e avisa quando a impressora não existe',
   await assert.rejects(fetch(url + '/api/inicio'));
 });
 
+test('terminal: abre as telas do principal, espera quando ele some e volta sozinho', { skip: semTela }, async (t) => {
+  const { criarServidor } = require('../servidor/servidor'), portaPrincipal = await portaLivre();
+  const ligar = async (arquivoBanco) => { const s = criarServidor({ arquivoBanco, porta: portaPrincipal }); s.impressao.definirImpressora(async () => {}); await s.ouvir(); return s; };
+  const dadosPrincipal = path.join(pastaNova(t), 'restaurante.db'); let principal = await ligar(dadosPrincipal); t.after(() => principal?.fechar());
+  await fetch(`http://localhost:${portaPrincipal}/api/instalar`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nome_restaurante: 'Lancheria Exemplo', qtd_mesas: 5, origem_rua: 'Rua do Centro', origem_numero: '10', senha: 'panela azul 11', exemplo: true }) });
+
+  const dados = pastaNova(t), porta = await portaLivre(), url = `http://localhost:${porta}`;
+  const programa = await _electron.launch({ executablePath: require('electron'), args: argumentos(dados), env: { ...process.env, PORTA: String(porta) } }); t.after(() => programa.close().catch(() => {}));
+  const pagina = await programa.firstWindow(); await pagina.waitForURL(url + '/');
+  await pagina.getByRole('button', { name: /^É um terminal/ }).click(); await pagina.getByLabel('Ou digite o endereço').fill(`127.0.0.1:${portaPrincipal}`); await pagina.getByRole('button', { name: 'Usar como terminal' }).click();
+  await pagina.waitForURL(`http://127.0.0.1:${portaPrincipal}/`); await pagina.getByRole('heading', { name: 'Entrar' }).waitFor();
+  assert.equal(await pagina.evaluate(() => localStorage.getItem('uso-computador')), 'retaguarda');
+  await assert.rejects(fetch(url + '/api/inicio'), 'o terminal não fica com um servidor ligado');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dados, 'terminal.json'))).endereco, `http://127.0.0.1:${portaPrincipal}`);
+
+  // O principal desligou: explica e, quando ele volta, abre sozinho
+  await principal.fechar(); principal = null; await pagina.getByRole('heading', { name: 'Não achei o computador principal' }).waitFor({ timeout: 60_000 });
+  principal = await ligar(dadosPrincipal); await pagina.getByRole('heading', { name: 'Entrar' }).waitFor({ timeout: 30_000 });
+  // Escolher outro principal volta para a primeira tela
+  await principal.fechar(); principal = null; await pagina.getByRole('link', { name: 'Escolher outro computador principal' }).click({ timeout: 60_000 });
+  await pagina.waitForURL(url + '/'); await pagina.getByRole('heading', { name: 'O que é este computador?' }).waitFor(); assert.equal(fs.existsSync(path.join(dados, 'terminal.json')), false);
+});
+
 test('porta ocupada: explica e não abre', { skip: semTela }, async (t) => {
   const ocupa = net.createServer(); await new Promise((ok) => ocupa.listen(0, '0.0.0.0', ok));
   t.after(() => ocupa.close());

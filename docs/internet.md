@@ -33,3 +33,6 @@ Usa o mesmo túnel, com **outro** endereço, que aponta para `http://localhost:8
 - Erros de senha na internet contam separado dos do restaurante: alguém de fora não consegue travar o login de quem está trabalhando.
 - Pela internet não dá para fazer a primeira configuração, instalar atualização nem desligar o acesso online.
 - Não ligue o cache "Cache Everything" nem o Cloudflare Access nesse endereço: o primeiro pode mostrar tela velha e o segundo bloqueia o aplicativo.
+
+## Mais de uma loja
+Só a matriz precisa do túnel: as filiais chamam a matriz por ele. Veja [filiais.md](filiais.md).

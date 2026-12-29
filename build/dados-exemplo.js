@@ -35,6 +35,16 @@ const DADOS = {
     await a.admin('POST', '/fidelidade/cupons', { codigo: 'VOLTA10', premio: 'reais', valor: 1000, onde: 'todos', minimo: 4000, um_por_cliente: true });
     await a.admin('POST', '/fidelidade/cupons', { codigo: 'PRIMEIRO', premio: 'entrega', valor: 0, onde: 'delivery', minimo: 0, primeiro_pedido: true });
   },
+  // Uma matriz com duas filiais que já mandaram os números de hoje
+  async lojas(a) {
+    await DADOS.vendas(a); await a.admin('POST', '/ajustes', { tipo_loja: 'matriz', nome_loja: 'Centro' });
+    const { banco } = a.servidor, d = new Date(), z = (n) => String(n).padStart(2, '0'), dia = `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`, agora = `${dia} ${z(d.getHours())}:${z(d.getMinutes())}:00`;
+    for (const [nome, vendas, total, qtd] of [['Praia', 31, 142000, 24], ['Bairro Novo', 18, 86500, 13]]) {
+      const { id } = await a.admin('POST', '/lojas', { nome, cardapio: true });
+      banco.executar('UPDATE lojas SET visto_em = ?, situacao = ? WHERE id = ?', agora, JSON.stringify({ caixa_aberto: true, abertas: 3, estoque: [] }), id);
+      banco.executar('INSERT INTO loja_dias (loja_id, dia, vendas, total, entregas, descontos, detalhe) VALUES (?,?,?,?,0,0,?)', id, dia, vendas, total, JSON.stringify({ formas: [['Pix', total]], produtos: [['X-Burger', qtd, qtd * 2500], ['Suco natural', 9, 9000]] }));
+    }
+  },
   async rota(a) { await DADOS.pedidos(a, 2); },
   async vendas(a) {
     const { produtos, formas } = await a.admin('GET', '/cardapio'), id = (n) => produtos.find((x) => x.nome === n).id;

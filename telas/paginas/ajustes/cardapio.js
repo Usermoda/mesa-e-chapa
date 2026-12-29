@@ -17,6 +17,7 @@ export function Cardapio({ a }) {
     <div class="campo"><select aria-label="Mostrar" value=${cat} onChange=${(e) => mudarCat(e.target.value)}><option value="">Todas as categorias</option>${categorias.map((c) => html`<option value=${c.id} selected=${String(c.id) === cat}>${c.nome}</option>`)}</select></div>`;
   const novo = parte === 'categorias' ? html`<${Novo} abrir=${() => abrir('novo')}>Nova categoria<//>` : parte === 'produtos' && categorias.length > 0 && html`<${Novo} abrir=${() => abrir('novo')}>Novo produto<//>`;
   return html`<${Parte} a=${a} botao=${novo} barra=${html`${abas}${procurar}`}>
+    ${a.cfg.matriz_cardapio && html`<p class="aviso">O cardápio vem da matriz. Aqui você muda ${a.cfg.matriz_precos === '1' ? 'o preço, ' : ''}o estoque e o que tem hoje. Produto criado aqui é só desta loja.</p>`}
     ${parte === 'produtos' ? html`<${Produtos} a=${a} busca=${busca} cat=${cat} aberto=${aberto} abrir=${abrir} />` : parte === 'categorias' ? html`<${Categorias} a=${a} aberta=${aberto} abrir=${abrir} />` : html`<${Opcoes} a=${a} />`}<//>`;
 }
 

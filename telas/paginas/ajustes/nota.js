@@ -1,9 +1,9 @@
 // AJUSTES > NOTA FISCAL (só o Admin): guarda os dados, ainda não emite
 import { html, Campo, CampoFormato, Lista } from '/base.js';
 import { Parte, Salvar, Liga } from '/paginas/ajustes/comum.js';
+import { ESTADOS } from '/paginas/ajustes/loja.js';
 
 const REGIMES = ['MEI', 'Simples Nacional', 'Lucro Presumido', 'Lucro Real'];
-const ESTADOS = 'AC AL AM AP BA CE DF ES GO MA MG MS MT PA PB PE PI PR RJ RN RO RR RS SC SE SP TO'.split(' ');
 
 export function NotaFiscal({ a }) {
   const campo = (k) => ({ valor: a.valor(k), mudar: (v) => a.mudar(k, v) }), regime = a.valor('regime_tributario'), n = a.dados.notas.guardadas;

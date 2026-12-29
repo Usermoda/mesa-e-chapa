@@ -1,9 +1,11 @@
 // =====================================================================
 // PRIMEIRA CONFIGURAÇÃO: 6 passos, um de cada vez
+// Antes deles, no programa instalado, a pessoa diz se este computador é o principal ou só um terminal.
 // Nada é gravado até o fim do passo 5. O passo 6 já tem o Admin dentro.
 // =====================================================================
-import { html, useState, useEffect, useLayoutEffect, useRef, useApp, useDados, api, Acao, Campo, CampoUsuario, CampoSenha, REGRA_SENHA, problemaSenha, Lista, Janela, Espera } from '/base.js';
+import { html, useState, useEffect, useLayoutEffect, useRef, useApp, useDados, api, Acao, Campo, CampoFormato, CampoUsuario, CampoSenha, REGRA_SENHA, problemaSenha, Lista, Janela, Espera } from '/base.js';
 import { Icone } from '/icones.js';
+import { ESTADOS } from '/paginas/ajustes/loja.js';
 
 // [nome curto, título, explicação]
 const PASSOS = [
@@ -53,7 +55,8 @@ export function Instalacao() {
   const [provisorias, mudarProvisorias] = useState(null); // só existem na memória desta tela
   const [restaurar, abrirRestaurar] = useState(false);
   // Tudo que a pessoa digita fica aqui. Por isso voltar um passo não apaga nada.
-  const [d, mudarD] = useState({ aceite: false, nome: '', mesas: '', rua: '', numero: '', bairro: '', usuario: 'admin', senha: '', senha2: '', caixa: '', caixaIp: '', cozinha: '', cozinhaIp: '', exemplo: true });
+  const [d, mudarD] = useState({ aceite: false, nome: '', mesas: '', telefone: '', cep: '', rua: '', numero: '', bairro: '', complemento: '', cidade: '', uf: '', tipo: 'unica', loja: '', usuario: 'admin', senha: '', senha2: '', caixa: '', caixaIp: '', cozinha: '', cozinhaIp: '', exemplo: true });
+  const [papel, mudarPapel] = useState(''); // '' = ainda não escolheu, 'principal' ou 'terminal'
   const poe = (campo) => (valor) => { mudarErro(''); mudarD((x) => ({ ...x, [campo]: valor })); }; // ao corrigir, o erro some
 
   const noFim = inicio.configurado || !!provisorias;
@@ -77,13 +80,15 @@ export function Instalacao() {
       <h1 style="color:var(--texto)">Falta preparar o sistema</h1><p style="max-width:30rem">A primeira configuração é feita no computador do caixa. Abra o programa lá e siga os passos. Depois, volte aqui.</p></div></div>
     <div class="tela-pe" style="display:flex;justify-content:center"><${Acao} classe="grande" fazer=${recarregarTudo}>Já terminei no computador<//></div></main>`;
 
+  if (!noFim && inicio.pode_terminal && papel !== 'principal') return html`<${QualComputador} papel=${papel} mudar=${mudarPapel} />`;
+
   async function continuar() {
     const problema = conferir(n, d, inicio.termos);
     mudarErro(problema);
     if (problema) return;
     if (n < 5) return mudarPasso(n + 1);
     try {
-      const r = await api('/instalar', { aceite: d.aceite ? inicio.termos : undefined, nome_restaurante: d.nome.trim(), qtd_mesas: Number(d.mesas), origem_rua: d.rua.trim(), origem_numero: d.numero.trim(), origem_bairro: d.bairro.trim(), usuario: d.usuario, senha: d.senha,
+      const r = await api('/instalar', { aceite: d.aceite ? inicio.termos : undefined, nome_restaurante: d.nome.trim(), qtd_mesas: Number(d.mesas), origem_rua: d.rua.trim(), origem_numero: d.numero.trim(), origem_bairro: d.bairro.trim(), loja_telefone: d.telefone, loja_cep: d.cep, loja_complemento: d.complemento.trim(), loja_cidade: d.cidade.trim(), loja_uf: d.uf, tipo_loja: d.tipo, nome_loja: d.tipo === 'unica' ? '' : d.loja.trim(), usuario: d.usuario, senha: d.senha,
         impressora_caixa: impressora(d.caixa, d.caixaIp), impressora_cozinha: impressora(d.cozinha, d.cozinhaIp), exemplo: d.exemplo });
       mudarProvisorias(r.provisorias);
       ir('celulares-prontos'); // o app.js mantém esta tela aberta enquanto o endereço for este
@@ -108,10 +113,15 @@ export function Instalacao() {
           ${n === 1 && html`<${Computador} d=${d} poe=${poe} termos=${inicio.termos} />
             <div><button type="button" class="botao claro" onClick=${() => abrirRestaurar(true)}><${Icone} nome="copia" t="1.15" />Já tenho uma cópia de segurança</button></div>`}
           ${n === 2 && html`<div class="cartao instalacao-dois"><${Campo} nome="Nome do restaurante" valor=${d.nome} mudar=${poe('nome')} maxlength="80" autocomplete="off" />
-            <${Campo} nome="Quantas mesas?" ajuda="Não usa mesas? Coloque 1 e desligue depois em Ajustes." valor=${d.mesas} mudar=${poe('mesas')} inputmode="numeric" maxlength="3" autocomplete="off" /></div>
+            <${Campo} nome="Quantas mesas?" ajuda="Não usa mesas? Coloque 1 e desligue depois em Ajustes." valor=${d.mesas} mudar=${poe('mesas')} inputmode="numeric" maxlength="3" autocomplete="off" />
+              <${CampoFormato} formato="telefone" nome="Telefone da loja" valor=${d.telefone} mudar=${poe('telefone')} /></div>
             <div class="cartao coluna"><div><h3>Onde fica o restaurante?</h3><p class="suave">As entregas saem daqui. Serve para medir a distância até o cliente.</p></div>
-              <${Campo} nome="Rua" valor=${d.rua} mudar=${poe('rua')} maxlength="120" autocomplete="off" />
-              <div class="instalacao-dois"><${Campo} nome="Número" valor=${d.numero} mudar=${poe('numero')} maxlength="20" autocomplete="off" /><${Campo} nome="Bairro" valor=${d.bairro} mudar=${poe('bairro')} maxlength="80" autocomplete="off" /></div></div>`}
+              <div class="instalacao-dois"><${Campo} nome="Rua" valor=${d.rua} mudar=${poe('rua')} maxlength="120" autocomplete="off" /><${CampoFormato} formato="cep" nome="CEP" ajuda="Se não souber, deixe vazio." valor=${d.cep} mudar=${poe('cep')} /></div>
+              <div class="instalacao-dois"><${Campo} nome="Número" valor=${d.numero} mudar=${poe('numero')} maxlength="20" autocomplete="off" /><${Campo} nome="Bairro" valor=${d.bairro} mudar=${poe('bairro')} maxlength="80" autocomplete="off" /><${Campo} nome="Complemento" ajuda="Pode deixar vazio." valor=${d.complemento} mudar=${poe('complemento')} maxlength="80" autocomplete="off" /></div>
+              <div class="instalacao-dois"><${Campo} nome="Cidade" valor=${d.cidade} mudar=${poe('cidade')} maxlength="80" autocomplete="off" /><${Lista} nome="Estado" valor=${d.uf} mudar=${poe('uf')} opcoes=${[['', 'Escolha'], ...ESTADOS.map((e) => [e, e])]} /></div></div>
+            <div class="cartao coluna" role="group" aria-label="Tem mais de uma loja?"><div><h3>Tem mais de uma loja?</h3><p class="suave">A matriz vê as vendas de todas. Cada loja continua vendendo mesmo sem internet.</p></div>
+              <div class="instalacao-tres">${[['unica', 'Não, só esta'], ['matriz', 'Sim, esta é a matriz'], ['filial', 'Sim, esta é uma filial']].map(([v, nome]) => html`<button type="button" class="escolha" aria-pressed=${d.tipo === v} onClick=${() => poe('tipo')(v)}>${nome}</button>`)}</div>
+              ${d.tipo !== 'unica' && html`<${Campo} nome="Nome desta loja" ajuda="Para saber qual é qual. Exemplo: Centro." valor=${d.loja} mudar=${poe('loja')} maxlength="60" autocomplete="off" /><p class="suave">${d.tipo === 'matriz' ? 'Depois de terminar, crie as filiais em Ajustes, Matriz e filiais.' : 'Depois de terminar, cole o código da matriz em Ajustes, Matriz e filiais.'}</p>`}</div>`}
           ${n === 3 && html`<${SenhaAdmin} d=${d} poe=${poe} />`}
           ${n === 4 && html`<${Impressoras} d=${d} poe=${poe} />`}
           ${n === 5 && html`<div class="instalacao-dois"><button type="button" class="escolha instalacao-opcao" aria-pressed=${d.exemplo} onClick=${() => poe('exemplo')(true)}><${Icone} nome="cardapio" t="2" /><span>Cardápio de exemplo<small>Lanches, pratos e bebidas com preços inventados. Bom para conhecer o sistema.</small></span></button>
@@ -129,9 +139,14 @@ function conferir(n, d, termos) {
   if (n === 1 && termos && !d.aceite) return 'Para continuar, marque que você leu e aceita os termos de uso.';
   if (n === 2 && !d.nome.trim()) return 'Escreva o nome do restaurante.';
   if (n === 2 && !(/^\d+$/.test(d.mesas) && +d.mesas >= 1 && +d.mesas <= 300)) return 'Escreva quantas mesas tem, de 1 a 300.';
+  if (n === 2 && Formatos.problema('telefone', d.telefone)) return Formatos.problema('telefone', d.telefone) + '.';
   if (n === 2 && !d.rua.trim()) return 'Escreva a rua do restaurante.';
   if (n === 2 && !d.numero.trim()) return 'Escreva o número do restaurante. Se não tem, escreva S/N.';
   if (n === 2 && !d.bairro.trim()) return 'Escreva o bairro do restaurante.';
+  if (n === 2 && Formatos.problema('cep', d.cep)) return Formatos.problema('cep', d.cep) + '.';
+  if (n === 2 && !d.cidade.trim()) return 'Escreva a cidade do restaurante.';
+  if (n === 2 && !d.uf) return 'Escolha o estado.';
+  if (n === 2 && d.tipo !== 'unica' && !d.loja.trim()) return 'Escreva o nome desta loja. Exemplo: Centro.';
   if (n === 3) return d.usuario.trim().length < 2 ? 'Escolha o usuário do Admin.' : problemaSenha(d.senha, d.senha2);
   if (n === 4 && d.caixa === NA_REDE && !ipCerto(d.caixaIp)) return 'Confira o endereço da impressora do caixa. Exemplo: 192.168.0.50';
   if (n === 4 && d.cozinha === NA_REDE && !ipCerto(d.cozinhaIp)) return 'Confira o endereço da impressora da cozinha. Exemplo: 192.168.0.50';
@@ -140,6 +155,36 @@ function conferir(n, d, termos) {
 const ipCerto = (ip) => /^\d{1,3}(\.\d{1,3}){3}$/.test(ip.trim()) && ip.trim().split('.').every((x) => +x <= 255);
 // O servidor espera o nome da impressora, ou rede:192.168.0.50, ou vazio
 const impressora = (escolha, ip) => (escolha === NA_REDE ? 'rede:' + ip.trim() : escolha);
+
+// ---------- Antes do passo 1: principal ou terminal? ----------
+function QualComputador({ papel, mudar }) {
+  const opcao = (v, icone, nome, ajuda) => html`<button type="button" class="escolha instalacao-opcao" onClick=${() => mudar(v)}><${Icone} nome=${icone} t="2" /><span>${nome}<small>${ajuda}</small></span></button>`;
+  return html`<div class="instalacao"><style>${ESTILO}</style>
+    <header class="instalacao-lado"><h1>Vamos preparar este computador</h1></header>
+    ${papel === 'terminal' ? html`<${Terminal} voltar=${() => mudar('')} />` : html`<main class="tela instalacao-tela"><div class="tela-topo"><h2>O que é este computador?</h2><p class="suave">Cada restaurante tem um computador principal. Os outros são terminais.</p></div>
+      <div class="tela-meio"><div class="coluna" style="max-width:44rem">${opcao('principal', 'loja', 'É o principal', 'Guarda as vendas, o cardápio e os clientes. Fica ligado enquanto o restaurante trabalha. Se é o seu primeiro computador, escolha este.')}
+        ${opcao('terminal', 'computador', 'É um terminal', 'Usa os dados do computador principal, pela rede. Serve para a gerência, no escritório, ou para um segundo caixa.')}</div></div></main>`}</div>`;
+}
+
+// Acha o computador principal na rede e passa a abrir as telas dele
+function Terminal({ voltar }) {
+  const [lista, porLista] = useState(null), [endereco, mudar] = useState(''), [uso, usar] = useState('retaguarda'), [erro, porErro] = useState(''), [pronto, terminar] = useState(false);
+  const procurar = async () => { porErro(''); porLista(null); try { const l = await api('/instalar/principais'); porLista(l); if (l.length === 1) mudar(l[0].endereco); } catch (e) { porLista([]); porErro(e.message); } };
+  useEffect(() => { procurar(); }, []);
+  const digitado = lista?.some((x) => x.endereco === endereco) ? '' : endereco;
+  const ligar = async () => { porErro(''); if (!endereco.trim()) return porErro('Escolha o computador principal, ou digite o endereço dele.'); try { await api('/instalar/terminal', { endereco, uso }); terminar(true); } catch (e) { porErro(e.message); } };
+  if (pronto) return html`<main class="tela instalacao-tela"><div class="centro" role="status">Pronto. Abrindo as telas do computador principal...</div></main>`;
+  return html`<main class="tela instalacao-tela"><div class="tela-topo"><h2>Ligar no computador principal</h2><p class="suave">Ele precisa estar ligado, com o programa aberto e na mesma rede.</p></div>
+    <form class="instalacao-form" onSubmit=${(e) => e.preventDefault()}><div class="tela-meio"><div class="coluna">
+      <div class="cartao coluna" role="group" aria-label="Computador principal"><h3>Qual é o principal?</h3>
+        ${!lista ? html`<p role="status">Procurando na rede...</p>` : lista.length ? lista.map((x) => html`<button key=${x.endereco} type="button" class="escolha instalacao-opcao" style="padding:.8rem 1rem" aria-pressed=${endereco === x.endereco} onClick=${() => { porErro(''); mudar(x.endereco); }}><${Icone} nome="loja" t="1.6" /><span>${x.nome}${x.loja && `, ${x.loja}`}<small>${x.endereco.replace('http://', '')}</small></span></button>`)
+          : html`<p class="aviso">Não achei nenhum. No computador principal, abra Ajustes, Celulares e toque em Liberar no Windows. Depois procure de novo aqui.</p>`}
+        ${lista && html`<div><${Acao} classe="claro" fazer=${procurar}>Procurar de novo<//></div>`}
+        <${Campo} nome="Ou digite o endereço" ajuda="Aparece no computador principal, em Ajustes, Computadores. Exemplo: 192.168.0.10" valor=${digitado} mudar=${(v) => { porErro(''); mudar(v); }} maxlength="200" autocomplete="off" spellcheck=${false} /></div>
+      <div class="cartao coluna" role="group" aria-label="Para que vai servir?"><h3>Para que vai servir?</h3><div class="instalacao-dois">
+        ${[['retaguarda', 'grafico', 'Só retaguarda', 'Relatórios, estoque, clientes e ajustes. Sem telas de venda.'], ['completo', 'dinheiro', 'Vendas e gerência', 'Um segundo caixa. Imprime nas impressoras do computador principal.']].map(([v, icone, nome, ajuda]) => html`<button type="button" class="escolha instalacao-opcao" aria-pressed=${uso === v} onClick=${() => usar(v)}><${Icone} nome=${icone} t="1.7" /><span>${nome}<small>${ajuda}</small></span></button>`)}</div></div></div></div>
+    <div class="tela-pe">${erro && html`<p class="aviso erro" role="alert" style="margin-bottom:.6rem">${erro}</p>`}<div class="instalacao-pe"><button type="button" class="botao claro grande" onClick=${voltar}><${Icone} nome="voltar" t="1.15" />Voltar</button><${Acao} tipo="submit" classe="grande" fazer=${ligar}>Usar como terminal<//></div></div></form></main>`;
+}
 
 // ---------- Passo 1 ----------
 const Computador = ({ d, poe, termos }) => html`

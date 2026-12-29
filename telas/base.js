@@ -104,7 +104,7 @@ export function CampoFormato({ formato, nome, ajuda, valor, mudar, ...resto }) {
     campo.value = r.texto; if (document.activeElement === campo) campo.setSelectionRange(r.cursor, r.cursor);
     sair(false); mudar(r.texto);
   };
-  return html`<label class="campo">${nome}<input value=${mostrar} inputmode=${formato === 'telefone' ? 'tel' : 'numeric'} type=${formato === 'telefone' ? 'tel' : 'text'} placeholder=${{ telefone: '(51) 90000-0000', cpf: '000.000.000-00', cnpj: '00.000.000/0000-00' }[formato]} autocomplete="off"
+  return html`<label class="campo">${nome}<input value=${mostrar} inputmode=${formato === 'telefone' ? 'tel' : 'numeric'} type=${formato === 'telefone' ? 'tel' : 'text'} placeholder=${{ telefone: '(51) 90000-0000', cpf: '000.000.000-00', cnpj: '00.000.000/0000-00', cep: '00000-000' }[formato]} autocomplete="off"
     aria-invalid=${!!problema} ...${resto} onInput=${digitou} onBlur=${() => sair(true)} />${problema ? html`<small class="campo-erro" role="alert">${problema}.</small>` : ajuda && html`<small>${ajuda}</small>`}</label>`;
 }
 // Campo de senha com o botão de mostrar. "trava" evita que o celular mude a primeira letra para maiúscula
