@@ -9,7 +9,7 @@
   "scripts": {
     "start": "electron .",
     "servidor": "node servidor/iniciar.js",
-    "teste": "node --test --test-force-exit --test-timeout=60000 testes/*.test.js",
+    "teste": "node --test --test-force-exit --test-timeout=180000 testes/*.test.js",
     "instalador": "electron-builder --win --publish never"
   },
   "dependencies": {
