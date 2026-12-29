@@ -19,7 +19,7 @@ export function lerGuardado(id) {
   return g ? { ...VAZIO, ...g } : VAZIO;
 }
 // Pedido que ele não escolheu: fica só o endereço e quanto cobrar, sem nome, telefone, recado nem itens
-const resumir = (p) => ({ ...p, cliente: '', telefone: '', recado: '', itens: [], resumido: true });
+const resumir = (p) => ({ ...p, cliente: '', telefone: '', recado: '', itens: [], destaque: null, resumido: true });
 export function guardar(id, g) {
   if (!temAlgo(g)) localStorage.removeItem(CHAVE + id);
   else localStorage.setItem(CHAVE + id, JSON.stringify({ ...g, esperando: g.esperando.map((p) => (p.marcado ? p : resumir(p))), em: Date.now() }));

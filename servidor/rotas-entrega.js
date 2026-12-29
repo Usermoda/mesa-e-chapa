@@ -39,7 +39,7 @@ function criarEntregador(banco, vendas, mapa, taxas) {
       // Texto para o aplicativo de mapa: só o endereço, sem nome, telefone nem complemento
       busca: [[e.rua, e.numero].filter(Boolean).join(', '), e.bairro, e.cidade].filter(Boolean).join(', '),
       posicao, km: posicao && inicio ? emKm(inicio, posicao) : null,
-      itens: v.itens.filter((i) => !i.cancelado_em).map((i) => ({ qtd: i.qtd, nome: i.nome, detalhes: i.detalhes })), recado: v.recado,
+      itens: v.itens.filter((i) => !i.cancelado_em).map((i) => ({ qtd: i.qtd, nome: i.nome, detalhes: i.detalhes })), destaque: v.destaque, recado: v.recado,
       total: v.total, falta: v.falta, pagamento: v.pagamento_previsto, troco_para: v.troco_para };
   }
 
@@ -55,7 +55,9 @@ function criarEntregador(banco, vendas, mapa, taxas) {
       WHERE m.funcionario_id = ? AND m.resultado = 'entregue' AND v.status = 'aberta' ORDER BY m.venda_id`, eu.id)
       .map((l) => ({ id: l.venda_id, forma: l.forma, valor: vendas.ler(l.venda_id).falta })).filter((l) => l.valor > 0);
     const longe = (p) => p.km ?? Infinity;
-    return { tem_mapa: !!mapa.situacao().mapa, restaurante: !!inicio, inicio: inicio && { lat: inicio.lat, lng: inicio.lng }, formas: todos('SELECT id, nome, tipo FROM formas_pagamento WHERE ativo = 1 ORDER BY id'),
+    // Sem saber onde fica o restaurante não há distância. Diz ao motoboy o que o gestor precisa arrumar
+    const falta = inicio ? '' : !c.origem_rua ? 'endereco' : !mapa.situacao().mapa ? 'mapa' : 'achar';
+    return { falta, inicio: inicio && { lat: inicio.lat, lng: inicio.lng }, formas: todos('SELECT id, nome, tipo FROM formas_pagamento WHERE ativo = 1 ORDER BY id'),
       minhas: minhas.map((l) => ({ ...parada(l.venda_id, c, inicio), saiu_em: l.saiu_em, chegou_em: l.chegou_em })),
       esperando: esperando.map((l) => ({ ...parada(l.id, c, inicio), voltou: l.motivo || '' })).sort((a, b) => (longe(a) === longe(b) ? a.id - b.id : longe(a) - longe(b))),
       acertar };
@@ -109,7 +111,7 @@ function criarEntregador(banco, vendas, mapa, taxas) {
         if (f && f.nome !== v.pagamento_previsto) executar('UPDATE vendas SET pagamento_previsto = ? WHERE id = ?', f.nome, id);
       }
       executar('UPDATE entregas_motoboy SET resultado = ?, resultado_em = ?, forma_id = ?, motivo = ? WHERE venda_id = ?', dados.resultado, em, forma, motivo, id);
-      if (dados.resultado === 'entregue' && v.falta === 0) vendas.andarEntrega(id, 'entregue');
+      if (dados.resultado === 'entregue') { if (v.falta === 0) vendas.andarEntrega(id, 'entregue'); vendas.ganchos.entregou?.(v); }
       vendas.anotar(eu, dados.resultado === 'entregue' ? 'entregou pedido' : 'voltou com pedido', `${id}${motivo && ': ' + motivo}`);
       return {};
     });

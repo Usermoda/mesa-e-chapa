@@ -3,6 +3,7 @@
 // =====================================================================
 import { html, useState, useEffect, reais, recado, Acao, Confirmar, Espera } from '/base.js';
 import { Icone } from '/icones.js';
+import { useAvisos, Avisos, desligarAvisos } from '/publico/avisos.js';
 import { pedir, apagarTudo, usePagina, Topo, Linha, WhatsApp } from '/publico/base.js';
 
 const FRASES = { novo: 'Esperando o restaurante aceitar', cozinha: 'Sua comida está sendo feita', rua: 'Seu pedido está a caminho', entregue: 'Pedido entregue. Bom apetite!', cancelado: 'Este pedido foi cancelado' };
@@ -11,11 +12,12 @@ export function Acompanhar({ numero: codigo }) {
   const { pedidos, mudarPedidos } = usePagina();
   const [p, mudar] = useState(null), [erro, porErro] = useState(''), [pergunta, perguntar] = useState(false);
   const acabou = p && ['entregue', 'cancelado'].includes(p.etapa);
-  // Pergunta de novo a cada 8 segundos, só com a página à vista, até o pedido acabar
+  const avisos = useAvisos(codigo, p && FRASES[p.etapa], p?.etapa, acabou);
+  // Pergunta de novo a cada 8 segundos até o pedido acabar. Com a página escondida, só a cada 40, para o som ainda tocar
   useEffect(() => {
     if (acabou) return;
-    let vivo = true;
-    const ver = async () => { if (document.visibilityState !== 'visible') return; try { const x = await pedir('/pedidos/' + codigo); if (vivo) { mudar(x); porErro(''); } } catch (e) { if (vivo) porErro(e.message); } };
+    let vivo = true, escondida = 0;
+    const ver = async () => { if (document.visibilityState !== 'visible' && ++escondida % 5) return; try { const x = await pedir('/pedidos/' + codigo); if (vivo) { mudar(x); porErro(''); } } catch (e) { if (vivo) porErro(e.message); } };
     ver(); const cada = setInterval(ver, 8000);
     // Voltou para a página ou a internet voltou: pergunta na hora
     const volta = [[document, 'visibilitychange'], [window, 'pageshow'], [window, 'online']]; volta.forEach(([o, e]) => o.addEventListener(e, ver));
@@ -30,7 +32,8 @@ export function Acompanhar({ numero: codigo }) {
   return html`<div class="tela"><${Topo} titulo=${'Pedido ' + p.numero} volta="" />
     <div class="tela-meio coluna" style="gap:.9rem">${erro && html`<p class="aviso erro" role="alert">${erro}</p>`}
       <div class=${'loja-situacao' + (p.etapa === 'cancelado' ? ' cancelado' : '')} role="status"><h2>${FRASES[p.etapa]}</h2>
-        ${p.etapa === 'novo' && html`<span>Deixe esta página aberta. Ela muda sozinha.</span>`}${p.previsao && html`<span>${retirada ? 'Pronto para buscar entre' : 'Deve chegar entre'} ${p.previsao}</span>`}${p.motivo && html`<span>Motivo: ${p.motivo}</span>`}</div>
+        ${p.etapa === 'novo' && html`<span>Esta página muda sozinha.</span>`}${p.previsao && html`<span>${retirada ? 'Pronto para buscar entre' : 'Deve chegar entre'} ${p.previsao}</span>`}${p.motivo && html`<span>Motivo: ${p.motivo}</span>`}</div>
+      ${!acabou && html`<${Avisos} avisos=${avisos} codigo=${codigo} />`}
       ${p.etapa !== 'cancelado' && html`<ol class="cartao loja-passos">${ordem.map((e, i) => { const feito = i < agora || p.etapa === 'entregue', atual = i === agora && !feito; return html`<li key=${e} class=${feito ? 'feito' : atual ? 'atual' : ''} aria-current=${atual ? 'step' : undefined}><span class="loja-passo">${(feito || atual) && html`<${Icone} nome=${feito ? 'certo' : icones[e]} t="1" />`}</span><span class="cresce">${nomes[e]}</span><span class="suave">${p.horas[e]}</span></li>`; })}</ol>`}
       <div class="cartao coluna" style="gap:.4rem">${p.itens.map((i, k) => html`<${Linha} key=${k} nome=${`${i.qtd} ${i.nome}${i.detalhes ? `, ${i.detalhes}` : ''}`} valor=${i.valor} />`)}
         ${p.taxa > 0 && html`<${Linha} nome="Entrega" valor=${p.taxa} />`}${p.desconto > 0 && html`<${Linha} nome="Desconto" valor=${'- ' + reais(p.desconto)} />`}
@@ -44,7 +47,7 @@ export function Acompanhar({ numero: codigo }) {
 export function MeusPedidos() {
   const { pedidos, dados, mudarDados, limparDados, loja, ir } = usePagina();
   const [pergunta, perguntar] = useState(false), [ficou, mudarFicou] = useState(false), [erro, porErro] = useState('');
-  const apagar = async () => { porErro(''); let r; try { r = await pedir('/esquecer', {}); } catch (e) { return porErro(e.message); } apagarTudo(); limparDados(); mudarFicou(r.ficou); recado('Dados apagados'); };
+  const apagar = async () => { porErro(''); let r; try { r = await pedir('/esquecer', {}); } catch (e) { return porErro(e.message); } apagarTudo(); limparDados(); desligarAvisos(); mudarFicou(r.ficou); recado('Dados apagados'); };
   const dia = (x) => new Date(x).toLocaleDateString('pt-BR'), vazio = !pedidos.length && !dados.nome && !dados.enderecos.length;
   return html`<div class="tela"><${Topo} titulo="Meus pedidos" volta="" /><div class="tela-meio coluna" style="gap:.9rem">
     ${!pedidos.length && html`<p class="suave">Nenhum pedido feito neste celular ainda.</p>`}
@@ -63,6 +66,7 @@ export function Privacidade() {
     <h2>O que guardamos</h2><p>Nome, celular, endereço e os pedidos que você fez. Servem para preparar, entregar e falar com você sobre o pedido.${loja.cupons ? ' Também contamos os seus pedidos para dar prêmios e descontos.' : ''}</p>
     <h2>Ofertas</h2><p>Só mandamos ofertas pelo WhatsApp se você marcou que quer receber. Para parar, é só responder NÃO ou pedir ao restaurante.</p>
     <h2>Onde ficam</h2><p>No computador do restaurante e, se você quiser, neste celular. ${location.protocol === 'https:' ? 'Entre os dois, os dados passam protegidos pela rede da empresa Cloudflare.' : 'Agora você está no Wi-Fi do restaurante: os dados vão direto para o computador dele, sem passar pela internet e sem a proteção extra (o cadeado) do endereço da internet.'} O entregador vê o necessário para chegar até você.</p>
+    <h2>Avisos do pedido</h2><p>Só se você tocar em Quero receber avisos. Eles passam pelo serviço do seu navegador (Google, Apple, Mozilla ou Microsoft), fechados: só o seu celular lê o texto. Dizem o número do pedido e se ele saiu, sem o seu nome nem o endereço. Quando o pedido acaba, apagamos o endereço que usamos para avisar.</p>
     <h2>Neste celular</h2><p>Guardamos um código (cookie) que só serve para reconhecer os seus pedidos. Ele vale por até 1 ano. Não há propaganda nem rastreio de outros sites.</p>
     <h2>Seus direitos</h2><p>Você pode ver, corrigir ou apagar seus dados. Em <a href="#meus">Meus pedidos</a> há o botão para apagar. Para o resto, fale com o restaurante. Os valores das vendas continuam guardados, sem o seu nome, porque a lei exige.</p></div>
     <div class="tela-pe"><${WhatsApp} /></div></div>`;

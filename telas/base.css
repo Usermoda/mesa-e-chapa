@@ -146,3 +146,6 @@ dialog[open] { display: flex; flex-direction: column; }
 /* Foto do produto (telas/comida.js). Sem foto, um ícone discreto sobre um fundo suave */
 .foto { display: block; width: 100%; height: 100%; object-fit: cover; } .foto.sem-foto { display: grid; place-items: center; background: #EEF1F0; color: #8A9792; }
 .foto-caixa { width: 3.2rem; height: 3.2rem; border-radius: 10px; overflow: hidden; flex: none; background: var(--cor-clara); }
+
+/* ---------- Bebidas para não esquecer: a mesma faixa preta da comanda ---------- */
+.nao-esqueca { background: #111; color: #FFF; border-radius: 10px; padding: .5rem .75rem; font-weight: 700; font-size: 1.1rem; line-height: 1.3; overflow-wrap: anywhere; } .nao-esqueca small { display: block; font-size: .8rem; color: #FFD666; } .etiqueta + .nao-esqueca { margin-top: .5rem; }

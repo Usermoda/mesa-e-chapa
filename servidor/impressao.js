@@ -196,7 +196,7 @@ function criarImpressao(banco, avisar, enderecoCelular, fidelidade) {
     };
     if (entrega) {
       const { endereco, ref } = separarEndereco(v), forma = v.pagamento_previsto ? ` EM ${v.pagamento_previsto.toUpperCase()}` : '';
-      Object.assign(dados, { cliente: v.cliente?.nome, fone: telefone(v.cliente?.telefone), endereco, bairro: v.bairro && (/^bairro\b/i.test(v.bairro) ? v.bairro : `Bairro ${v.bairro}`), ref,
+      Object.assign(dados, { destaque: v.destaque && [v.destaque.titulo, ...v.destaque.itens.map((i) => `${i.qtd}x ${i.nome}`)], cliente: v.cliente?.nome, fone: telefone(v.cliente?.telefone), endereco, bairro: v.bairro && (/^bairro\b/i.test(v.bairro) ? v.bairro : `Bairro ${v.bairro}`), ref,
         codigo: qrCode(linkLevar(v), 'M'),
         cobrar: v.falta > 0 ? `COBRAR ${reais(v.falta)}${forma}` : 'JÁ ESTÁ PAGO', troco: troco && `LEVAR TROCO DE ${reais(troco)}` });
     } else {

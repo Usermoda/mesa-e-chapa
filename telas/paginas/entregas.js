@@ -1,7 +1,7 @@
 // =====================================================================
 // ENTREGAS: onde está cada pedido, do aplicativo até a casa do cliente
 // =====================================================================
-import { html, useState, useEffect, api, useDados, useApp, pode, reais, hora, telefone, recado, Acao, Campo, Confirmar, Janela, Espera } from '/base.js';
+import { html, useState, useEffect, api, useDados, useApp, pode, reais, hora, telefone, recado, Acao, Campo, Confirmar, Janela, Espera, NaoEsqueca } from '/base.js';
 import { Icone } from '/icones.js';
 import { Receber } from '/paginas/receber.js';
 import { BotaoNota } from '/paginas/papel-na-tela.js';
@@ -128,11 +128,14 @@ function Pedido({ v, acoes }) {
     <div class="entregas-linha"><${Icone} nome=${retirada ? 'sacola' : 'lugar'} t="1.15" /><div>${retirada ? html`<b>O cliente vem buscar</b>` : html`<b>${v.bairro}</b><br />${v.endereco}`}</div></div>
     <div class="entregas-itens">${itens.map((i) => html`<div key=${i.id}><b>${i.qtd}x</b> ${i.nome}${i.detalhes && html`<div style="padding-left:1.6rem;color:var(--laranja);font-weight:600;font-size:.95rem">${i.detalhes}</div>`}</div>`)}
       ${v.recado && html`<div style="padding-top:.3rem"><b>Recado:</b> ${v.recado}</div>`}</div>
+    <${NaoEsqueca} d=${v.destaque} />
     <${Pagamento} v=${v} />
     ${etapa === 'novo' && html`<${Acao} classe="largo" style="min-height:48px" fazer=${() => acoes.andar(v, 'cozinha')}>Aceitar pedido<//>`}
     ${novoOnline && html`<div class="entregas-mais"><a class="botao claro" href=${`https://wa.me/55${v.cliente.telefone}`} target="_blank" rel="noopener"><${Icone} nome="telefone" t="1.05" />WhatsApp</a><button type="button" class="botao perigo" onClick=${() => acoes.recusar(v)}>Recusar</button></div>`}
     ${etapa === 'cozinha' && !retirada && html`<${Acao} classe="largo" style="min-height:48px" fazer=${() => acoes.andar(v, 'rua')}>Saiu para entrega<//>`}
     ${entregaAgora && html`<${Acao} classe="largo" style="min-height:48px" fazer=${() => acoes.entregar(v)}>${v.falta > 0 ? 'Receber e entregar' : retirada ? 'Cliente buscou' : 'Foi entregue'}<//>`}
+    ${v.online && etapa !== 'novo' && v.cliente?.telefone && html`<div class="entregas-mais"><a class="botao claro" href=${`https://wa.me/55${v.cliente.telefone}?text=${encodeURIComponent(v.online.mensagem)}`} target="_blank" rel="noopener"><${Icone} nome="telefone" t="1.05" />${retirada ? 'Avisar que está pronto' : 'Avisar no WhatsApp'}</a></div>
+      ${v.online.avisos && html`<p class="suave" style="font-size:.92rem">Este cliente já recebe os avisos ${retirada ? 'de aceito e entregue ' : ''}no celular.</p>`}`}
     ${(etapa !== 'novo' || podeCancelar) && html`<div class="entregas-mais">
       ${etapa !== 'novo' && html`<${BotaoNota} vendaId=${v.id} nome="Imprimir a nota" />`}
       ${receberJa && html`<button type="button" class="botao claro" onClick=${() => acoes.receber(v)}>Já pagou? Receber agora</button>`}

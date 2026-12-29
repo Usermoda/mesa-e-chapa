@@ -6,7 +6,7 @@ const { ibgeFalso, CIDADE } = require('./ibge-falso');
 const { conferirFaixas } = require('../servidor/taxa');
 
 const foto = (p, nome) => process.env.CAPTURAS && p.waitForTimeout(300).then(() => p.screenshot({ path: `${process.env.CAPTURAS}/km-${nome}.png` }));
-const FAIXAS = JSON.stringify({ faixas: [[1, 300], [3, 600], [6, 900]], alem: 2000 });
+const FAIXAS = JSON.stringify({ faixas: [[1, 300], [2.5, 600], [5.6, 900]], alem: 2000 });
 const semRolar = async (p) => assert.ok(await p.evaluate(() => document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollWidth <= innerWidth), 'a página rolou');
 let k = 0; const chave = () => `taxa-km-${String(++k).padStart(5, '0')}`;
 
@@ -37,6 +37,8 @@ test('servidor: mede do restaurante, cobra a faixa e cai na taxa do bairro quand
   assert.deepEqual(await medir(jardim, 'Rua Que Não Existe', 10), [900, 5.6, 'bairro']); // mede até o meio do bairro
   assert.deepEqual(await medir(longe, 'Rua A', 50), [2000, 10, 'numero']);
   const inventado = await a.admin('POST', '/cadastro/bairros', { nome: 'Fora do Mapa', taxa: 1300, por_km: 1 }); assert.deepEqual(await medir(inventado, 'Rua Nova', 1), [1300, null, '']);
+  // Faixa com vírgula: o limite entra na faixa, e o que passa dele vai para a seguinte
+  await a.admin('POST', '/ajustes', { taxa_km: JSON.stringify({ faixas: [[1.1, 400], [2.5, 500], [5.5, 800]], alem: 1200 }) }); assert.deepEqual([await medir(centro, 'r dr flores da cunha', 100), await medir(jardim, 'av 7 de setembro', 10)], [[400, 1.1, 'numero'], [1200, 5.6, 'numero']]); await a.admin('POST', '/ajustes', { taxa_km: FAIXAS });
   // A venda usa a mesma conta, e a taxa cobrada não muda depois
   const c = await a.admin('POST', '/clientes', { nome: 'Cliente Teste', telefone: '51911110000', endereco: { rua: 'Avenida Sete de Setembro', numero: '100', bairro_id: jardim.id } }), e = c.enderecos[0]; assert.deepEqual([e.taxa, e.km, e.bairro], [900, 5.6, 'Jardim Teste']);
   const v = await a.admin('POST', '/vendas', { chave: chave(), tipo: 'entrega', cliente_id: c.id, endereco_id: e.id, forma_id: 1, troco_para: 0, itens: [{ produto_id: 1, qtd: 1 }] }); assert.equal(v.taxa_entrega, 900);
@@ -57,21 +59,24 @@ test('Ajustes: pede o endereço, cria as faixas, escolhe os bairros e filtra por
   await a.ver('5,6 km, 1 rua');
   // As faixas
   await a.botao('Taxa por km').click(); const faixa = (n) => p.getByRole('group', { name: `Faixa ${n}` }), por = async (n, km, v) => { await faixa(n).getByLabel('Até (km)').fill(km); await faixa(n).getByLabel('Taxa (R$)').fill(v); };
-  await por(1, '3', '5'); await por(2, '2', '8'); await a.botao('Cada faixa vai mais longe que a anterior').waitFor(); await por(2, '5,8', '8'); await a.botao('Outra faixa').click(); await a.botao('Tirar a faixa 3').click();
+  await por(1, '2,5', '5'); await por(2, '2', '8'); await a.botao('Cada faixa vai mais longe que a anterior').waitFor(); await por(2, '5,8', '8'); await a.botao('Outra faixa').click(); await a.botao('Tirar a faixa 3').click();
   await a.botao('Preencha os valores').waitFor(); await p.getByLabel('Mais longe que isso (R$)').fill('15'); await foto(p, 'faixas'); await a.botao('Salvar as faixas').click();
   // Logo depois, escolhe quais bairros cobram assim
   await a.ver('Mudar vários bairros'); await a.botao('Escolha os bairros').waitFor(); await p.getByRole('checkbox', { name: /^Longe/ }).check(); await p.getByRole('checkbox', { name: /^Jardim Teste/ }).check(); await foto(p, 'varios'); await a.botao('Mudar 2 bairros').click(); await d.waitFor({ state: 'detached' });
   await a.ver('cerca de R$ 8,00'); await a.ver('cerca de R$ 15,00'); assert.equal(await p.getByLabel('Taxa de Centro').count(), 1); assert.equal(await p.getByLabel('Taxa de Longe').count(), 0); await foto(p, 'lista');
   // Filtro de distância
-  const filtro = p.locator('label.campo', { hasText: 'Distância' }).locator('select'), nomes = () => p.locator('.bairro .forte').allTextContents();
-  assert.deepEqual(await filtro.locator('option').allTextContents(), ['Todas', 'Até 3 km', 'De 3 a 5,8 km', 'Mais de 5,8 km', 'Sem distância no mapa']);
-  await filtro.selectOption({ label: 'De 3 a 5,8 km' }); assert.deepEqual(await nomes(), ['Jardim Teste']); await filtro.selectOption({ label: 'Mais de 5,8 km' }); assert.deepEqual(await nomes(), ['Longe']);
-  await filtro.selectOption({ label: 'Até 3 km' }); assert.deepEqual(await nomes(), ['Centro']); await filtro.selectOption('');
+  assert.equal((await a.admin('GET', '/ajustes')).config.taxa_km, '{"faixas":[[2.5,500],[5.8,800]],"alem":1500}');
+  const km = p.getByRole('group', { name: 'Distância do restaurante' }), entre = async (de, ate) => { await km.getByLabel('De (km)').fill(de); await km.getByLabel('Até (km)').fill(ate); }, nomes = () => p.locator('.bairro .forte').allTextContents();
+  for (const [de, ate, certo] of [['', '2,5', ['Centro']], ['2.5', '5,6', ['Jardim Teste']], ['5,6', '', ['Longe']], ['0', '10', ['Centro', 'Jardim Teste', 'Longe']], ['2,5', '5,5', []]]) { await entre(de, ate); assert.deepEqual(await nomes(), certo, `${de} a ${ate}`); }
+  await a.ver('Nenhum bairro nesta distância.'); await entre('', '2,x'); await a.ver('Confira os km. Exemplo: 2,5.');
+  // "Até 2,5 km, a taxa é tanto": só os que aparecem no filtro mudam
+  await entre('', '2,5'); await foto(p, 'filtro'); await a.botao('Pôr taxa (1)').click(); await a.ver('Bairros até 2,5 km'); await d.getByLabel('Taxa para todos os marcados (R$)').fill('6,5'); await foto(p, 'filtro-taxa'); await a.botao('Mudar 1 bairro').click(); await d.waitFor({ state: 'detached' });
+  assert.deepEqual([(await a.bairro('Centro')).taxa, (await a.bairro('Longe')).taxa], [650, 700]); await entre('', '');
   // Volta um para a taxa fixa, pela ficha, e muda a lista toda de uma vez
   await a.botao('Mudar Longe').click(); await foto(p, 'ficha'); await d.getByRole('button', { name: /^Taxa fixa/ }).click(); await d.getByLabel('Taxa de entrega (R$)').fill('20'); await d.getByRole('button', { name: 'Salvar', exact: true }).click(); await p.getByLabel('Taxa de Longe').waitFor();
   assert.deepEqual([(await a.bairro('Longe')).taxa, (await a.bairro('Longe')).por_km, (await a.bairro('Jardim Teste')).por_km], [2000, 0, 1]);
   await a.botao('Mudar vários (5)').click(); await d.getByLabel('Taxa para todos os marcados (R$)').fill('9'); await a.botao('Mudar 5 bairros').click(); await d.waitFor({ state: 'detached' }); assert.ok((await a.admin('GET', '/bairros')).every((b) => b.taxa === 900 && !b.por_km));
-  await p.setViewportSize({ width: 360, height: 640 }); await semRolar(p); await foto(p, 'celular'); await a.botao('Taxa por km').click(); await a.ver('Até (km)'); await semRolar(p); await foto(p, 'faixas-celular'); assert.deepEqual(a.erros, []);
+  await p.setViewportSize({ width: 360, height: 640 }); await semRolar(p); await foto(p, 'celular'); await entre('', '6'); await foto(p, 'celular-filtro'); await semRolar(p); await entre('', ''); await a.botao('Taxa por km').click(); await a.ver('Até (km)'); await semRolar(p); await foto(p, 'faixas-celular'); assert.deepEqual(a.erros, []);
 });
 
 test('Delivery: a taxa pela distância aparece ao cadastrar e no total', async (t) => {

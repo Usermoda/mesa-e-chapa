@@ -17,12 +17,13 @@ O programa do Windows (Electron) liga um servidor na porta 8090. A janela do com
 - **Impressão em fila:** se a impressora falhar, o papel fica guardado e o caixa imprime de novo.
 - **Modelos de impressão:** as partes de cada papel, os tamanhos e a quebra de linha ficam em `telas/papel.js`. O servidor imprime e a tela mostra a prévia com esse mesmo arquivo, então os dois ficam iguais. O que a pessoa mudou fica na tabela `config` (`modelo_balcao`, `modelo_cozinha`, `modelo_motoboy`); vazio é o modelo padrão.
 - **Nota na tela:** `telas/paginas/papel-na-tela.js` mostra a nota antes de imprimir. A tela manda `ver_nota` junto com a venda ou o pagamento, e aí o servidor não imprime sozinho. Desliga em Ajustes > Caixa.
+- **Bebidas para não esquecer:** cada categoria tem "Destacar na entrega?" (coluna `destacar`; as de bebida já vêm ligadas). `servidor/destaque.js` acha os itens dela, e também a bebida que vem dentro de um combo, pelo nome do item ou da opção. A lista sai em faixa preta na comanda, na tela Entregas e no aplicativo do motoboy, que confere antes de sair. Na comanda é a parte `destaque`, que pode mudar de lugar ou ser desligada em Modelos de impressão.
 - **Código na nota da entrega:** é um só, com o link `<endereço>/#levar-123`. Lido no aplicativo do motoboy ou com a câmera do celular, marca o pedido para ele levar. O endereço é o da internet, se estiver ligado, ou o da rede do restaurante. Não leva nome, telefone nem endereço do cliente.
 - **Estoque:** cada produto escolhe se controla. A venda baixa e o cancelamento devolve.
 - **Motoboy:** a rota fica guardada no celular e o que ele marca na rua chega quando volta o Wi-Fi. Veja [motoboy.md](motoboy.md).
 - **Acesso:** usuário, hash da senha (scrypt), limite de tentativas e o que chega pela internet ficam em `servidor/acesso.js`. A coluna `pin_hash` guarda o hash, no formato novo ou no antigo.
 - **Internet:** o túnel do Cloudflare entrega tudo como se viesse deste computador. Use sempre `local(req)` e `daInternet(req)`, nunca só o endereço IP. Veja [internet.md](internet.md).
-- **Cardápio online:** os clientes usam outro servidor, na porta 8091, que só entrega o que está na lista de `servidor/publico.js`. Nunca acrescente rota interna ali. Veja [cardapio-online.md](cardapio-online.md).
+- **Cardápio online:** os clientes usam outro servidor, na porta 8091, que só entrega o que está na lista de `servidor/publico.js`. Nunca acrescente rota interna ali. Os avisos no celular do cliente saem de `servidor/avisos-celular.js`, que só manda para os endereços da lista `CORREIOS`. Veja [cardapio-online.md](cardapio-online.md).
 - **Mudar o banco:** acrescente um item no fim de `MIGRACOES`, em `servidor/banco.js`. Nunca mude os antigos depois de publicar.
 - **Nome e cor do programa:** `marca.json`. O nome também aparece em `package.json` e em `android/`.
 

@@ -79,6 +79,7 @@ function FichaProduto({ a, item, categoria, fechar, avisar }) {
 }
 
 // ---------- Categorias ----------
+const BEBIDA = /\b(bebidas?|refri\w*|sucos?|cervejas?|chopps?|drinks?|drinques?|vinhos?|aguas?)\b/; // já começa em Sim (a mesma regra de servidor/destaque.js)
 function Categorias({ a, aberta, abrir }) {
   const { categorias, setores } = a.dados, [nova, oferecer] = useState(null); // nova: categoria que acabou de nascer
   const item = aberta === 'novo' ? null : aberta;
@@ -90,15 +91,16 @@ function Categorias({ a, aberta, abrir }) {
   };
   return html`<p class="suave">Aparecem nesta ordem na hora do pedido.</p>
     <div class="coluna" style="gap:.6rem">${categorias.map((c, i) => { const s = setores.find((x) => x.id === c.setor_id); return html`<div key=${c.id} class="cartao linha quebra aj-categoria" style="padding:.7rem .9rem">
-      <div class="cresce" style="flex-basis:11rem"><div class="forte">${c.nome}</div>${s ? html`<div class="suave">Preparado em: ${s.nome}</div>` : html`<span class="etiqueta vermelha">Escolha onde é preparado</span>`}</div>
+      <div class="cresce" style="flex-basis:11rem"><div class="forte">${c.nome}</div>${s ? html`<div class="suave">Preparado em: ${s.nome}${c.destacar ? '. Em destaque na entrega' : ''}</div>` : html`<span class="etiqueta vermelha">Escolha onde é preparado</span>`}</div>
       <div class="linha" style="gap:.5rem"><${Acao} classe="claro redondo" disabled=${i === 0} aria-label=${'Subir ' + c.nome} fazer=${() => mover(i, i - 1)}><${Icone} nome="subir" t="1.15" /><//>
         <${Acao} classe="claro redondo" disabled=${i === categorias.length - 1} aria-label=${'Descer ' + c.nome} fazer=${() => mover(i, i + 1)}><${Icone} nome="descer" t="1.15" /><//>
         <${Mudar} nome=${c.nome} abrir=${() => abrir(c)} /></div></div>`; })}</div>
     ${aberta && html`<${Ficha} a=${a} tabela="categorias" item=${item} titulo=${item ? 'Mudar categoria' : 'Nova categoria'} fechar=${() => abrir(null)}
       depois=${(id, nome) => { if (!item) oferecer({ id, nome }); }}
-      inicial=${{ nome: item?.nome || '', setor_id: item ? item.setor_id || '' : setores[0].id }} apagar=${`A categoria ${item?.nome} some do cardápio.`}
-      montar=${(f) => { if (!f.setor_id) throw new Error('Escolha onde é preparado.'); return { nome: f.nome.trim(), setor_id: Number(f.setor_id), ...(item ? {} : { ordem: Math.min(999, Math.max(-1, ...categorias.map((c) => c.ordem)) + 1) }) }; }}
+      inicial=${{ nome: item?.nome || '', setor_id: item ? item.setor_id || '' : setores[0].id, destacar: item ? item.destacar : null }} apagar=${`A categoria ${item?.nome} some do cardápio.`}
+      montar=${(f) => { if (!f.setor_id) throw new Error('Escolha onde é preparado.'); return { nome: f.nome.trim(), setor_id: Number(f.setor_id), ...(f.destacar !== null && { destacar: f.destacar }), ...(item ? {} : { ordem: Math.min(999, Math.max(-1, ...categorias.map((c) => c.ordem)) + 1) }) }; }}
       campos=${(f, m) => html`<${Campo} nome="Nome" ajuda="Exemplo: Lanches, Bebidas, Doces." valor=${f.nome} mudar=${m('nome')} maxlength="40" />
-        <${Lista} nome="Onde é preparado?" ajuda="O pedido sai na impressora deste lugar. Para criar outro lugar, vá em Impressoras." valor=${f.setor_id} mudar=${m('setor_id')} opcoes=${[...(f.setor_id ? [] : [['', 'Escolha']]), ...setores.map((s) => [s.id, s.nome])]} />`} />`}
+        <${Lista} nome="Onde é preparado?" ajuda="O pedido sai na impressora deste lugar. Para criar outro lugar, vá em Impressoras." valor=${f.setor_id} mudar=${m('setor_id')} opcoes=${[...(f.setor_id ? [] : [['', 'Escolha']]), ...setores.map((s) => [s.id, s.nome])]} />
+        <${SimNao} nome="Destacar na entrega?" ajuda="Sai numa faixa preta na comanda e no aplicativo do motoboy, para ninguém esquecer. Bom para bebidas." valor=${f.destacar ?? BEBIDA.test(semAcento(f.nome))} mudar=${(v) => m('destacar')(v ? 1 : 0)} />`} />`}
     ${nova && html`<${OferecerOpcoes} a=${a} categoria=${nova} fechar=${() => oferecer(null)} />`}`;
 }

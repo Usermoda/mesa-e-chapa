@@ -66,6 +66,15 @@ function Desligado({ aviso }) {
     <div class="tela-pe coluna"><${WhatsApp} classe="largo grande">Chamar no WhatsApp<//><button type="button" class="botao claro largo" disabled=${indo} onClick=${denovo}>${indo ? 'Aguarde...' : 'Tentar de novo'}</button></div></div>`;
 }
 
+// Abriu pelo atalho da tela de início (/?pedido=CODIGO): vai para aquele pedido. Se ele já acabou, fica no cardápio.
+const doAtalho = new URLSearchParams(location.search).get('pedido');
+if (doAtalho) {
+  history.replaceState(null, '', '/' + location.hash);
+  if (!location.hash) pedir('/pedidos/' + encodeURIComponent(doAtalho)).then((p) => { if (!location.hash && !['entregue', 'cancelado'].includes(p.etapa)) location.hash = 'pedido/' + p.codigo; }).catch(() => {});
+}
+// Tocou no aviso com a página aberta
+navigator.serviceWorker?.addEventListener('message', (e) => { if (/^pedido\/[\w-]{22}$/.test(e.data?.abrir)) location.hash = e.data.abrir; });
+
 const lugar = document.getElementById('app');
 lugar.textContent = '';
 render(html`<${Loja} />`, lugar);

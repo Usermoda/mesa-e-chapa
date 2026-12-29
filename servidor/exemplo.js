@@ -8,7 +8,7 @@ function cardapioExemplo(banco) {
     Doces: { itens: [['Pudim', 1400], ['Sorvete', 1200]], opcoes: [['Sem calda', 0], ['Para dividir', 0], ['Calda extra', 300]] },
   };
   Object.entries(cardapio).forEach(([nome, c], ordem) => {
-    const id = banco.executar('INSERT INTO categorias (nome, setor_id, ordem) VALUES (?,?,?)', nome, setor, ordem).id;
+    const id = banco.executar('INSERT INTO categorias (nome, setor_id, ordem, destacar) VALUES (?,?,?,?)', nome, setor, ordem, nome === 'Bebidas' ? 1 : 0).id;
     for (const [n, preco] of c.itens) banco.executar('INSERT INTO produtos (categoria_id, nome, preco) VALUES (?,?,?)', id, n, preco);
     for (const [n, preco] of c.opcoes) banco.executar('INSERT INTO opcoes (categoria_id, nome, preco) VALUES (?,?,?)', id, n, preco);
   });

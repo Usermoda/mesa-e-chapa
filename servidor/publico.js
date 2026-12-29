@@ -12,7 +12,7 @@ const { Aviso, exigir, lerCorpo } = require('./util');
 const { daInternet, nesteComputador } = require('./acesso');
 
 const TELAS = path.join(__dirname, '..', 'telas');
-const TIPOS = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.png': 'image/png', '.webp': 'image/webp', '.html': 'text/html; charset=utf-8' };
+const TIPOS = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.png': 'image/png', '.webp': 'image/webp', '.html': 'text/html; charset=utf-8', '.webmanifest': 'application/manifest+json' };
 // A lista do que pode sair. Arquivo que não está aqui não existe para o cliente.
 const LIBERADOS = new Set(['/base.js', '/formatos.js', '/base.css', '/icones.js', '/comida.js', '/lib/preact.js', '/lib/figtree.woff2']);
 const PASTAS = /^\/(?:publico|icones)\/[a-z0-9-]+\.(?:js|css|png|webp)$/i;
@@ -56,6 +56,8 @@ function criarPublico({ banco, online, avisar, prova, ruaNosBairros }) {
     }],
     ['GET', '/api/pedidos/:c', ({ p }) => online.acompanhar(p[0])],
     ['POST', '/api/pedidos/:c/desistir', ({ p }) => { const r = online.desistir(p[0]); avisar(); return r; }],
+    // O cliente quer receber no celular os avisos deste pedido
+    ['POST', '/api/pedidos/:c/avisar', ({ req, p, corpo }) => { online.contar('avisar:' + ipDe(req), 60, 3_600_000, 'Muitas tentativas. Espere um pouco.'); return online.pedirAvisos(p[0], corpo); }],
     ['POST', '/api/esquecer', ({ req, res }) => {
       const id = online.aparelho(lerCookie(req)), r = id ? online.esquecer(id) : { ok: true, ficou: false };
       porCookie(req, res, '', 0); if (id) avisar(); return r;
@@ -79,6 +81,15 @@ function criarPublico({ banco, online, avisar, prova, ruaNosBairros }) {
     res.writeHead(200, { 'Content-Type': TIPOS['.html'], 'Cache-Control': 'no-cache' }); res.end(texto);
   }
 
+  // "Ficha" que o celular lê ao colocar a página na tela de início. No iPhone, só assim ela pode receber avisos.
+  // O atalho do iPhone não enxerga o que o Safari guardou: por isso ele já abre no pedido que a pessoa estava vendo.
+  function ficha(res, codigo) {
+    const c = banco.config(), pedido = /^[\w-]{22}$/.test(codigo || '') ? '?pedido=' + codigo : '';
+    res.writeHead(200, { 'Content-Type': TIPOS['.webmanifest'], 'Cache-Control': 'no-cache' });
+    res.end(JSON.stringify({ id: '/', name: c.nome_restaurante, short_name: c.nome_restaurante, lang: 'pt-BR', start_url: '/' + pedido, scope: '/', display: 'standalone', background_color: '#FFFFFF', theme_color: c.cor,
+      icons: [{ src: '/icones/192.png', sizes: '192x192', type: 'image/png' }, { src: '/icones/512.png', sizes: '512x512', type: 'image/png' }, { src: '/icones/mascara.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }] }));
+  }
+
   const servidor = http.createServer(async (req, res) => {
     res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
     res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Referrer-Policy', 'no-referrer');
@@ -97,6 +108,7 @@ function criarPublico({ banco, online, avisar, prova, ruaNosBairros }) {
       if (!caminho.startsWith('/api/')) {
         exigir(metodo === 'GET', 'Não permitido.', 405);
         if (caminho === '/') return pagina(res);
+        if (caminho === '/cardapio.webmanifest') return ficha(res, url.searchParams.get('pedido'));
         if (caminho === '/sw.js') return arquivo(req, res, '/publico/sw.js');
         exigir(LIBERADOS.has(caminho) || PASTAS.test(caminho), 'Não encontrado.', 404);
         return arquivo(req, res, caminho);

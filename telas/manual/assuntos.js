@@ -17,7 +17,7 @@ export const GRUPOS = ['Comece por aqui', 'Todo dia', 'No celular', 'Para quem c
 export const ASSUNTOS = [
   {
     id: 'video', grupo: 'Comece por aqui', nome: 'Ver o vídeo', icone: 'video', papel: 'atendente',
-    resumo: 'Conheça o programa em menos de 2 minutos.',
+    resumo: 'Conheça o programa em pouco mais de 2 minutos.',
     busca: 'demonstração filme assistir baixar conhecer',
     partes: [{ titulo: 'O programa em funcionamento', video: true, passos: [] }],
   },
@@ -180,6 +180,7 @@ export const ASSUNTOS = [
         'O aviso aparece em qualquer tela e toca até alguém responder. Toque em **Aceitar pedido**: a comanda sai na cozinha.',
         'Ficou com dúvida? Toque em **WhatsApp** para falar com o cliente.',
         'Não dá para fazer? Toque em **Recusar** e escolha o motivo. O cliente vê o motivo na hora.',
+        'O cliente que aceitou os avisos recebe cada mudança no celular. Para os outros, toque em **Avisar no WhatsApp**: a mensagem já vem pronta.',
         'Quer que a comanda saia sem ninguém tocar? Ligue **Aceitar sozinho** em **Ajustes > Cardápio online**. Para o iFood e a 99, fica em **Ajustes > Aplicativos**.',
       ],
       dica: 'Muito movimento? Toque em **Pausar**, no alto da tela. O cardápio volta sozinho na próxima abertura.',
@@ -268,7 +269,8 @@ export const ASSUNTOS = [
       passos: [
         'Toque nos pedidos que vai levar.',
         'Ou toque na câmera e aponte para o código que sai no fim da comanda.',
-        'Toque em sair. A hora da saída fica anotada e a rota aparece.',
+        'Toque em sair. Se houver bebida, a tela mostra quais são: confira e toque em **Peguei tudo, sair**.',
+        'A hora da saída fica anotada e a rota aparece.',
       ],
       dica: 'A câmera comum do celular também lê o código e já abre o programa com o pedido marcado. Se não ler, digite o número do pedido.',
     }, {
@@ -286,7 +288,7 @@ export const ASSUNTOS = [
   {
     id: 'cardapio', grupo: 'Para quem cuida', nome: 'Mudar o cardápio', icone: 'cardapio', papel: 'gestor', tela: 'ajustes/cardapio',
     resumo: 'Produtos, preços, fotos e as escolhas do cliente, como "Sem cebola".',
-    busca: 'produto preço foto categoria opção em falta',
+    busca: 'produto preço foto categoria opção em falta bebida destacar esquecer',
     partes: [{
       titulo: 'Criar ou mudar um produto', foto: 'cardapio',
       passos: [
@@ -295,6 +297,13 @@ export const ASSUNTOS = [
         'Para mudar o preço, o nome ou a foto, toque em **Mudar** no produto.',
       ],
       dica: 'Acabou hoje? Toque em **Tem hoje** no produto. Ele muda para **Em falta** até você tocar de novo.',
+    }, {
+      titulo: 'Não esquecer as bebidas da entrega',
+      passos: [
+        'Em **Categorias**, toque em **Mudar** na categoria.',
+        'Em **Destacar na entrega?**, escolha **Sim**. As de bebida já vêm ligadas.',
+        'Os itens dela saem numa faixa preta na comanda, na tela **Entregas** e no celular do motoboy.',
+      ],
     }],
   },
   {
@@ -411,6 +420,14 @@ export const ASSUNTOS = [
         'Salve no botão de baixo.',
       ],
       dica: 'Entrega em mais de uma cidade? Na mesma janela, toque em **Outra cidade**. Entrega grátis? Digite 0 na taxa.',
+    }, {
+      titulo: 'Uma taxa para os bairros até X km',
+      passos: [
+        'Em **Até (km)**, digite a distância. Exemplo: 2,5. Ficam na lista só os bairros até lá.',
+        'Toque em **Pôr taxa**, digite o valor e confirme.',
+        'Para os seguintes, preencha também **De (km)**. Exemplo: de 2,5 até 5.',
+      ],
+      dica: 'Aqui a distância vai até o meio do bairro, e o bairro todo paga o mesmo. Para a taxa mudar conforme o endereço do cliente, use **Taxa por km**.',
     }, {
       titulo: 'Cobrar por quilometragem',
       passos: [

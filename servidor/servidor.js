@@ -12,6 +12,7 @@ const QRCode = require('qrcode');
 const { abrirBanco, agora } = require('./banco');
 const { Aviso, exigir, reais, texto, inteiro, lerCorpo, hashToken, comCidade } = require('./util');
 const Acesso = require('./acesso');
+const { pareceBebida } = require('./destaque');
 const { criarImpressao } = require('./impressao');
 const Papel = require('../telas/papel.js');
 const Formatos = require('../telas/formatos.js');
@@ -47,7 +48,7 @@ const n = (nome, min, max) => (v) => inteiro(v, nome, min, max);
 const simNao = (v) => (v ? 1 : 0);
 const fiscal = (nome, padrao) => (v) => { const x = texto(v, nome, 10, false); exigir(!x || padrao.test(x), `${nome} inválido.`); return x; };
 const CADASTROS = {
-  categorias: { nome: t('Nome', 40), setor_id: n('Setor', 1), ordem: n('Ordem', 0, 999) },
+  categorias: { nome: t('Nome', 40), setor_id: n('Setor', 1), ordem: n('Ordem', 0, 999), destacar: simNao },
   produtos: { nome: t('Nome', 80), categoria_id: n('Categoria', 1), preco: n('Preço', 0, 10_000_000), codigo: t('Código', 40, false), disponivel: simNao, descricao: t('Descrição', 200, false), online: simNao,
     controla_estoque: simNao, estoque_minimo: n('Avisar quando chegar em', 0, 1_000_000),
     ncm: fiscal('NCM', /^\d{8}$/), cest: fiscal('CEST', /^\d{7}$/), cfop: fiscal('CFOP', /^\d{4}$/), csosn_cst: fiscal('CSOSN/CST', /^\d{2,3}$/), origem: fiscal('Origem', /^[0-8]$/),
@@ -132,7 +133,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
   }
   // Pedido esperando alguém aceitar: o programa do computador mostra o aviso do Windows, se a janela não estiver na frente
   const chegou = (v) => { try { sistema.pedidoNovo?.(`${v.canal || 'Cardápio online'}: pedido ${v.id}, ${reais(v.total)}`); } catch (e) { console.error('Aviso do Windows:', e.message); } };
-  const online = criarPedidosOnline(banco, vendas, fidelidade, taxas, chegou), provaPublica = crypto.randomBytes(16).toString('hex');
+  const online = criarPedidosOnline(banco, vendas, fidelidade, taxas, chegou, sistema.avisosCelular), provaPublica = crypto.randomBytes(16).toString('hex');
   const publico = criarPublico({ banco, online, avisar: () => avisar('mudou'), prova: provaPublica, ruaNosBairros });
   // Usado aqui dentro (/api/rua) e no cardápio online
   function ruaNosBairros({ rua, numero, daqui: soDaqui = false }) {
@@ -656,6 +657,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     if (d.categoria_id) exigir(banco.um('SELECT 1 FROM categorias WHERE id = ? AND ativo = 1', d.categoria_id), 'Escolha a categoria.');
     if (d.setor_id) exigir(banco.um('SELECT 1 FROM setores WHERE id = ? AND ativo = 1', d.setor_id), 'Escolha o setor.');
     if (d.produto_id) { const dono = banco.um('SELECT categoria_id FROM produtos WHERE id = ? AND ativo = 1', d.produto_id); exigir(dono, 'Produto não encontrado.'); d.categoria_id ??= dono.categoria_id; if (!cols.includes('categoria_id')) { cols.push('categoria_id'); vals.push(d.categoria_id); } }
+    if (tabela === 'categorias' && !id && d.destacar === undefined && pareceBebida(d.nome)) { cols.push('destacar'); vals.push(1); }
     if (!id) {
       if (tabela === 'produtos' || tabela === 'opcoes') exigir(d.categoria_id, 'Escolha a categoria.');
       if (tabela === 'produtos') exigir(d.preco !== undefined, 'Preencha: Preço.');
@@ -744,7 +746,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
       return p;
     },
     fechar: () => publico.fechar().then(() => new Promise((ok) => {
-      clearInterval(batida); clearInterval(relogio); integracoes.parar();
+      clearInterval(batida); clearInterval(relogio); integracoes.parar(); online.avisos.parar();
       for (const r of ouvintes) r.end();
       servidor.close(() => { mapa.fechar(); banco.fechar(); ok(); }); servidor.closeAllConnections();
     })),
