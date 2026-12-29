@@ -10,18 +10,16 @@
 // =====================================================================
 const { agora } = require('./banco');
 const { exigir, inteiro, texto, semCidade } = require('./util');
-const { ordenarRota, distancia } = require('./mapa');
+const { ordenarRota } = require('./mapa');
 
-function criarEntregador(banco, vendas, mapa) {
-  const { um, todos, executar, transacao } = banco;
+function criarEntregador(banco, vendas, mapa, taxas) {
+  const { um, todos, executar, transacao } = banco, { principal, restaurante, emKm } = taxas;
 
   // O endereço da venda é um texto pronto: "Rua, número - complemento - bairro - Ref.: ..."
   function separar(v) {
     const primeira = v.endereco.split(' - ')[0], virgula = primeira.lastIndexOf(',');
     return { rua: (virgula > 0 ? primeira.slice(0, virgula) : primeira).trim(), numero: virgula > 0 ? primeira.slice(virgula + 1).trim() : '', bairro: semCidade(v.bairro, v.cidade), cidade: v.cidade || principal() };
   }
-  const principal = () => { const c = banco.config(); return c.mapa_cidade ? `${c.mapa_cidade} - ${c.mapa_uf}` : ''; }; // a cidade do restaurante
-  const restaurante = (c = banco.config()) => (c.origem_rua ? mapa.localizar({ rua: c.origem_rua, numero: c.origem_numero, bairro: c.origem_bairro, cidade: principal() }) : null);
 
   // A hora em que aconteceu de verdade. O celular manda a hora do fato (em) e a hora do envio (enviado_em),
   // as duas no relógio dele: assim a conta dá certo mesmo se esse relógio estiver errado.
@@ -40,7 +38,7 @@ function criarEntregador(banco, vendas, mapa) {
       cliente: v.cliente?.nome || 'Cliente', telefone: v.cliente?.telefone || '', endereco: v.endereco, bairro: v.bairro,
       // Texto para o aplicativo de mapa: só o endereço, sem nome, telefone nem complemento
       busca: [[e.rua, e.numero].filter(Boolean).join(', '), e.bairro, e.cidade].filter(Boolean).join(', '),
-      posicao, km: posicao && inicio ? Math.round(distancia(inicio, posicao) * 10) / 10 : null,
+      posicao, km: posicao && inicio ? emKm(inicio, posicao) : null,
       itens: v.itens.filter((i) => !i.cancelado_em).map((i) => ({ qtd: i.qtd, nome: i.nome, detalhes: i.detalhes })), recado: v.recado,
       total: v.total, falta: v.falta, pagamento: v.pagamento_previsto, troco_para: v.troco_para };
   }
@@ -127,7 +125,7 @@ function criarEntregador(banco, vendas, mapa) {
     return entregue ? vendas.andarEntrega(v.id, 'entregue') : v;
   }
 
-  return { lista, sair, fecharEntregue, resultado, deQuem, restaurante, principal };
+  return { lista, sair, fecharEntregue, resultado, deQuem };
 }
 
 module.exports = { criarEntregador };

@@ -2,7 +2,7 @@
 // PEÇAS DAS PÁGINAS DO CLIENTE: conversa com o servidor, o que fica guardado
 // no celular dele e as partes que se repetem em todas as telas.
 // =====================================================================
-import { html, createContext, useContext, reais } from '/base.js';
+import { html, useState, useEffect, createContext, useContext, reais } from '/base.js';
 import { Icone } from '/icones.js';
 
 // ---------- Conversar com o servidor ----------
@@ -36,17 +36,31 @@ export const usePagina = () => useContext(Pagina);
 export const opcoesDe = (loja, p) => loja.opcoes.filter((o) => (o.produto_id ? o.produto_id === p.id : o.categoria_id === p.categoria_id));
 
 // Junta a sacola com o cardápio de agora: preço novo, produto que acabou, opção que saiu
-export function contas(loja, sacola, dados) {
+// km = resposta de useTaxaKm: a taxa do endereço, quando o bairro cobra pela distância
+export function contas(loja, sacola, dados, km) {
   const itens = sacola.map((l) => {
     const produto = loja.produtos.find((p) => p.id === l.produto_id), opcoes = produto ? opcoesDe(loja, produto).filter((o) => l.opcoes.includes(o.id)) : [];
     return { ...l, produto, opcoes: opcoes.map((o) => o.id), detalhes: [...opcoes.map((o) => o.nome), l.obs].filter(Boolean).join(', '), valor: produto ? (produto.preco + opcoes.reduce((s, o) => s + o.preco, 0)) * l.qtd : 0 };
   });
   const endereco = dados.tipo === 'entrega' ? dados.enderecos[dados.atual] : null, bairro = endereco && loja.bairros.find((b) => b.id === endereco.bairro_id);
-  const subtotal = itens.reduce((s, i) => s + i.valor, 0), taxa = bairro?.taxa ?? 0;
-  return { itens, endereco, bairro, subtotal, taxa, total: subtotal + taxa, quantidade: itens.reduce((s, i) => s + i.qtd, 0), acabou: itens.filter((i) => !i.produto),
+  const subtotal = itens.reduce((s, i) => s + i.valor, 0), semTaxa = !!bairro?.por_km && km?.taxa == null, taxa = bairro?.por_km ? km?.taxa ?? 0 : bairro?.taxa ?? 0;
+  return { itens, endereco, bairro, subtotal, taxa, sem_taxa: semTaxa, km, total: subtotal + taxa, quantidade: itens.reduce((s, i) => s + i.qtd, 0), acabou: itens.filter((i) => !i.produto),
     falta_minimo: dados.tipo === 'entrega' ? Math.max(0, loja.minimo - subtotal) : 0,
     // Já dá para ir direto para "Confira o pedido"?
     sei_onde: !!dados.nome && !!dados.telefone && (dados.tipo === 'retirada' ? loja.buscar : !!bairro) };
+}
+
+// Pergunta ao restaurante a taxa de um endereço, se o bairro dele cobra pela distância. Devolve { precisa, taxa, erro, tentar }
+export function useTaxaKm(loja, endereco) {
+  const bairro = endereco && loja?.bairros?.find((b) => b.id === Number(endereco.bairro_id)), precisa = !!(bairro?.por_km && endereco.rua.trim() && endereco.numero.trim());
+  const chave = precisa ? JSON.stringify({ bairro_id: bairro.id, rua: endereco.rua.trim(), numero: endereco.numero.trim() }) : '', [r, mudar] = useState(null), [vez, tentar] = useState(0);
+  useEffect(() => { // a loja mudou (outra taxa?): pergunta de novo, sem apagar a resposta que já está na tela
+    if (!chave) return; let vivo = true;
+    const espera = setTimeout(() => pedir('/taxa', JSON.parse(chave)).then((x) => vivo && mudar({ chave, taxa: x.taxa }), (e) => vivo && mudar({ chave, erro: e.message })), 300);
+    return () => { vivo = false; clearTimeout(espera); };
+  }, [chave, loja, vez]);
+  const atual = r?.chave === chave ? r : null;
+  return { precisa, taxa: atual?.taxa ?? null, erro: atual?.erro || '', tentar: () => { mudar(null); tentar((v) => v + 1); } };
 }
 
 // ---------- Partes que se repetem ----------

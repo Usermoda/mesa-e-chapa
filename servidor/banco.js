@@ -256,6 +256,8 @@ const MIGRACOES = [
     aceito_em TEXT, saiu_em TEXT, entregue_em TEXT);
   CREATE INDEX pedidos_do_aparelho ON pedidos_online (aparelho_id);
   `,
+  // Versão 0.7.1: 1 = este bairro cobra pela distância até o restaurante. A coluna taxa vale quando não dá para medir
+  'ALTER TABLE bairros ADD COLUMN por_km INTEGER NOT NULL DEFAULT 0',
 ];
 
 // Valores usados enquanto a pessoa não personaliza
@@ -283,6 +285,7 @@ const CONFIG_PADRAO = {
   fid_vezes: '5', fid_dias: '30', fid_valor: '1000', fid_valor_sumido: '1500', fid_validade: '15',
   // Mapa das entregas: a cidade do restaurante e de onde o motoboy sai
   mapa_uf: '', mapa_cidade: '', origem_rua: '', origem_numero: '', origem_bairro: '',
+  taxa_km: '', // faixas da entrega por quilometragem (servidor/taxa.js). Vazio = ninguém usa
 };
 
 function abrirBanco(arquivo) {

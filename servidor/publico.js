@@ -43,6 +43,11 @@ function criarPublico({ banco, online, avisar, prova, ruaNosBairros }) {
       const { certo, opcoes } = ruaNosBairros(corpo);
       return { certo, opcoes: opcoes.map(({ id, rua, rotulo, taxa }) => ({ bairro_id: id, rua, rotulo, taxa })) }; // sem bairro_id = não entregamos lá
     }],
+    // Bairro que cobra pela distância: a página pergunta a taxa do endereço. Só o valor sai daqui
+    ['POST', '/api/taxa', ({ req, corpo }) => {
+      const cheio = 'Muitas buscas seguidas. Espere um pouco e tente de novo.'; online.contar('taxa:' + ipDe(req), 90, 60_000, cheio); online.contar('taxas', 300, 60_000, cheio);
+      return { taxa: online.entrega(corpo).taxa };
+    }],
     ['POST', '/api/pedidos', ({ req, res, corpo }) => {
       const r = online.fazer(corpo, { aparelho: online.aparelho(lerCookie(req)), ip: ipDe(req) });
       if (r.aparelho) porCookie(req, res, r.aparelho);

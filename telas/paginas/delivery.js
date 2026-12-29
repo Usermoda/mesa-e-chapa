@@ -9,6 +9,7 @@ import { VerNota } from '/paginas/papel-na-tela.js';
 import { useCarrinho, EscolherItens, ConferirItens } from '/paginas/cardapio.js';
 import { useCupom, useEnvio, Beneficio } from '/paginas/cliente-cupom.js';
 import { useBuscaClientes, CampoBusca, ListaClientes, JanelaCadastro, enderecoEmLinha, pessoaDaBusca } from '/paginas/clientes.js';
+import { distanciaDe } from '/paginas/rua.js';
 
 const ESTILO = `
 .delivery { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) clamp(20rem, 33vw, 27rem); grid-template-rows: auto minmax(0, 1fr); }
@@ -155,7 +156,7 @@ function Pedido({ cardapio, pronto, limpar }) {
             ${forma?.tipo === 'dinheiro' && html`<${CampoDinheiro} nome="Troco para quanto?" ajuda="Deixe vazio se não precisa de troco" valor=${troco} mudar=${mudarTroco} aria-invalid=${!!erroTroco} />${erroTroco && html`<p class="aviso erro" role="alert">${erroTroco}</p>`}`}</div>`}
       </div>
       <div class="tela-pe">
-        ${!soQuem && html`<div class="delivery-taxa"><span>Itens <span class="valor">${reais(carrinho.total)}</span></span><span>${tipo === 'retirada' ? 'Vem buscar, sem taxa' : endereco ? html`Taxa de entrega <span class="valor">${reais(taxa)}</span>` : 'Taxa: falta o endereço'}</span>${cupom.desconto > 0 && html`<span class="forte" style="color:var(--cor-escura)">${cupom.cupom.nome} <span class="valor">${reais(-cupom.desconto)}</span></span>`}</div>
+        ${!soQuem && html`<div class="delivery-taxa"><span>Itens <span class="valor">${reais(carrinho.total)}</span></span><span>${tipo === 'retirada' ? 'Vem buscar, sem taxa' : endereco ? html`Taxa de entrega <span class="valor">${reais(taxa)}</span>${endereco.por_km ? html` <small>(${distanciaDe(endereco)})</small>` : ''}` : 'Taxa: falta o endereço'}</span>${cupom.desconto > 0 && html`<span class="forte" style="color:var(--cor-escura)">${cupom.cupom.nome} <span class="valor">${reais(-cupom.desconto)}</span></span>`}</div>
           <div class="delivery-total"><span class="forte">Total</span><span class="valor">${reais(total)}</span></div>`}
         ${pendente ? html`<button type="button" class="botao grande largo" disabled=${pendente[0] === 'espera'} onClick=${irAoQueFalta}>${pendente[1]}</button>`
           : soQuem ? html`<button type="button" class="botao grande largo" onClick=${() => mudarPasso('conferir')}>Conferir o pedido</button>`
