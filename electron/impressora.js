@@ -64,6 +64,7 @@ function criarImpressora(pegarJanela) {
     });
     const trabalho = async () => {
       if (!(await listarImpressoras(pegarJanela())).includes(nome)) throw new Error(`Não achei a impressora "${nome}" neste computador. Confira o cabo e escolha a impressora de novo em Ajustes.`);
+      if (!html) return abrirGaveta(nome); // sem papel: só a gaveta
       // A gaveta abre à parte: se ela falhar, o papel sai do mesmo jeito
       if (gaveta) abrirGaveta(nome).catch((e) => console.error('Gaveta não abriu:', e.message));
       await mandar(nome, html, larguraMm);

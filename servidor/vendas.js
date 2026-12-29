@@ -102,7 +102,7 @@ function criarVendas(banco, impressao, fiscal, estoque) {
         VALUES (?,?,?,?,?,?,?,?,?,?,?)`, dados.chave, dados.tipo, cliente?.id ?? null, endereco, bairro, taxa,
         dados.tipo === 'balcao' ? null : 'cozinha', forma, inteiro(dados.troco_para ?? 0, 'troco'), eu.id, agora()).id;
       const envio = incluirItens(id, dados, eu);
-      if (dados.tipo !== 'balcao') { impressao.pedido(envio); impressao.conta(ler(id)); } // balcão só vai para a cozinha depois de pagar
+      if (dados.tipo !== 'balcao') { impressao.pedido(envio); if (!dados.ver_nota) impressao.conta(ler(id)); } // balcão só vai para a cozinha depois de pagar
       return ler(id);
     });
   }
@@ -126,24 +126,27 @@ function criarVendas(banco, impressao, fiscal, estoque) {
       const valor = Math.min(recebido, v.falta);
       executar('INSERT INTO pagamentos (chave, venda_id, caixa_id, forma_id, valor, troco, funcionario_id, em) VALUES (?,?,?,?,?,?,?,?)',
         dados.chave, id, caixa.id, forma.id, valor, recebido - valor, eu.id, agora());
-      return tentarEncerrar(id);
+      return tentarEncerrar(id, !!dados.ver_nota);
     });
   }
 
   // Encerra quando tudo está pago. Entrega só encerra depois de entregue.
-  function tentarEncerrar(id) {
+  // naTela = quem recebeu vai ver a nota antes e mandar imprimir (Ajustes > Caixa)
+  function tentarEncerrar(id, naTela = false) {
     const v = ler(id);
     if (v.falta > 0 || (v.entrega_status && v.entrega_status !== 'entregue')) return v;
-    return encerrar(id);
+    return encerrar(id, naTela);
   }
-  function encerrar(id) {
+  function encerrar(id, naTela) {
     const v = ler(id);
     executar("UPDATE vendas SET status = 'paga', total = ?, desconto = ?, encerrada_em = ? WHERE id = ?", v.total, v.desconto, agora(), id);
     if (v.tipo === 'balcao') for (const e of todos('SELECT id FROM envios WHERE venda_id = ?', id)) impressao.pedido(e.id);
     fiscal.preparar(id);
     const pronta = ler(id), c = banco.config();
     const emDinheiro = pronta.pagamentos.some((p) => p.tipo === 'dinheiro');
-    if (c.comprovante_auto === '1' && !v.entrega_status) impressao.conta(pronta, c.abrir_gaveta === '1' && emDinheiro);
+    const gaveta = c.abrir_gaveta === '1' && emDinheiro;
+    // Com a nota na tela, a gaveta abre já, porque o troco não pode esperar
+    if (c.comprovante_auto === '1' && !v.entrega_status) { if (!naTela) impressao.conta(pronta, gaveta); else if (gaveta) impressao.abrirGaveta(); }
     return pronta;
   }
 

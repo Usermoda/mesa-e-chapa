@@ -63,7 +63,7 @@ test('Delivery: acha o cliente, confere o troco, e a rede que cai não repete o 
   await a.botao('Enviar para a cozinha').click();
   await a.ver('Sem conexão com o caixa. Confira');
   await a.botao('Enviar para a cozinha').click();
-  await a.ver('Pedido enviado!');
+  await a.ver('Pedido enviado!'); await a.ver('Conferir a nota'); await foto(a, 'delivery-nota'); await a.botao('Imprimir').click(); await a.pagina.locator('dialog').waitFor({ state: 'detached' });
   assert.equal(chaves[0], chaves[1]);
   const e = await a.admin('GET', '/entregas');
   assert.equal(e.length, antes + 1); assert.equal(e[0].total, 3300); assert.equal(e[0].troco_para, 5000); assert.equal(e[0].cliente.nome, 'João Inventado');
@@ -100,7 +100,7 @@ test('Delivery no celular: três passos, cliente novo, bairro novo, outro endere
   await a.ver('R$ 39,00'); await a.semSobra(); await foto(a, 'delivery-conferir');
   await a.botao('Escolher o pagamento').click(); await a.botao('Pix').click();
   await a.botao('Vem buscar').click(); await a.ver('Vem buscar, sem taxa');
-  await a.botao('Enviar para a cozinha').click(); await a.ver('Pedido enviado!'); await a.semSobra();
+  await a.botao('Enviar para a cozinha').click(); await a.ver('Pedido enviado!'); await a.botao('Não imprimir').click(); await a.semSobra();
   const [v] = await a.admin('GET', '/entregas');
   assert.equal(v.tipo, 'retirada'); assert.equal(v.total, 3400);
   // Retirada: não pede endereço. Um nome sem cadastro também já vem preenchido.

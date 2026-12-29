@@ -93,7 +93,7 @@ function criarImpressao(banco, avisar) {
   let imprimir = null; // função do Electron: (impressora, html, largura) => Promise
   let trabalhando = false;
 
-  const tituloVenda = (v, cfg) => ({ mesa: `${cfg.palavra_mesa} ${v.mesa}`, balcao: `Balcão ${v.id}`, entrega: `Entrega ${v.id}`, retirada: `Retirada ${v.id}` })[v.tipo]
+  const tituloVenda = (v, cfg) => ({ mesa: `${cfg.palavra_mesa} ${[v.mesa, ...(v.juntas || [])].join(' + ')}`, balcao: `Balcão ${v.id}`, entrega: `Entrega ${v.id}`, retirada: `Retirada ${v.id}` })[v.tipo]
     + (v.canal ? ` (${v.canal} ${v.externo_numero})` : '');
 
   function enfileirar(titulo, impressora, linhas, largura = 80, gaveta = false) {
@@ -116,10 +116,10 @@ function criarImpressao(banco, avisar) {
         try {
           const linhas = JSON.parse(p.conteudo), gaveta = !!p.abrir_gaveta;
           if (ehRede(p.impressora)) { // impressora ligada no cabo de rede: falamos direto com ela
-            await enviarRede(p.impressora, paraEscPos(linhas, { largura: p.largura, gaveta, semAcento: banco.config().rede_sem_acento === '1' }));
+            await enviarRede(p.impressora, !linhas.length ? GAVETA : paraEscPos(linhas, { largura: p.largura, gaveta, semAcento: banco.config().rede_sem_acento === '1' }));
           } else {
             if (!imprimir) throw new Error('A impressão só funciona no computador principal, com o programa aberto.');
-            await imprimir(p.impressora, paraHtml(linhas, p.largura), p.largura, gaveta);
+            await imprimir(p.impressora, linhas.length ? paraHtml(linhas, p.largura) : '', p.largura, gaveta);
           }
         } catch (e) { status = 'erro'; erro = String(e.message || e).slice(0, 200); }
         banco.executar('UPDATE impressoes SET status = ?, erro = ? WHERE id = ?', status, erro, p.id);
@@ -172,7 +172,11 @@ function criarImpressao(banco, avisar) {
     if (!rua) return null;
     const busca = [rua, v.bairro, [cfg.mapa_cidade, cfg.mapa_uf].filter(Boolean).join(' - ')].filter(Boolean).join(', ');
     // Sem acentos o código fica menor e mais fácil de ler
-    const { size, data } = QRCode.create(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(semAcentos(busca)).replace(/%20/g, '+')}`, { errorCorrectionLevel: 'L' }).modules;
+    return qrCode(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(semAcentos(busca)).replace(/%20/g, '+')}`, 'L');
+  }
+  // Transforma um texto em QR Code, no formato de desenho do papel (telas/papel.js)
+  function qrCode(texto, correcao) {
+    const { size, data } = QRCode.create(texto, { errorCorrectionLevel: correcao }).modules;
     const passo = Math.ceil(size / 8), bits = Buffer.alloc(passo * size);
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (data[y * size + x]) bits[y * passo + (x >> 3)] |= 128 >> (x & 7);
     return { l: size, a: size, bits: bits.toString('base64') };
@@ -195,6 +199,7 @@ function criarImpressao(banco, avisar) {
     if (entrega) {
       const { rua, endereco, ref } = separarEndereco(v), forma = v.pagamento_previsto ? ` EM ${v.pagamento_previsto.toUpperCase()}` : '';
       Object.assign(dados, { cliente: v.cliente?.nome, fone: telefone(v.cliente?.telefone), endereco, bairro: v.bairro && (/^bairro\b/i.test(v.bairro) ? v.bairro : `Bairro ${v.bairro}`), ref, mapa: codigoMapa(rua, v, cfg),
+        codigo: qrCode(`MC-PEDIDO:${v.id}`, 'M'), // o aplicativo do motoboy lê este texto. Só o número: nada do cliente
         cobrar: v.falta > 0 ? `COBRAR ${reais(v.falta)}${forma}` : 'JÁ ESTÁ PAGO', troco: troco && `LEVAR TROCO DE ${reais(troco)}` });
     } else {
       const voltou = v.pagamentos.reduce((s, p) => s + p.troco, 0), retirada = v.tipo === 'retirada';
@@ -208,6 +213,10 @@ function criarImpressao(banco, avisar) {
     const cfg = banco.config();
     enfileirar(`Conta: ${tituloVenda(v, cfg)}`, cfg.impressora_caixa, linhasConta(v), cfg.largura_papel, gaveta);
   }
+  // Só abre a gaveta, sem papel: usado quando a nota aparece na tela antes de imprimir
+  const abrirGaveta = () => { const cfg = banco.config(); enfileirar('Gaveta de dinheiro', cfg.impressora_caixa, [], cfg.largura_papel, true); };
+  // A nota como ela vai sair, para mostrar na tela
+  const verConta = (v) => ({ linhas: linhasConta(v), largura: Number(banco.config().largura_papel) });
   // Mesma conta, pronta para a impressora do aparelho Android (o APK envia por Bluetooth)
   const contaEscPos = (v, largura) => paraEscPos(linhasConta(v), { largura, semAcento: banco.config().rede_sem_acento === '1' });
 
@@ -224,7 +233,7 @@ function criarImpressao(banco, avisar) {
     return onde;
   }
 
-  return { testeModelo, pedido, cancelamento, conta, contaEscPos, teste, processar, definirImpressora: (fn) => { imprimir = fn; } };
+  return { testeModelo, pedido, cancelamento, conta, abrirGaveta, verConta, contaEscPos, teste, processar, definirImpressora: (fn) => { imprimir = fn; } };
 }
 
 module.exports = { criarImpressao, paraHtml, paraEscPos };

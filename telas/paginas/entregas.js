@@ -4,6 +4,7 @@
 import { html, useState, useEffect, api, useDados, useApp, pode, reais, hora, telefone, recado, Acao, Confirmar, Espera } from '/base.js';
 import { Icone } from '/icones.js';
 import { Receber } from '/paginas/receber.js';
+import { BotaoNota } from '/paginas/papel-na-tela.js';
 
 // Colunas da tela: [etapa, nome, nome curto para o celular, ícone, cor]. "Novos" são os que chegaram do aplicativo
 const COLUNAS = [
@@ -25,7 +26,7 @@ const ESTILO = `
 html.letra-enorme .entregas-linha .icone { display: none; } /* letra enorme: sobra mais lugar para o texto */
 .entregas-itens { border-top: 1px solid var(--fio); border-bottom: 1px solid var(--fio); padding: .5rem 0; }
 .entregas-motoboy { display: flex; gap: .45rem; align-items: center; border-radius: 10px; padding: .4rem .6rem; font-size: .92rem; font-weight: 600; line-height: 1.2; background: var(--azul-claro); color: #173F7A; } .entregas-motoboy.entregue { background: var(--cor-clara); color: var(--cor-escura); } .entregas-motoboy.voltou { background: var(--vermelho-claro); color: #7E1712; }
-.entregas-mais { display: flex; flex-wrap: wrap; gap: .5rem; } .entregas-mais .botao { flex: 1 1 8rem; font-size: .95rem; padding: .3rem .5rem; min-height: 48px; }
+.entregas-mais { display: flex; flex-wrap: wrap; gap: .5rem; } .entregas-mais > .botao { flex: 1 1 8rem; font-size: .95rem; padding: .3rem .5rem; min-height: 48px; }
 .entregas-abas { display: none; }
 @media (max-width: 760px) {
   .entregas-quadro, .entregas-quadro.sem-novos { grid-template-columns: minmax(0, 1fr); padding: 0; } .entregas-coluna { display: none; background: none; border-radius: 0; } .entregas-coluna.vendo { display: flex; } .entregas-coluna > h2 { display: none; } .entregas-lista { padding: .2rem .9rem 1rem; }
@@ -107,7 +108,8 @@ function Pedido({ v, acoes }) {
     ${etapa === 'novo' && html`<${Acao} classe="largo" style="min-height:48px" fazer=${() => acoes.andar(v, 'cozinha')}>Aceitar pedido<//>`}
     ${etapa === 'cozinha' && !retirada && html`<${Acao} classe="largo" style="min-height:48px" fazer=${() => acoes.andar(v, 'rua')}>Saiu para entrega<//>`}
     ${entregaAgora && html`<${Acao} classe="largo" style="min-height:48px" fazer=${() => acoes.entregar(v)}>${v.falta > 0 ? 'Receber e entregar' : retirada ? 'Cliente buscou' : 'Foi entregue'}<//>`}
-    ${(receberJa || podeCancelar) && html`<div class="entregas-mais">
+    ${(etapa !== 'novo' || podeCancelar) && html`<div class="entregas-mais">
+      ${etapa !== 'novo' && html`<${BotaoNota} vendaId=${v.id} nome="Imprimir a nota" />`}
       ${receberJa && html`<button type="button" class="botao claro" onClick=${() => acoes.receber(v)}>Já pagou? Receber agora</button>`}
       ${podeCancelar && html`<button type="button" class="botao perigo" onClick=${() => acoes.cancelar(v)}>Cancelar pedido</button>`}</div>`}
     ${v.canal && html`<p class="suave" style="font-size:.92rem">Para cancelar, use o aplicativo ${v.canal}.</p>`}

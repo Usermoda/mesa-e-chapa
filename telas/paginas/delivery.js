@@ -5,6 +5,7 @@
 // =====================================================================
 import { html, useState, useEffect, useRef, api, novaChave, useDados, useApp, reais, centavos, telefone, recado, Acao, Campo, CampoDinheiro, Espera } from '/base.js';
 import { Icone } from '/icones.js';
+import { VerNota } from '/paginas/papel-na-tela.js';
 import { useCarrinho, EscolherItens, ConferirItens } from '/paginas/cardapio.js';
 import { useBuscaClientes, CampoBusca, ListaClientes, JanelaCadastro, enderecoEmLinha, pareceTelefone, soTelefone } from '/paginas/clientes.js';
 
@@ -43,11 +44,13 @@ export function Delivery() {
     <span style="display:grid;place-items:center;width:4rem;height:4rem;border-radius:50%;background:var(--cor-clara);color:var(--cor-escura)"><${Icone} nome="certo" t="2.2" /></span>
     <h1>Pedido enviado!</h1><p>Pedido ${enviado.id}. A cozinha já recebeu.</p><p class="total">${reais(enviado.total)}</p>
     <button type="button" class="botao grande largo" onClick=${() => mudarEnviado(null)}>Fazer outro pedido</button>
-    <button type="button" class="botao claro grande largo" onClick=${() => ir('entregas')}><${Icone} nome="moto" />Ver as entregas</button></div></div></div>`;
+    <button type="button" class="botao claro grande largo" onClick=${() => ir('entregas')}><${Icone} nome="moto" />Ver as entregas</button></div></div>
+    ${enviado.nota && html`<${VerNota} vendaId=${enviado.id} fechar=${() => mudarEnviado({ ...enviado, nota: false })} />`}</div>`;
   return html`<${Pedido} key=${vez} cardapio=${cardapio} pronto=${mudarEnviado} limpar=${() => mudarVez(vez + 1)} />`;
 }
 
 function Pedido({ cardapio, pronto, limpar }) {
+  const { config } = useApp();
   const pequena = useTelaPequena();
   const carrinho = useCarrinho(), busca = useBuscaClientes();
   const [passo, mudarPasso] = useState('cliente');  // 'cliente' | 'itens' | 'conferir' (este só no celular)
@@ -95,13 +98,13 @@ function Pedido({ cardapio, pronto, limpar }) {
   };
 
   const enviar = async () => {
-    const pedido = { tipo, cliente_id: cliente.id, ...(endereco ? { endereco_id: endereco.id } : {}), forma_id: forma.id, troco_para: trocoPara, recado: recadoCozinha, itens: carrinho.paraEnviar() };
+    const pedido = { tipo, cliente_id: cliente.id, ...(endereco ? { endereco_id: endereco.id } : {}), forma_id: forma.id, troco_para: trocoPara, recado: recadoCozinha, itens: carrinho.paraEnviar(), ...(config.ver_nota === '1' && { ver_nota: true }) }; // ver_nota: mostra a nota na tela em vez de imprimir direto
     // Mesmo pedido, mesma chave: se a rede falhar e a pessoa tentar de novo, não sai repetido
     const conteudo = JSON.stringify(pedido);
     if (envio.current.conteudo !== conteudo) envio.current = { conteudo, chave: novaChave() };
     const venda = await api('/vendas', { chave: envio.current.chave, ...pedido });
     recado('Pedido enviado.'); // toma o lugar de um aviso de erro que ainda esteja na tela
-    limpar(); pronto(venda);
+    limpar(); pronto({ ...venda, nota: pedido.ver_nota });
   };
 
   // ---------- O que aparece agora ----------

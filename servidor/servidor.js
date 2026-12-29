@@ -64,7 +64,7 @@ const AJUSTES = {
   cor: (v) => { exigir(/^#[0-9a-f]{6}$/i.test(v), 'Cor inválida.'); return v; }, letra: (v) => { exigir(['normal', 'grande', 'enorme'].includes(v), 'Tamanho inválido.'); return v; },
   logo: (v) => { exigir(v === '' || (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length < 700_000), 'Use uma imagem PNG ou JPG de até 500 KB.'); return v; },
   qtd_mesas: numero('Mesas', 1, 300), servico_pct: numero('Serviço', 0, 30), desconto_max: numero('Desconto', 0, 100), avisar_retirada: numero('Aviso de retirada', 0, 100_000_000),
-  usa_mesas: liga, usa_balcao: liga, usa_delivery: liga, pedir_inicial: liga, comprovante_auto: liga, abrir_gaveta: liga, fechamento_cego: liga, rede_sem_acento: liga, estoque_bloquear: liga,
+  usa_mesas: liga, usa_balcao: liga, usa_delivery: liga, pedir_inicial: liga, comprovante_auto: liga, ver_nota: liga, abrir_gaveta: liga, fechamento_cego: liga, rede_sem_acento: liga, estoque_bloquear: liga,
   impressora_caixa: impressoraValida, largura_papel: (v) => { exigir(v === '58' || v === '80', 'Largura inválida.'); return v; }, rodape_cupom: t('Mensagem no fim', 200, false),
   origem_rua: t('Rua do restaurante', 120, false), origem_numero: t('Número do restaurante', 20, false), origem_bairro: t('Bairro do restaurante', 80, false),
   fiscal_preparar: liga, fiscal_pedir_cpf: liga, cnpj: t('CNPJ', 20, false), razao_social: t('Razão social', 120, false), inscricao_estadual: t('Inscrição estadual', 20, false),
@@ -177,7 +177,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
 
   function configPublica() {
     const c = banco.config();
-    return Object.fromEntries(['nome_programa', 'nome_restaurante', 'logo', 'cor', 'letra', 'palavra_mesa', 'qtd_mesas', 'usa_mesas', 'usa_balcao', 'usa_delivery', 'servico_pct', 'pedir_inicial', 'fechamento_cego', 'avisar_retirada', 'fiscal_pedir_cpf', 'estoque_bloquear'].map((k) => [k, c[k]]));
+    return Object.fromEntries(['nome_programa', 'nome_restaurante', 'logo', 'cor', 'letra', 'palavra_mesa', 'qtd_mesas', 'usa_mesas', 'usa_balcao', 'usa_delivery', 'servico_pct', 'pedir_inicial', 'fechamento_cego', 'avisar_retirada', 'fiscal_pedir_cpf', 'estoque_bloquear', 'comprovante_auto', 'ver_nota'].map((k) => [k, c[k]]));
   }
 
   // ---------- Primeira configuração ----------
@@ -296,6 +296,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     ['POST', '/api/vendas/:n/servico', 2, ({ p, corpo }) => vendas.servico(p[0], !!corpo.cobrar)],
     ['POST', '/api/vendas/:n/desconto', 2, ({ p, corpo, eu }) => vendas.desconto(p[0], corpo.valor, eu)],
     ['POST', '/api/vendas/:n/imprimir', 2, ({ p }) => { impressao.conta(vendas.ler(p[0])); return { ok: true }; }],
+    ['GET', '/api/vendas/:n/nota', 2, ({ p }) => impressao.verConta(vendas.ler(p[0]))],
     ['GET', '/api/vendas/:n/cupom', 2, ({ p, busca }) => ({ dados: impressao.contaEscPos(vendas.ler(p[0]), busca.get('largura') === '80' ? 80 : 58).toString('base64') })],
     ['POST', '/api/vendas/:n/itens/:n/cancelar', 2, ({ p, corpo, eu }) => vendas.cancelarItem(p[0], p[1], corpo.motivo, eu)],
     ['POST', '/api/vendas/:n/cancelar', 3, ({ p, corpo, eu }) => vendas.cancelar(p[0], corpo.motivo, eu)],
