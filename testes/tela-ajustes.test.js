@@ -1,7 +1,7 @@
 // Testa no navegador a tela Ajustes
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { abrir } = require('./apoio');
+const { abrir, SENHAS } = require('./apoio');
 
 // Fotos das telas, só quando a variável FOTOS diz em que pasta guardar
 const foto = async (p, nome) => { if (process.env.FOTOS) { await p.waitForTimeout(150); await p.screenshot({ path: `${process.env.FOTOS}/v2-${nome}.png` }); } };
@@ -21,9 +21,9 @@ const menuAjustes = (p) => p.getByRole('navigation', { name: 'Assuntos dos ajust
 const janela = (p) => p.locator('dialog').last();
 // Um gestor já com a senha criada
 async function gestor(a, contexto) {
-  const { nome, pin } = await a.admin('POST', '/usuarios', { nome: 'Gestora Exemplo', papel: 'gestor' });
-  const id = (await a.admin('GET', '/ajustes')).funcionarios.find((f) => f.nome === nome).id, pedir = (rota, data) => contexto.request.post(a.url + '/api' + rota, { data });
-  assert.ok((await pedir('/entrar', { id, pin })).ok()); assert.ok((await pedir('/minha-senha', { pin: '4444' })).ok());
+  const { usuario, senha } = await a.admin('POST', '/usuarios', { nome: 'Gestora Exemplo', papel: 'gestor' });
+  const pedir = (rota, data) => contexto.request.post(a.url + '/api' + rota, { data });
+  assert.ok((await pedir('/entrar', { usuario, senha })).ok()); assert.ok((await pedir('/minha-senha', { senha: 'panela azul 44' })).ok());
 }
 
 test('restaurante: salva só o que mudou, guarda o que falta salvar e mostra erro', async () => {
@@ -92,7 +92,7 @@ test('só do Admin: usuários, aplicativos, nota, cópia e sobre', async () => {
   try {
     await ir(p, 'ajustes/usuarios'); await botao(p, 'Novo usuário').click(); await botao(p, 'Salvar').click(); await janela(p).getByText('Preencha: Nome.').waitFor();
     await janela(p).getByLabel(/^Nome/).fill('Pessoa Exemplo'); await p.getByLabel('Tipo').selectOption('gestor'); await botao(p, 'Salvar').click(); await p.getByText('Esta senha aparece só agora').waitFor();
-    const pin = await p.locator('dialog .total').textContent(); assert.match(pin, /^\d{4}$/); await foto(p, 'ajustes-senha-provisoria'); await botao(p, 'Já anotei').click(); assert.equal(await p.getByText(pin, { exact: true }).count(), 0);
+    const pin = await p.locator('dialog .total').textContent(); assert.match(pin, /^\d{6}$/); await foto(p, 'ajustes-senha-provisoria'); await botao(p, 'Já anotei').click(); assert.equal(await p.getByText(pin, { exact: true }).count(), 0);
     await botao(p, 'Mudar Garçom').click(); await botao(p, 'Esqueceu a senha: criar outra').click(); await janela(p).getByRole('button', { name: 'Criar outra senha' }).click(); await p.getByText('Senha de Garçom').waitFor(); await botao(p, 'Já anotei').click();
     await botao(p, 'Mudar Pessoa Exemplo').click(); await botao(p, 'Apagar').click(); await janela(p).getByRole('button', { name: 'Apagar', exact: true }).click(); await p.locator('.recado', { hasText: 'Apagado' }).waitFor(); assert.equal(await p.getByText('Pessoa Exemplo').count(), 0); await foto(p, 'ajustes-usuarios');
     await botao(p, 'Mudar Admin').click(); await janela(p).getByLabel(/^Nome/).fill('Dona Exemplo'); await botao(p, 'Salvar').click(); await p.getByRole('button', { name: /^Sair\. Você é Dona Exemplo/ }).waitFor();
@@ -109,8 +109,8 @@ test('só do Admin: usuários, aplicativos, nota, cópia e sobre', async () => {
     await ir(p, 'ajustes/celulares'); await p.getByText('Usar no celular', { exact: true }).waitFor(); await botao(p, 'Liberar no Windows').click(); await p.getByText('Só funciona no Windows.').waitFor(); await foto(p, 'ajustes-celulares');
     await ir(p, 'ajustes/sobre'); await p.getByText('Uso liberado').waitFor(); await p.getByText('A atualização só funciona no programa instalado.').waitFor(); await foto(p, 'ajustes-sobre');
     await botao(p, 'Programas de terceiros usados aqui').click(); await janela(p).getByText('MIT').first().waitFor(); await botao(p, 'Fechar').click();
-    await botao(p, 'Mudar minha senha').click(); await p.getByLabel('Senha nova').fill('5678'); await p.getByLabel('Digite de novo').fill('5679'); await botao(p, 'Mudar a senha').click(); await janela(p).getByText('estão diferentes').waitFor();
-    await p.getByLabel('Digite de novo').fill('5678'); await botao(p, 'Mudar a senha').click(); await p.getByText('Senha mudada').waitFor(); await ir(p, 'ajustes/usuarios'); await botao(p, 'Novo usuário').waitFor();
+    await botao(p, 'Mudar minha senha').click(); await p.getByLabel('Senha atual', { exact: true }).fill('errada'); await p.getByLabel(/^Senha nova/).fill('panela verde 1'); await p.getByLabel('Digite de novo', { exact: true }).fill('panela verde 2'); await botao(p, 'Mudar a senha').click(); await janela(p).getByText('não são iguais').waitFor();
+    await p.getByLabel('Digite de novo', { exact: true }).fill('panela verde 1'); await botao(p, 'Mudar a senha').click(); await janela(p).getByText('senha atual está errada').waitFor(); await p.getByLabel('Senha atual', { exact: true }).fill(SENHAS.admin); await botao(p, 'Mudar a senha').click(); await p.getByText('Senha mudada').waitFor(); await ir(p, 'ajustes/usuarios'); await botao(p, 'Novo usuário').waitFor();
     assert.deepEqual(a.erros, []);
   } finally { await a.fechar(); }
 });

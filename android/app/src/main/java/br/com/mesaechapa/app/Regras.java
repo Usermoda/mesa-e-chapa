@@ -9,20 +9,31 @@ final class Regras {
     static final int CHROME_MINIMO = 111;
 
     private static final Pattern ENDERECO = Pattern.compile("^(?:http://)?([a-z0-9.]+)(?::(\\d{1,5}))?(?:[/?#].*)?$");
+    // Endereço do túnel: sempre https, com nome de site e mais nada (sem porta, sem usuário@)
+    private static final Pattern ONLINE = Pattern.compile("^https://((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z][a-z0-9-]*[a-z0-9])(?:/.*)?$");
     private static final Pattern CHROME = Pattern.compile("Chrome/(\\d{1,6})");
 
     private Regras() { }
 
-    /** "192.168.0.10" vira "http://192.168.0.10:8090". Devolve null se não for da rede do restaurante. */
+    /** "192.168.0.10" vira "http://192.168.0.10:8090". Um endereço https da internet fica como está. Devolve null se não servir. */
     static String normalizar(String digitado) {
         if (digitado == null) return null;
-        Matcher m = ENDERECO.matcher(digitado.trim().toLowerCase(java.util.Locale.ROOT));
+        String limpo = digitado.trim().toLowerCase(java.util.Locale.ROOT);
+        Matcher online = ONLINE.matcher(limpo);
+        if (online.matches()) return "https://" + online.group(1);
+        Matcher m = ENDERECO.matcher(limpo);
         if (!m.matches() || !redePrivada(m.group(1))) return null;
         int porta = m.group(2) == null ? PORTA : Integer.parseInt(m.group(2));
         if (porta < 1 || porta > 65535) return null;
         // O navegador esconde a porta 80, então guardamos do mesmo jeito que ele mostra
         return "http://" + m.group(1) + (porta == 80 ? "" : ":" + porta);
     }
+
+    /** Endereço da internet (túnel do restaurante), e não da rede local? */
+    static boolean pelaInternet(String origem) { return origem != null && origem.startsWith("https://"); }
+
+    /** Para mostrar à pessoa: sem o http:// ou https:// */
+    static String semProtocolo(String origem) { return origem.replaceFirst("^https?://", ""); }
 
     /** Só 10.x.x.x, 172.16 a 172.31, 192.168.x.x e o próprio aparelho. */
     static boolean redePrivada(String maquina) {

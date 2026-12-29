@@ -7,11 +7,13 @@
 const { DatabaseSync } = require('node:sqlite');
 const fs = require('node:fs');
 const path = require('node:path');
+const { usuarioLivre } = require('./acesso');
 const MARCA = require('../marca.json'); // nome e cor do programa, num lugar só
 
 // Cada item desta lista é uma "migração": um passo que evolui o banco.
 // Para mudar o banco no futuro, ACRESCENTE um item no fim. Nunca edite os antigos,
 // porque eles já rodaram nos computadores dos clientes.
+// Um passo é um texto SQL ou, quando precisa de cálculo, uma função que recebe o banco.
 const MIGRACOES = [
   `
   -- Configurações gerais (nome, cor, quantidade de mesas...)
@@ -183,6 +185,16 @@ const MIGRACOES = [
     forma_id INTEGER REFERENCES formas_pagamento(id), motivo TEXT NOT NULL DEFAULT '');
   CREATE INDEX entregas_do_motoboy ON entregas_motoboy (funcionario_id, resultado);
   `,
+  // Versão 0.5: entrar com usuário e senha. Ninguém perde o acesso: o usuário sai do nome da pessoa,
+  // a senha antiga ainda serve para entrar e, logo depois, cada um cria a senha nova.
+  (db) => {
+    db.exec("ALTER TABLE funcionarios ADD COLUMN usuario TEXT NOT NULL DEFAULT ''");
+    const usados = new Set(), gravar = db.prepare('UPDATE funcionarios SET usuario = ?, trocar_pin = 1 WHERE id = ?');
+    for (const f of db.prepare('SELECT id, nome FROM funcionarios WHERE ativo = 1 ORDER BY id').all()) {
+      const u = usuarioLivre(f.nome, (x) => usados.has(x)); usados.add(u); gravar.run(u, f.id);
+    }
+    db.exec('CREATE UNIQUE INDEX usuario_unico ON funcionarios (usuario) WHERE ativo = 1');
+  },
 ];
 
 // Valores usados enquanto a pessoa não personaliza
@@ -195,6 +207,8 @@ const CONFIG_PADRAO = {
   modelo_balcao: '', modelo_cozinha: '', modelo_motoboy: '', logo_papel: '',
   // Ajustes do caixa
   pedir_inicial: '1', comprovante_auto: '1', abrir_gaveta: '0', fechamento_cego: '1', desconto_max: '5', avisar_retirada: '50000',
+  // Endereço do túnel, para usar pela internet. Vazio = só na rede do restaurante
+  endereco_online: '',
   // Cópia de segurança fora do computador
   pasta_copia: '',
   estoque_bloquear: '1', // 1 = não deixa vender produto controlado que acabou
@@ -265,7 +279,7 @@ function abrirBanco(arquivo) {
   db.exec('PRAGMA foreign_keys = OFF');
   for (let i = atual; i < MIGRACOES.length; i++) {
     banco.transacao(() => {
-      db.exec(MIGRACOES[i]);
+      if (typeof MIGRACOES[i] === 'function') MIGRACOES[i](db); else db.exec(MIGRACOES[i]);
       if (db.prepare('PRAGMA foreign_key_check').all().length) throw new Error('A atualização do banco falhou na conferência. Nada foi mudado.');
       db.exec(`PRAGMA user_version = ${i + 1}`);
     });

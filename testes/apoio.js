@@ -5,7 +5,8 @@ const { chromium } = require('playwright-core');
 const fs = require('node:fs');
 const { criarServidor } = require('../servidor/servidor');
 const { ibgeFalso, CIDADE } = require('./ibge-falso');
-const SENHAS = { admin: '1234', atendente: '2222', garcom: '3333', motoboy: '4444' }; // senhas só deste teste
+const SENHAS = { admin: 'panela azul 11', atendente: 'panela azul 22', garcom: 'panela azul 33', motoboy: 'panela azul 44' }; // senhas só deste teste
+const USUARIOS = { admin: 'admin', atendente: 'vendedor', garcom: 'garcom', motoboy: 'motoboy' };
 async function abrir({ papel = 'admin', largura = 1280, altura = 800, instalar = true, movimento = true, sistema = {} } = {}) {
   const s = criarServidor({ arquivoBanco: ':memory:', porta: 0, sistema: { impressoras: async () => ['Térmica Caixa', 'Térmica Cozinha'], mapa: { buscar: ibgeFalso() }, ...sistema } });
   s.impressao.definirImpressora(async () => {});
@@ -15,10 +16,10 @@ async function abrir({ papel = 'admin', largura = 1280, altura = 800, instalar =
     const c = r.headers.get('set-cookie'); if (c) cookie = c.split(';')[0]; const j = await r.json(); if (!r.ok) throw new Error(`${metodo} ${rota}: ${j.erro}`); return j; }; };
   const admin = await cliente();
   if (instalar) {
-    const { provisorias } = await admin('POST', '/instalar', { nome_restaurante: 'Lancheria Exemplo', qtd_mesas: 12, pin: SENHAS.admin, impressora_caixa: 'Térmica Caixa', impressora_cozinha: 'Térmica Cozinha', exemplo: true });
-    for (const [i, p] of provisorias.entries()) { const x = await cliente(); await x('POST', '/entrar', { id: i + 2, pin: p.pin }); await x('POST', '/minha-senha', { pin: i ? SENHAS.garcom : SENHAS.atendente }); }
+    const { provisorias } = await admin('POST', '/instalar', { nome_restaurante: 'Lancheria Exemplo', qtd_mesas: 12, senha: SENHAS.admin, impressora_caixa: 'Térmica Caixa', impressora_cozinha: 'Térmica Cozinha', exemplo: true });
+    for (const [i, p] of provisorias.entries()) { const x = await cliente(); await x('POST', '/entrar', { usuario: p.usuario, senha: p.senha }); await x('POST', '/minha-senha', { senha: i ? SENHAS.garcom : SENHAS.atendente }); }
     if (papel === 'motoboy') { // é o usuário 4, com o mapa da cidade inventada já baixado
-      const p = await admin('POST', '/usuarios', { nome: 'Motoboy', papel }), x = await cliente(); await x('POST', '/entrar', { id: 4, pin: p.pin }); await x('POST', '/minha-senha', { pin: SENHAS.motoboy });
+      const p = await admin('POST', '/usuarios', { nome: 'Motoboy', papel }), x = await cliente(); await x('POST', '/entrar', { usuario: p.usuario, senha: p.senha }); await x('POST', '/minha-senha', { senha: SENHAS.motoboy });
       await admin('POST', '/mapa/baixar', { uf: 'RS', codigo: CIDADE }); while (!(await admin('GET', '/mapa')).mapa) await new Promise((ok) => setTimeout(ok, 20)); await admin('POST', '/ajustes', { origem_rua: 'Rua do Centro', origem_numero: '10', origem_bairro: 'Centro' });
     }
     if (movimento) { // restaurante em funcionamento
@@ -36,8 +37,8 @@ async function abrir({ papel = 'admin', largura = 1280, altura = 800, instalar =
   const navegador = await chromium.launch({ executablePath: executavel, args: ['--no-sandbox'] });
   const contexto = await navegador.newContext({ viewport: { width: largura, height: altura }, locale: 'pt-BR' }); const pagina = await contexto.newPage(); const erros = [];
   pagina.on('pageerror', (e) => erros.push(e.message)); pagina.on('console', (m) => m.type() === 'error' && !/401|403|Failed to load resource/.test(m.text()) && erros.push(m.text()));
-  if (instalar && papel) { const r = await contexto.request.post(url + '/api/entrar', { data: { id: { admin: 1, atendente: 2, garcom: 3, motoboy: 4 }[papel], pin: SENHAS[papel] } }); if (!r.ok()) throw new Error(await r.text()); }
+  if (instalar && papel) { const r = await contexto.request.post(url + '/api/entrar', { data: { usuario: USUARIOS[papel], senha: SENHAS[papel] } }); if (!r.ok()) throw new Error(await r.text()); }
   await pagina.goto(url);
   return { url, pagina, admin, erros, servidor: s, fechar: async () => { await navegador.close(); await s.fechar(); } };
 }
-module.exports = { abrir, SENHAS };
+module.exports = { abrir, SENHAS, USUARIOS };

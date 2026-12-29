@@ -2,14 +2,14 @@
 // PRIMEIRA CONFIGURAÇÃO: 6 passos, um de cada vez
 // Nada é gravado até o fim do passo 5. O passo 6 já tem o Admin dentro.
 // =====================================================================
-import { html, useState, useEffect, useRef, useApp, useDados, api, Acao, Campo, Lista, Janela, Espera } from '/base.js';
+import { html, useState, useEffect, useRef, useApp, useDados, api, Acao, Campo, CampoUsuario, CampoSenha, REGRA_SENHA, problemaSenha, Lista, Janela, Espera } from '/base.js';
 import { Icone } from '/icones.js';
 
 // [nome curto, título, explicação]
 const PASSOS = [
   ['Computador', 'Este computador vai guardar tudo', 'Ele precisa ficar ligado enquanto o restaurante trabalha.'],
   ['Restaurante', 'Conte sobre o restaurante', 'Dá para mudar tudo isto depois.'],
-  ['Senha do Admin', 'Crie a senha do Admin', 'O Admin é quem manda no sistema. Guarde bem esta senha.'],
+  ['Acesso do Admin', 'Crie o acesso do Admin', 'O Admin é quem manda no sistema. Guarde bem o usuário e a senha.'],
   ['Impressoras', 'Escolha as impressoras', 'Se ainda não tem, pode continuar sem elas.'],
   ['Cardápio', 'Como quer começar?', 'Depois você muda o cardápio em Ajustes.'],
   ['Celulares', 'Conecte os celulares', 'Um código coloca o sistema em cada celular.'],
@@ -53,7 +53,7 @@ export function Instalacao() {
   const [provisorias, mudarProvisorias] = useState(null); // só existem na memória desta tela
   const [restaurar, abrirRestaurar] = useState(false);
   // Tudo que a pessoa digita fica aqui. Por isso voltar um passo não apaga nada.
-  const [d, mudarD] = useState({ aceite: false, nome: '', mesas: '', pin: '', pin2: '', caixa: '', caixaIp: '', cozinha: '', cozinhaIp: '', exemplo: true });
+  const [d, mudarD] = useState({ aceite: false, nome: '', mesas: '', usuario: 'admin', senha: '', senha2: '', caixa: '', caixaIp: '', cozinha: '', cozinhaIp: '', exemplo: true });
   const poe = (campo) => (valor) => { mudarErro(''); mudarD((x) => ({ ...x, [campo]: valor })); }; // ao corrigir, o erro some
 
   const noFim = inicio.configurado || !!provisorias;
@@ -81,7 +81,7 @@ export function Instalacao() {
     if (problema) return;
     if (n < 5) return mudarPasso(n + 1);
     try {
-      const r = await api('/instalar', { aceite: d.aceite ? inicio.termos : undefined, nome_restaurante: d.nome.trim(), qtd_mesas: Number(d.mesas), pin: d.pin,
+      const r = await api('/instalar', { aceite: d.aceite ? inicio.termos : undefined, nome_restaurante: d.nome.trim(), qtd_mesas: Number(d.mesas), usuario: d.usuario, senha: d.senha,
         impressora_caixa: impressora(d.caixa, d.caixaIp), impressora_cozinha: impressora(d.cozinha, d.cozinhaIp), exemplo: d.exemplo });
       mudarProvisorias(r.provisorias);
       ir('celulares-prontos'); // o app.js mantém esta tela aberta enquanto o endereço for este
@@ -124,8 +124,7 @@ function conferir(n, d, termos) {
   if (n === 1 && termos && !d.aceite) return 'Para continuar, marque que você leu e aceita os termos de uso.';
   if (n === 2 && !d.nome.trim()) return 'Escreva o nome do restaurante.';
   if (n === 2 && !(/^\d+$/.test(d.mesas) && +d.mesas >= 1 && +d.mesas <= 300)) return 'Escreva quantas mesas tem, de 1 a 300.';
-  if (n === 3 && !/^\d{4,8}$/.test(d.pin)) return 'A senha precisa ter de 4 a 8 números, sem letras.';
-  if (n === 3 && d.pin !== d.pin2) return 'As duas senhas não são iguais. Digite de novo.';
+  if (n === 3) return d.usuario.trim().length < 2 ? 'Escolha o usuário do Admin.' : problemaSenha(d.senha, d.senha2);
   if (n === 4 && d.caixa === NA_REDE && !ipCerto(d.caixaIp)) return 'Confira o endereço da impressora do caixa. Exemplo: 192.168.0.50';
   if (n === 4 && d.cozinha === NA_REDE && !ipCerto(d.cozinhaIp)) return 'Confira o endereço da impressora da cozinha. Exemplo: 192.168.0.50';
   return '';
@@ -163,13 +162,8 @@ function Restaurar({ fechar }) {
 }
 
 // ---------- Passo 3 ----------
-function SenhaAdmin({ d, poe }) {
-  const [ver, mudarVer] = useState(false);
-  const jeito = { type: ver ? 'text' : 'password', inputmode: 'numeric', maxlength: '8', autocomplete: 'new-password' };
-  return html`<div class="cartao coluna"><div class="instalacao-dois"><${Campo} nome="Senha de 4 a 8 números" valor=${d.pin} mudar=${poe('pin')} ...${jeito} />
-    <${Campo} nome="Digite a senha de novo" valor=${d.pin2} mudar=${poe('pin2')} ...${jeito} /></div>
-    <div><button type="button" class="escolha" aria-pressed=${ver} onClick=${() => mudarVer(!ver)}>Mostrar os números</button></div></div>`;
-}
+const SenhaAdmin = ({ d, poe }) => html`<div class="cartao coluna"><${CampoUsuario} nome="Usuário do Admin" ajuda="É o que você digita para entrar. Pode ser o seu nome." valor=${d.usuario} mudar=${poe('usuario')} />
+  <div class="instalacao-dois"><${CampoSenha} nome="Senha" ajuda=${REGRA_SENHA} valor=${d.senha} mudar=${poe('senha')} /><${CampoSenha} nome="Digite a senha de novo" valor=${d.senha2} mudar=${poe('senha2')} /></div></div>`;
 
 // ---------- Passo 4 ----------
 function Impressoras({ d, poe }) {
@@ -194,12 +188,12 @@ function Celulares({ provisorias }) {
   const concluir = async () => { ir(''); await recarregarTudo(); };
   return html`<div class="tela-meio"><div class="coluna"><div class="instalacao-dois">
     ${provisorias && html`<section class="cartao coluna" aria-label="Senhas provisórias"><h3>Anote estas senhas</h3>
-      <div class="linha quebra" style="gap:.6rem 2rem">${provisorias.map((p) => html`<div><div class="suave forte">${p.nome}</div><div class="instalacao-pin">${p.pin}</div></div>`)}</div>
-      <p>Cada um usa a sua para entrar a primeira vez e depois cria a própria senha.</p>
+      <div class="linha quebra" style="gap:.6rem 2rem">${provisorias.map((p) => html`<div><div class="suave forte">Usuário: <b>${p.usuario}</b></div><div class="instalacao-pin">${p.senha}</div></div>`)}</div>
+      <p>Servem só para entrar a primeira vez. Depois, cada um escolhe o seu usuário e a sua senha.</p>
       <p class="aviso">Elas aparecem só agora. Se perder, o Admin gera outra em Ajustes.</p></section>`}
     <section class="cartao coluna" aria-label="Conectar os celulares">
       ${!dados ? html`<${Espera} erro=${erro} />` : dados.qr ? html`<div class="linha quebra" style="gap:1rem;align-items:flex-start"><img class="instalacao-qr" src=${dados.qr} alt="QR code para abrir o sistema no celular" />
-        <ol class="instalacao-meio-lista cresce" style="flex-basis:11rem"><li>Ligue o celular no Wi-Fi do restaurante.</li><li>Aponte a câmera para o quadrado.</li><li>${dados.apk ? 'Baixe o aplicativo e toque em “Já instalei, abrir agora”.' : 'Toque em “Usar no navegador”.'}</li><li>Toque no seu nome e digite a senha.</li></ol></div>
+        <ol class="instalacao-meio-lista cresce" style="flex-basis:11rem"><li>Ligue o celular no Wi-Fi do restaurante.</li><li>Aponte a câmera para o quadrado.</li><li>${dados.apk ? 'Baixe o aplicativo e toque em “Já instalei, abrir agora”.' : 'Toque em “Usar no navegador”.'}</li><li>Digite o usuário e a senha.</li></ol></div>
         <p>Ou digite no navegador do celular: <b style="overflow-wrap:anywhere">${dados.enderecos[0]}/baixar</b></p>`
       : html`<p class="aviso">Este computador está sem rede. Ligue o Wi-Fi ou o cabo e procure de novo.</p><${Acao} classe="claro" fazer=${recarregar}>Procurar de novo<//>`}
       ${liberado ? html`<p class="forte" role="status">Pronto, os celulares estão liberados.</p>`

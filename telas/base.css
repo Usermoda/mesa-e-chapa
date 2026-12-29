@@ -60,6 +60,8 @@ b, strong { font-weight: 700; }
 .campo { display: flex; flex-direction: column; gap: .35rem; font-weight: 650; min-width: 0; }
 .campo small { font-weight: 450; color: var(--suave); font-size: .88rem; }
 .campo input, .campo select, .campo textarea { font: inherit; font-weight: 450; width: 100%; min-height: 2.9rem; padding: .45rem .8rem; border: 1.5px solid var(--campo); border-radius: var(--raio); background: #FFF; color: var(--texto); }
+.campo-senha { position: relative; min-width: 0; } .campo-senha input { padding-right: 7rem; } /* o botão Mostrar fica dentro do campo */
+.campo-senha .botao { position: absolute; right: .25rem; top: 1.85em; min-height: 2.4rem; padding: .2rem .7rem; font-size: .95rem; }
 .campo ::placeholder { color: #66736C; opacity: 1; }
 .campo :is(input, select, textarea):focus { outline: 3px solid var(--cor-clara); border-color: var(--cor); outline-offset: 0; }
 /* Campo de procurar, com a lupa dentro */

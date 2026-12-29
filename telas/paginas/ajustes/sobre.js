@@ -1,12 +1,12 @@
 // AJUSTES > SOBRE E MINHA SENHA
-import { html, useState, useEffect, useApp, useDados, api, recado, Acao, Campo, Janela } from '/base.js';
+import { html, useState, useEffect, useApp, useDados, api, recado, Acao, CampoUsuario, CampoSenha, REGRA_SENHA, problemaSenha, Janela } from '/base.js';
 import { Icone } from '/icones.js';
 import { Parte } from '/paginas/ajustes/comum.js';
 
 export function Sobre({ a }) {
   const { inicio, config } = useApp(), [aberta, abrir] = useState(false), [licencas, mostrar] = useState('');
   return html`<${Parte} a=${a}><div class="aj-blocos">
-      <div class="cartao coluna"><h3>Minha senha</h3><p>Você entrou como <b>${a.eu.nome}</b>.</p>
+      <div class="cartao coluna"><h3>Minha senha</h3><p>Você entrou como <b>${a.eu.nome}</b>. O seu usuário é <b>${a.eu.usuario}</b>.</p>
         <button type="button" class="botao" onClick=${() => abrir(true)}><${Icone} nome="cadeado" t="1.15" />Mudar minha senha</button></div>
       <div class="cartao coluna"><h3>${config.nome_programa}</h3><p>Versão ${inicio.versao}</p><p>Licença: ${inicio.licenca.texto}</p>
         <${Acao} classe="claro" fazer=${async () => {
@@ -26,17 +26,16 @@ function Atualizacao() {
 }
 
 function MinhaSenha({ fechar }) {
-  const [pin, mudar] = useState(''), [outra, repetir] = useState(''), [erro, porErro] = useState('');
+  const { eu, recarregarTudo } = useApp();
+  const [f, mudar] = useState({ usuario: eu.usuario, atual: '', senha: '', outra: '' }), [erro, porErro] = useState('');
+  const m = (campo) => (v) => mudar((x) => ({ ...x, [campo]: v }));
   const salvar = async () => {
-    porErro('');
-    try {
-      if (!/^\d{4,8}$/.test(pin)) throw new Error('A senha precisa ter de 4 a 8 números.');
-      if (pin !== outra) throw new Error('As duas senhas estão diferentes. Digite de novo.');
-      await api('/minha-senha', { pin }); recado('Senha mudada'); fechar();
-    } catch (e) { porErro(/provisória/.test(e.message) ? 'Escolha uma senha diferente da atual.' : e.message); }
+    const problema = f.atual ? problemaSenha(f.senha, f.outra) : 'Digite a sua senha atual.';
+    porErro(problema); if (problema) return;
+    try { await api('/minha-senha', { usuario: f.usuario, atual: f.atual, senha: f.senha }); await recarregarTudo(); recado('Senha mudada'); fechar(); } catch (e) { porErro(e.message); }
   };
-  const campo = { type: 'password', inputmode: 'numeric', autocomplete: 'new-password', maxlength: 8 };
   return html`<${Janela} titulo="Mudar minha senha" fechar=${fechar} pe=${html`
       ${erro && html`<p class="aviso erro" role="alert">${erro}</p>`}<${Acao} classe="grande largo" fazer=${salvar}>Mudar a senha<//>`}>
-    <${Campo} nome="Senha nova" ajuda="De 4 a 8 números." valor=${pin} mudar=${mudar} ...${campo} /><${Campo} nome="Digite de novo" valor=${outra} mudar=${repetir} ...${campo} /><//>`;
+    <${CampoUsuario} valor=${f.usuario} mudar=${m('usuario')} /><${CampoSenha} nome="Senha atual" valor=${f.atual} mudar=${m('atual')} autocomplete="current-password" />
+    <${CampoSenha} nome="Senha nova" ajuda=${REGRA_SENHA} valor=${f.senha} mudar=${m('senha')} /><${CampoSenha} nome="Digite de novo" valor=${f.outra} mudar=${m('outra')} /><//>`;
 }

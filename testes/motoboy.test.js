@@ -71,7 +71,7 @@ test('banco da versão 0.1.0 ganha o motoboy sem perder nada', () => {
   const antigo = require('../servidor/banco').MIGRACOES[0], d = new DatabaseSync(arq);
   d.exec(antigo); d.exec("PRAGMA user_version = 1; INSERT INTO funcionarios (id, nome, papel, pin_hash, trocar_pin) VALUES (1,'Admin','admin','x',0),(2,'Vendedor','atendente','y',1); INSERT INTO caixas (aberto_em, aberto_por, valor_inicial) VALUES ('2026-12-28 10:00:00', 2, 100)"); d.close();
   const s = criarServidor({ arquivoBanco: arq, porta: 0 });
-  assert.deepEqual(s.banco.todos('SELECT id, nome, papel, trocar_pin FROM funcionarios').map((x) => ({ ...x })), [{ id: 1, nome: 'Admin', papel: 'admin', trocar_pin: 0 }, { id: 2, nome: 'Vendedor', papel: 'atendente', trocar_pin: 1 }]);
+  assert.deepEqual(s.banco.todos('SELECT id, nome, usuario, papel, trocar_pin FROM funcionarios').map((x) => ({ ...x })), [{ id: 1, nome: 'Admin', usuario: 'admin', papel: 'admin', trocar_pin: 1 }, { id: 2, nome: 'Vendedor', usuario: 'vendedor', papel: 'atendente', trocar_pin: 1 }]);
   s.banco.executar("INSERT INTO funcionarios (nome, papel, pin_hash) VALUES ('M','motoboy','z')");
   assert.equal(s.banco.um('PRAGMA foreign_keys').foreign_keys, 1); assert.throws(() => s.banco.executar('DELETE FROM funcionarios WHERE id = 2'), /FOREIGN KEY/);
   s.mapa.fechar(); s.banco.fechar(); s.integracoes.parar(); fs.rmSync(pasta, { recursive: true });
@@ -164,9 +164,9 @@ test('aplicativo Android: guarda os arquivos da tela ao sair e solta ao terminar
 
 test('motoboy: só vê o que é dele, e dois não levam o mesmo pedido', async (t) => {
   const a = await iniciar(t);
-  const pessoa = async (id, pin) => { let cookie = ''; const x = async (metodo, rota, corpo) => { const r = await fetch(a.url + '/api' + rota, { method: metodo, headers: { ...(metodo === 'POST' ? { 'Content-Type': 'application/json' } : {}), cookie }, body: metodo === 'POST' ? JSON.stringify(corpo || {}) : undefined }); const c = r.headers.get('set-cookie'); if (c) cookie = c.split(';')[0]; return { s: r.status, j: await r.json() }; }; await x('POST', '/entrar', { id, pin }); return x; };
-  const m1 = await pessoa(4, SENHAS.motoboy), novo = await a.admin('POST', '/usuarios', { nome: 'Outro', papel: 'motoboy' }), m2 = await pessoa(5, novo.pin); await m2('POST', '/minha-senha', { pin: '5555' });
-  const garcom = await pessoa(3, SENHAS.garcom);
+  const pessoa = async (usuario, senha) => { let cookie = ''; const x = async (metodo, rota, corpo) => { const r = await fetch(a.url + '/api' + rota, { method: metodo, headers: { ...(metodo === 'POST' ? { 'Content-Type': 'application/json' } : {}), cookie }, body: metodo === 'POST' ? JSON.stringify(corpo || {}) : undefined }); const c = r.headers.get('set-cookie'); if (c) cookie = c.split(';')[0]; return { s: r.status, j: await r.json() }; }; await x('POST', '/entrar', { usuario, senha }); return x; };
+  const m1 = await pessoa('motoboy', SENHAS.motoboy), novo = await a.admin('POST', '/usuarios', { nome: 'Outro', papel: 'motoboy' }), m2 = await pessoa(novo.usuario, novo.senha); await m2('POST', '/minha-senha', { senha: 'panela azul 55' });
+  const garcom = await pessoa('garcom', SENHAS.garcom);
   for (const r of ['/mesas', '/cardapio', '/clientes', '/vendas/1', '/entregas', '/caixa', '/ajustes', '/mapa']) assert.equal((await m1('GET', r)).s, 403, r);
   assert.equal((await garcom('GET', '/motoboy')).s, 403);
   const v = await a.pedido('Rua do Centro', '100');
