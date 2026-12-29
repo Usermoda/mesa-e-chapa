@@ -6,10 +6,12 @@
 import { html, useState, useEffect, useRef } from '/base.js';
 import { Icone } from '/icones.js';
 import { pedir, usePagina } from '/publico/base.js';
+import { noApp } from '/publico/lugar.js';
 
 const IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const NO_ATALHO = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-const SEGURO = window.isSecureContext && 'serviceWorker' in navigator;
+// No aplicativo das lojas este caminho não existe: o aviso de lá é outro e ainda não foi feito. A tela toca enquanto estiver aberta.
+const SEGURO = !noApp && window.isSecureContext && 'serviceWorker' in navigator;
 const CONSEGUE = SEGURO && 'PushManager' in window && 'Notification' in window;
 
 const bytes = (t) => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));

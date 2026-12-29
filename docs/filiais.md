@@ -31,6 +31,7 @@ Tira as telas de venda e o aviso de pedido novo, e abre em Lojas ou Relatórios.
 - **Clientes não são enviados.** Só vão somas, então nenhum nome, telefone ou endereço de cliente sai da loja.
 - **Sem internet**, cada loja continua vendendo. Uma vez por dia a filial manda de novo os últimos 62 dias, o que cobre falhas e vendas canceladas depois.
 - **Usuários** são de cada loja.
+- **Aplicativo do cliente:** as lojas com cardápio online ligado aparecem juntas nele, e ele indica a mais perto. Vão só nome, endereço da loja e do cardápio. Cada loja precisa do próprio endereço na internet: veja [aplicativo-cliente.md](aplicativo-cliente.md).
 
 ## Segurança
 O código leva o endereço da matriz e uma chave sorteada de 256 bits. A matriz guarda só o hash, e a filial guarda a chave cifrada pelo Windows. **Gerar outro código** cancela o antigo na hora. Com a chave só dá para mandar os números daquela loja e ler o cardápio.

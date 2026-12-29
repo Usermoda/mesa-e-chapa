@@ -5,6 +5,7 @@
 import { html, render, useState, useEffect, useRef, useCallback, sobreCor } from '/base.js';
 import { Icone } from '/icones.js';
 import { pedir, lerGuardado, guardar, Pagina, usePagina, contas, useTaxaKm, WhatsApp, Horarios } from '/publico/base.js';
+import { noApp, trocar } from '/publico/lugar.js';
 import { Cardapio, Produto } from '/publico/cardapio.js';
 import { Onde, Conferir } from '/publico/pedido.js';
 import { Acompanhar, MeusPedidos, Privacidade } from '/publico/acompanhar.js';
@@ -63,7 +64,7 @@ function Desligado({ aviso }) {
     <div class="tela-meio coluna" style="justify-content:center"><div class="loja-aviso"><span class="loja-bola"><${Icone} nome="relogio" t="2" /></span><h2>Não estamos recebendo pedidos agora</h2>
       <p class="suave">${loja ? `${sacola.length ? 'Seu pedido continua guardado neste celular. ' : ''}Volte no nosso horário para pedir.` : aviso}</p></div>
       ${loja?.horarios && html`<${Horarios} lista=${loja.horarios} />`}</div>
-    <div class="tela-pe coluna"><${WhatsApp} classe="largo grande">Chamar no WhatsApp<//><button type="button" class="botao claro largo" disabled=${indo} onClick=${denovo}>${indo ? 'Aguarde...' : 'Tentar de novo'}</button></div></div>`;
+    <div class="tela-pe coluna"><${WhatsApp} classe="largo grande">Chamar no WhatsApp<//><button type="button" class="botao claro largo" disabled=${indo} onClick=${denovo}>${indo ? 'Aguarde...' : 'Tentar de novo'}</button>${noApp && html`<button type="button" class="botao claro largo" onClick=${trocar}>Trocar de restaurante</button>`}</div></div>`;
 }
 
 // Abriu pelo atalho da tela de início (/?pedido=CODIGO): vai para aquele pedido. Se ele já acabou, fica no cardápio.
@@ -79,4 +80,4 @@ const lugar = document.getElementById('app');
 lugar.textContent = '';
 render(html`<${Loja} />`, lugar);
 // Guarda a página no celular: com o computador do restaurante desligado, ela ainda abre e mostra o horário
-if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => {});
+if (!noApp && 'serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => {});

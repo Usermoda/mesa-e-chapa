@@ -1,0 +1,12 @@
+{
+  "appId": "br.com.mesaechapa.cardapio",
+  "appName": "Mesa e Chapa",
+  "webDir": "www",
+  "backgroundColor": "#0A4A31",
+  "loggingBehavior": "debug",
+  "server": { "errorPath": "atualizar.html" },
+  "android": { "minWebViewVersion": 103 },
+  "plugins": {
+    "SystemBars": { "style": "DARK", "insetsHandling": "native", "initialViewportFitValueHint": "cover" }
+  }
+}

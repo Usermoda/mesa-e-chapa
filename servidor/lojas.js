@@ -47,7 +47,20 @@ function enderecoMatriz(t) {
 }
 
 // cadastros = as conferências de cada campo (servidor.js); segredo/guardar = o cofre do Windows
-function criarLojas({ banco, cadastros, segredo, guardar, enderecoDaqui, avisar, versao = '', buscar = fetch }) {
+// O que o aplicativo do cliente precisa saber de uma loja: onde fica o cardápio online dela e onde ela está no mapa.
+// Vem de outro computador: o que não estiver certo vira null, e a loja só não aparece na lista do aplicativo.
+function fichaOnline(o) {
+  const grau = (v, max) => (typeof v === 'number' && Math.abs(v) <= max ? v : null);
+  try { const lat = grau(o.lat, 90), lng = grau(o.lng, 180), certo = lat !== null && lng !== null; return { casa: enderecoOnline(o.casa), cidade: texto(o.cidade, 'Cidade', 80, false), lat: certo ? lat : null, lng: certo ? lng : null }; } catch { return null; }
+}
+function conferirRede(r) {
+  if (!r || !/^[0-9a-f]{16}$/.test(r.id) || !Array.isArray(r.lojas)) return null;
+  const lojas = r.lojas.slice(0, 200).map((l) => { const f = fichaOnline(l); return f && { nome: String(l.nome || '').slice(0, 60), endereco: String(l.endereco || '').slice(0, 400), ...f }; }).filter(Boolean);
+  return lojas.length > 1 ? { id: r.id, marca: String(r.marca || '').slice(0, 80), lojas } : null;
+}
+
+// ondeEstamos = o lugar desta loja no mapa, ou null
+function criarLojas({ banco, cadastros, segredo, guardar, enderecoDaqui, ondeEstamos = () => null, avisar, versao = '', buscar = fetch }) {
   const { um, todos, executar } = banco;
   if (!banco.config().loja_id) banco.salvarConfig({ loja_id: crypto.randomBytes(8).toString('hex') }); // identifica este computador principal
 
@@ -61,11 +74,13 @@ function criarLojas({ banco, cadastros, segredo, guardar, enderecoDaqui, avisar,
     for (const i of todos(`SELECT ${d}, i.nome, SUM(i.qtd) AS qtd, SUM(i.qtd * i.preco) AS total FROM venda_itens i JOIN vendas v ON v.id = i.venda_id WHERE ${onde} AND i.cancelado_em IS NULL GROUP BY dia, i.nome`, ...p)) doDia.get(i.dia).produtos.push([i.nome, i.qtd, i.total]);
     return lista;
   }
+  const enderecoEscrito = (c = banco.config()) => [[c.origem_rua, c.origem_numero].filter(Boolean).join(', '), c.origem_bairro, [c.loja_cidade, c.loja_uf].filter(Boolean).join(' - ')].filter(Boolean).join(', ');
+  const cardapioOnline = (c = banco.config()) => { if (c.online_ligado !== '1' || !c.online_endereco) return null; const l = ondeEstamos(); return { casa: c.online_endereco, cidade: c.mapa_cidade ? `${c.mapa_cidade} - ${c.mapa_uf}` : '', lat: l?.lat ?? null, lng: l?.lng ?? null }; };
   // Como a loja está agora
   function situacaoDaqui() {
     const c = banco.config(), abertas = um("SELECT COUNT(*) AS n FROM vendas WHERE status = 'aberta'").n;
     return { versao, caixa_aberto: !!um('SELECT 1 FROM caixas WHERE fechado_em IS NULL'), abertas, telefone: c.loja_telefone,
-      endereco: [[c.origem_rua, c.origem_numero].filter(Boolean).join(', '), c.origem_bairro, [c.loja_cidade, c.loja_uf].filter(Boolean).join(' - ')].filter(Boolean).join(', '),
+      endereco: enderecoEscrito(c), online: cardapioOnline(c),
       estoque: todos('SELECT nome, estoque, estoque_minimo AS minimo FROM produtos WHERE ativo = 1 AND controla_estoque = 1 ORDER BY nome COLLATE NOCASE LIMIT 1000') };
   }
 
@@ -78,6 +93,17 @@ function criarLojas({ banco, cadastros, segredo, guardar, enderecoDaqui, avisar,
   const nomeDaqui = () => { const c = banco.config(); return c.nome_loja || c.nome_restaurante; };
   // Todas as lojas ligadas a esta. A primeira, de id 0, é a própria matriz
   const todas = () => [{ id: 0, nome: nomeDaqui(), visto_em: agora(), situacao: situacaoDaqui() }, ...todos('SELECT id, nome, visto_em, situacao FROM lojas WHERE ativo = 1 ORDER BY nome COLLATE NOCASE').map((l) => ({ ...l, situacao: JSON.parse(l.situacao) }))];
+
+  // As lojas do mesmo dono que têm cardápio online. É público: o aplicativo do cliente usa para indicar a mais perto.
+  // Só nome, endereço da loja e do cardápio. A matriz monta a lista, e cada filial guarda a cópia que ela manda.
+  function rede() {
+    const c = banco.config();
+    if (c.tipo_loja === 'filial') { try { return c.matriz_endereco && c.rede ? JSON.parse(c.rede) : null; } catch { return null; } }
+    if (c.tipo_loja !== 'matriz') return null;
+    const daqui = cardapioOnline(c), lojas = daqui ? [{ nome: nomeDaqui(), endereco: enderecoEscrito(c), ...daqui }] : [];
+    for (const l of todos('SELECT nome, situacao FROM lojas WHERE ativo = 1 ORDER BY nome COLLATE NOCASE')) { const s = JSON.parse(l.situacao); if (s.online) lojas.push({ nome: l.nome, endereco: s.endereco, ...s.online }); }
+    return lojas.length > 1 ? { id: hashToken('rede' + c.loja_id).slice(0, 16), marca: c.nome_restaurante, lojas } : null;
+  }
 
   function ver(de, ate) {
     exigir(matriz(), 'Esta loja não é a matriz.', 403); dataCerta(de); dataCerta(ate); exigir(de <= ate, 'Escolha as datas.');
@@ -124,7 +150,7 @@ function criarLojas({ banco, cadastros, segredo, guardar, enderecoDaqui, avisar,
   function receber(req, d) {
     const l = quemChama(req); exigir(d.loja_id !== banco.config().loja_id, 'Este código é desta mesma loja. Use em outro computador principal.');
     const de = dataCerta(d.de), ate = dataCerta(d.ate), s = d.situacao || {}; exigir(Array.isArray(d.dias) && d.dias.length <= POR_VEZ, 'Dados inválidos.');
-    const situacao = { versao: texto(s.versao, 'Versão', 20, false), caixa_aberto: !!s.caixa_aberto, abertas: inteiro(s.abertas, 'contas'), telefone: texto(s.telefone, 'Telefone', 20, false), endereco: texto(s.endereco, 'Endereço', 400, false),
+    const situacao = { versao: texto(s.versao, 'Versão', 20, false), caixa_aberto: !!s.caixa_aberto, abertas: inteiro(s.abertas, 'contas'), telefone: texto(s.telefone, 'Telefone', 20, false), endereco: texto(s.endereco, 'Endereço', 400, false), online: s.online ? fichaOnline(s.online) : null,
       estoque: (Array.isArray(s.estoque) ? s.estoque : []).slice(0, 1000).map((p) => ({ nome: texto(p.nome, 'Produto', 80), estoque: inteiro(p.estoque, 'Estoque', -1e9, 1e9), minimo: inteiro(p.minimo, 'Mínimo', 0, 1e9) })) };
     banco.transacao(() => {
       // O período inteiro é trocado: uma venda cancelada depois também some daqui
@@ -135,7 +161,7 @@ function criarLojas({ banco, cadastros, segredo, guardar, enderecoDaqui, avisar,
       }
       executar('UPDATE lojas SET visto_em = ?, situacao = ? WHERE id = ?', agora(), JSON.stringify(situacao), l.id);
     });
-    return { nome: l.nome, matriz: nomeDaqui(), cardapio: l.cardapio ? versaoDoCardapio(l) : '' };
+    return { nome: l.nome, matriz: nomeDaqui(), cardapio: l.cardapio ? versaoDoCardapio(l) : '', rede: rede() };
   }
 
   function cardapioDaqui() {
@@ -179,6 +205,7 @@ function criarLojas({ banco, cadastros, segredo, guardar, enderecoDaqui, avisar,
       if (completo) completoEm = hoje;
       const c = banco.config();
       if (c.matriz_nome !== resposta.matriz) banco.salvarConfig({ matriz_nome: String(resposta.matriz).slice(0, 80) });
+      const novaRede = resposta.rede ? JSON.stringify(conferirRede(resposta.rede)) : ''; if ((c.rede || '') !== novaRede) banco.salvarConfig({ rede: novaRede });
       if (resposta.cardapio) { if (resposta.cardapio !== c.matriz_cardapio) await trazerCardapio(); } else if (c.matriz_cardapio) soltarCardapio();
       Object.assign(estado, { em: agora(), erro: '' });
     } catch (e) {
@@ -254,7 +281,7 @@ function criarLojas({ banco, cadastros, segredo, guardar, enderecoDaqui, avisar,
   }
   function desligar() {
     if (!banco.config().matriz_endereco) return;
-    soltarCardapio(); banco.salvarConfig({ matriz_endereco: '', matriz_chave: '', matriz_nome: '' }); Object.assign(estado, { em: '', erro: '' });
+    soltarCardapio(); banco.salvarConfig({ matriz_endereco: '', matriz_chave: '', matriz_nome: '', rede: '' }); Object.assign(estado, { em: '', erro: '' });
   }
   const daFilial = () => { const c = banco.config(); return { ligada: ligada(), nome: c.matriz_nome, ...estado, cardapio: !!c.matriz_cardapio, preco_proprio: c.matriz_precos === '1' }; };
 
@@ -264,7 +291,7 @@ function criarLojas({ banco, cadastros, segredo, guardar, enderecoDaqui, avisar,
   // Um erro aqui nunca pode derrubar o programa: fica anotado, e a próxima vez tenta de novo
   const deTempoEmTempo = async () => { if (!banco.db.isOpen) return; try { await sincronizar(); } catch (e) { console.error('Envio para a matriz:', e.message); } };
   const primeiro = setTimeout(deTempoEmTempo, 10_000), relogio = setInterval(deTempoEmTempo, INTERVALO); primeiro.unref(); relogio.unref();
-  return { ver, verUma, criar, mudar, novoCodigo, tirar, receber, entregarCardapio, entregarFoto, ligar, desligar, sincronizar, conferirDono, situacao, parar: () => { clearTimeout(primeiro); clearInterval(relogio); } };
+  return { rede, ver, verUma, criar, mudar, novoCodigo, tirar, receber, entregarCardapio, entregarFoto, ligar, desligar, sincronizar, conferirDono, situacao, parar: () => { clearTimeout(primeiro); clearInterval(relogio); } };
 }
 
 module.exports = { criarLojas, somar };

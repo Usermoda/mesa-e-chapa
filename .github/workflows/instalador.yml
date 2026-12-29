@@ -37,6 +37,8 @@ jobs:
             exit 1
           fi
       - run: npm ci
+      - run: npm ci --ignore-scripts # as telas do aplicativo do cliente também são testadas
+        working-directory: aplicativo-cliente
       - run: npx install-electron --no
       - run: npm run teste
         env:
@@ -105,6 +107,7 @@ jobs:
           Instalar-Antiga '0.7.2'
           Instalar-Antiga '0.7.3'
           Instalar-Antiga '0.7.4'
+          Instalar-Antiga '0.8.0'
           $nova = Get-ChildItem release/*.exe | Select-Object -First 1
           $versao = (Get-Content package.json | ConvertFrom-Json).version
           foreach ($vez in 1, 2) { # na segunda vez, a versão nova está aberta e só minimiza ao fechar

@@ -4,28 +4,30 @@
 // =====================================================================
 import { html, useState, useEffect, createContext, useContext, reais } from '/base.js';
 import { Icone } from '/icones.js';
+import { endereco, chaveDe, cabecalhos, receber, limpar } from '/publico/lugar.js';
 
 // ---------- Conversar com o servidor ----------
 // O erro traz "fora: true" quando o computador do restaurante não respondeu (desligado ou sem internet)
 export async function pedir(rota, corpo) {
   let r, j;
   try {
-    r = await fetch('/api' + rota, { method: corpo ? 'POST' : 'GET', headers: corpo ? { 'Content-Type': 'application/json' } : {}, body: corpo ? JSON.stringify(corpo) : undefined, signal: AbortSignal.timeout(20_000) });
+    r = await fetch(endereco('/api' + rota), { method: corpo ? 'POST' : 'GET', headers: { ...cabecalhos(), ...(corpo ? { 'Content-Type': 'application/json' } : {}) }, body: corpo ? JSON.stringify(corpo) : undefined, signal: AbortSignal.timeout(20_000) });
     j = await r.json(); // o aviso de "desligado" do Cloudflare não é JSON e cai no erro abaixo
   } catch { throw Object.assign(new Error('Sem resposta do restaurante. Confira a sua internet e tente de novo.'), { fora: true }); }
   if (!r.ok) throw Object.assign(new Error(j.erro || 'Algo deu errado. Tente de novo.'), { status: r.status });
-  return j;
+  return receber(j);
 }
 
 // ---------- Guardado no celular ----------
 // "sempre" fica até a pessoa apagar. Sem "sempre", some ao fechar a página.
 // O navegador pode proibir guardar (aba anônima). Nesse caso tudo funciona, mas não fica para a próxima vez.
 const tentar = (fn, senao) => { try { return fn(); } catch { return senao; } };
-export const lerGuardado = (chave, padrao) => tentar(() => JSON.parse(localStorage.getItem(chave) ?? sessionStorage.getItem(chave)), null) ?? padrao;
-export function guardar(chave, valor, sempre = true) {
+export const lerGuardado = (nome, padrao) => { const chave = chaveDe(nome); return tentar(() => JSON.parse(localStorage.getItem(chave) ?? sessionStorage.getItem(chave)), null) ?? padrao; };
+export function guardar(nome, valor, sempre = true) {
+  const chave = chaveDe(nome);
   tentar(() => { (sempre ? sessionStorage : localStorage).removeItem(chave); (sempre ? localStorage : sessionStorage).setItem(chave, JSON.stringify(valor)); });
 }
-export const apagarTudo = () => tentar(() => { localStorage.clear(); sessionStorage.clear(); });
+export const apagarTudo = () => tentar(limpar);
 
 // ---------- O que todas as telas usam ----------
 // const { loja, sacola, dados, ir } = usePagina();
