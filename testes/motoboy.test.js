@@ -9,6 +9,7 @@ const { abrir, SENHAS } = require('./apoio');
 const { ibgeFalso, CIDADE } = require('./ibge-falso');
 const { criarMapa, ordenarRota, nomeDeRua } = require('../servidor/mapa');
 const { criarServidor } = require('../servidor/servidor');
+const QRCode = require('qrcode');
 
 const foto = (a, nome) => process.env.CAPTURAS && a.pagina.waitForTimeout(300).then(() => a.pagina.screenshot({ path: `${process.env.CAPTURAS}/${nome}.png` }));
 let k = 0; const chave = () => `moto-${String(++k).padStart(6, '0')}`;
@@ -102,7 +103,7 @@ test('motoboy: escolhe, segue a rota, entrega sem Wi-Fi e acerta no caixa', asyn
   // Na rua: o caixa some
   await a.pagina.route('**/api/**', (r) => r.abort());
   await a.botao('Cheguei').click(); await agora.getByText('Chegou às').waitFor(); await a.ver('Horários guardados no celular'); await foto(a, 'motoboy-chegou');
-  await a.botao('Entreguei').click(); await a.ver(/^Recebeu R\$/); await foto(a, 'motoboy-receber'); await a.botao('Dinheiro').click();
+  await a.botao('Entreguei').click(); await a.pagina.getByRole('dialog').getByText(/Cobrar R\$.*Dinheiro.*Troco: R\$/).waitFor(); await foto(a, 'motoboy-receber'); await a.botao('Sim, entreguei').click(); // o pedido já dizia Dinheiro
   await a.ver('1 entrega guardada no celular'); await agora.getByText('Flores da Cunha').waitFor();
   await a.botao('Cheguei').click(); await a.botao('Entreguei').click(); await a.botao('Sim, entreguei').click();
   await a.botao('Não deu').click(); await a.botao('Ninguém atendeu').click(); await a.ver('3 entregas guardadas'); await a.semRolar(); await foto(a, 'motoboy-sem-rede');
@@ -117,7 +118,8 @@ test('motoboy: escolhe, segue a rota, entrega sem Wi-Fi e acerta no caixa', asyn
   let v = await no(a, perto.id); assert.equal(v.entrega_status, 'rua'); assert.equal(v.motoboy.resultado, 'entregue'); assert.equal(v.motoboy.forma, 'Dinheiro'); assert.ok(v.motoboy.saiu_em <= v.motoboy.chegou_em && v.motoboy.chegou_em <= v.motoboy.resultado_em);
   v = await no(a, longe.id); assert.equal(v.motoboy.resultado, 'voltou'); await a.ver('Voltou: Ninguém atendeu');
   // O caixa recebe o dinheiro dele e fecha o pedido
-  await a.admin('POST', `/vendas/${perto.id}/pagar`, { chave: chave(), forma_id: 1, recebido: perto.falta }); await a.admin('POST', `/entregas/${perto.id}`, { para: 'entregue' });
+  await a.admin('POST', `/vendas/${perto.id}/pagar`, { chave: chave(), forma_id: 1, recebido: perto.falta }); // o motoboy já entregou: fecha sozinho
+  assert.deepEqual([(await no(a, perto.id)).status, (await no(a, perto.id)).entrega_status], ['paga', 'entregue']);
   await a.pagina.getByText('Acerte no caixa').waitFor({ state: 'detached' });
   // O que voltou pode sair de novo
   await a.pagina.getByRole('checkbox', { name: 'Pedido ' + longe.id }).click(); await a.botao('Sair com 1 pedido').click(); await a.ver('Sua rota: falta 1 entrega');
@@ -155,10 +157,10 @@ test('aplicativo Android: guarda os arquivos da tela ao sair e solta ao terminar
   const v = await a.pedido('Rua do Centro', '100', { forma: 2 });
   await a.pagina.getByRole('checkbox').click(); await a.botao('Sair com 1 pedido').click(); await a.ver('Rota guardada no celular. Pode sair.');
   const lista = (await a.pagina.evaluate(() => window.pedidosAoApp))[0];
-  for (const f of ['/', '/base.css', '/app.js', '/base.js', '/lib/preact.js', '/paginas/motoboy.js', '/paginas/motoboy-guardado.js']) assert.ok(lista.includes(f), f);
+  for (const f of ['/', '/base.css', '/app.js', '/base.js', '/lib/preact.js', '/paginas/motoboy.js', '/paginas/motoboy-guardado.js', '/paginas/motoboy-comanda.js', '/leitor.js']) assert.ok(lista.includes(f), f);
   assert.ok(!lista.some((x) => x.startsWith('/api'))); await foto(a, 'motoboy-aplicativo');
-  await a.botao('Cheguei').click(); await a.botao('Entreguei').click(); await a.botao('Pix').click(); await a.ver('Acerte no caixa');
-  await a.pagina.waitForFunction(() => window.pedidosAoApp.includes('soltar')); assert.equal((await no(a, v.id)).motoboy.forma, 'Pix');
+  await a.botao('Cheguei').click(); await a.botao('Entreguei').click(); await a.botao('Pagou de outro jeito').click(); await foto(a, 'motoboy-outra-forma'); await a.botao('Dinheiro').click(); await a.ver('Acerte no caixa');
+  await a.pagina.waitForFunction(() => window.pedidosAoApp.includes('soltar')); assert.equal((await no(a, v.id)).motoboy.forma, 'Dinheiro'); assert.equal((await no(a, v.id)).pagamento_previsto, 'Dinheiro');
   assert.equal(await a.pagina.evaluate(() => Object.keys(localStorage).filter((x) => x.startsWith('motoboy-rota')).length), 0);
   assert.deepEqual(a.erros, []);
 });
@@ -175,9 +177,9 @@ test('motoboy: só vê o que é dele, e dois não levam o mesmo pedido', async (
   assert.equal((await m1('POST', '/motoboy/sair', { pedidos: [v.id] })).s, 200); assert.equal((await m1('POST', '/motoboy/sair', { pedidos: [v.id] })).s, 200); // toque duplo
   const r = await m2('POST', '/motoboy/sair', { pedidos: [v.id] }); assert.equal(r.s, 409); assert.match(r.j.erro, /já saiu com Motoboy/);
   assert.equal((await m2('GET', '/motoboy')).j.esperando.length, 0); assert.equal((await m2('POST', '/motoboy/' + v.id, { resultado: 'entregue', forma_id: 1 })).s, 409);
-  assert.equal((await m1('POST', '/motoboy/' + v.id, { resultado: 'entregue' })).s, 400); // falta dizer como pagou
-  for (let i = 0; i < 2; i++) assert.deepEqual((await m1('POST', '/motoboy/' + v.id, { resultado: 'entregue', forma_id: 1, em: '1999-01-01 00:00:00' })).j, {}); // repetido não muda nada
-  assert.notEqual((await no(a, v.id)).motoboy.resultado_em, '1999-01-01 00:00:00');
+  assert.equal((await m1('POST', '/motoboy/' + v.id, { resultado: 'entregue', forma_id: 999 })).s, 400);
+  for (let i = 0; i < 2; i++) assert.deepEqual((await m1('POST', '/motoboy/' + v.id, { resultado: 'entregue', em: '1999-01-01 00:00:00' })).j, {}); // repetido não muda nada
+  assert.notEqual((await no(a, v.id)).motoboy.resultado_em, '1999-01-01 00:00:00'); assert.equal((await no(a, v.id)).motoboy.forma, 'Dinheiro'); // a do pedido
   // Cancelado enquanto ele estava na rua: é avisado, e nada trava
   const c = await a.pedido('Rua do Centro', '20'); await m1('POST', '/motoboy/sair', { pedidos: [c.id] }); await a.admin('POST', `/vendas/${c.id}/cancelar`, { motivo: 'Teste' });
   assert.match((await m1('POST', '/motoboy/' + c.id, { resultado: 'entregue', forma_id: 1 })).j.aviso, /cancelado/);
@@ -224,17 +226,109 @@ test('sem conexão: abre a lista guardada, sai, chega e entrega; os horários ch
   assert.ok(Math.abs(min(m.saiu_em) - 30) < 1.5, m.saiu_em); assert.ok(Math.abs(min(m.chegou_em) - 10) < 1.5, m.chegou_em); // saiu há 30 minutos, chegou há 10
   await a.ver('Sua rota: faltam 2 entregas'); await agora.getByText('Rua do Centro, 100').waitFor(); await agora.getByText('Chegou às').waitFor(); // nada se perdeu na tela
   await agora.getByText('X-Burger').waitFor(); await agora.getByRole('link', { name: /^Ligar/ }).waitFor(); // o resto do pedido chegou com a conexão
-  await a.botao('Entreguei').click(); await a.botao('Dinheiro').click(); await a.ver('Sua rota: falta 1 entrega'); await a.pagina.waitForTimeout(500);
+  await a.botao('Entreguei').click(); await a.botao('Sim, entreguei').click(); await a.ver('Sua rota: falta 1 entrega'); await a.pagina.waitForTimeout(500);
   assert.equal((await no(a, perto.id)).motoboy.resultado, 'entregue'); assert.equal((await no(a, longe.id)).motoboy.nome, 'Motoboy'); assert.deepEqual(a.erros, []);
 });
 
 test('sem conexão: se outro motoboy já levou, o aviso fica na tela até ele ler', async (t) => {
   const a = await iniciar(t), v = await a.pedido('Rua do Centro', '100'); await a.pagina.getByRole('checkbox').waitFor(); await a.pagina.waitForTimeout(300);
   await a.pagina.route('**/api/**', (r) => r.abort()); await a.pagina.getByRole('checkbox').click(); await a.botao('Sair com 1 pedido').click(); await a.ver('Sua rota: falta 1 entrega');
-  await a.botao('Cheguei').click(); await a.botao('Entreguei').click(); await a.botao('Dinheiro').click(); await a.ver('1 entrega guardada');
+  await a.botao('Cheguei').click(); await a.botao('Entreguei').click(); await a.botao('Sim, entreguei').click(); await a.ver('1 entrega guardada');
   const b = a.servidor.banco; b.executar("INSERT INTO funcionarios (nome, papel, pin_hash) VALUES ('Outro', 'motoboy', 'z')"); b.executar("INSERT INTO entregas_motoboy (venda_id, funcionario_id, saiu_em) VALUES (?, 5, '2026-12-28 20:00:00')", v.id); b.executar("UPDATE vendas SET entrega_status = 'rua' WHERE id = ?", v.id);
   await a.pagina.unroute('**/api/**'); await a.pagina.evaluate(() => window.dispatchEvent(new Event('online')));
-  await a.ver(/já saiu com Outro.*entregou e recebeu em Dinheiro.*Fale com o caixa/); await foto(a, 'motoboy-aviso'); assert.equal((await no(a, v.id)).motoboy.nome, 'Outro');
+  await a.ver(/já saiu com Outro.*Você marcou que entregou.*Fale com o caixa/); await foto(a, 'motoboy-aviso'); assert.equal((await no(a, v.id)).motoboy.nome, 'Outro');
   await a.pagina.reload(); await a.ver(/já saiu com Outro/); await a.botao('Entendi').click(); await a.pagina.getByText(/já saiu com Outro/).waitFor({ state: 'detached' });
+  assert.deepEqual(a.erros, []);
+});
+
+// ---------- Escanear a comanda ----------
+const papel = (texto) => QRCode.toBuffer(texto, { width: 500, margin: 4, errorCorrectionLevel: 'M' });
+const marcado = (a, v) => a.pagina.getByRole('checkbox', { name: 'Pedido ' + v.id, checked: true, includeHidden: true }).waitFor({ state: 'attached' });
+
+test('escanear por foto (navegador sem https) e pelo número', async (t) => {
+  const a = await iniciar(t); await a.pagina.addInitScript(() => Object.defineProperty(window, 'isSecureContext', { value: false })); await a.pagina.reload();
+  const um = await a.pedido('Rua do Centro', '100'), dois = await a.pedido('Rua do Centro', '20'); await a.pagina.getByRole('checkbox').nth(1).waitFor();
+  await a.botao('Escanear comandas').click(); await a.botao('Tirar foto da comanda').waitFor(); await foto(a, 'escanear-foto'); await a.semRolar();
+  const tirar = async (texto) => a.pagina.locator('input[type=file]').setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: await papel(texto) });
+  await tirar('https://www.google.com/maps/dir/?api=1&destination=Rua'); await a.ver(/Este é o código do mapa/);
+  await tirar('https://site.com'); await a.ver('Este código não é de uma comanda de entrega.');
+  await a.pagina.locator('input[type=file]').setInputFiles({ name: 'x.png', mimeType: 'image/png', buffer: Buffer.from('nada') }); await a.ver(/Não achei o código/);
+  await tirar('MC-PEDIDO:' + um.id); await a.ver(`Pedido ${um.id} marcado. 1 no total.`); await marcado(a, um);
+  await tirar('MC-PEDIDO:' + um.id); await a.ver(`Pedido ${um.id} marcado. 1 no total.`); // de novo não desmarca
+  const numero = a.pagina.getByLabel('Ou digite o número do pedido');
+  await numero.fill('999'); await a.botao('Marcar').click(); await a.ver('O pedido 999 não está esperando entrega.');
+  await numero.fill(String(dois.id)); await numero.press('Enter'); await a.ver(`Pedido ${dois.id} marcado. 2 no total.`); await foto(a, 'escanear-marcado');
+  await a.botao('Pronto (2 pedidos)').click(); await a.botao('Sair com 2 pedidos').click(); await a.ver('Sua rota: faltam 2 entregas');
+  assert.deepEqual(a.erros, []);
+});
+
+test('escanear com a câmera ao vivo (navegador com https)', async (t) => {
+  const a = await iniciar(t), v = await a.pedido('Rua do Centro', '100'); await a.pagina.getByRole('checkbox').waitFor();
+  await a.pagina.evaluate(async (dados) => {
+    const imagem = new Image(); imagem.src = dados; await imagem.decode();
+    const q = document.createElement('canvas'); q.width = 1280; q.height = 720; const x = q.getContext('2d'); window.parou = 0;
+    setInterval(() => { x.fillStyle = '#987'; x.fillRect(0, 0, 1280, 720); x.save(); x.translate(640, 360); x.rotate(0.3); x.drawImage(imagem, -170, -170, 340, 340); x.restore(); }, 50); // papel torto e longe
+    navigator.mediaDevices.getUserMedia = async () => { const s = q.captureStream(20), p = s.getTracks()[0], antigo = p.stop.bind(p); p.stop = () => { window.parou++; antigo(); }; return s; };
+  }, 'data:image/png;base64,' + (await papel('MC-PEDIDO:' + v.id)).toString('base64'));
+  await a.botao('Escanear comandas').click(); await a.ver(`Pedido ${v.id} marcado. 1 no total.`); await foto(a, 'escanear-ao-vivo'); await a.semRolar();
+  await a.botao('Pronto (1 pedido)').click(); await a.pagina.waitForFunction(() => window.parou === 1); // a câmera desliga
+  await a.botao('Sair com 1 pedido').waitFor(); assert.deepEqual(a.erros, []);
+});
+
+test('escanear no aplicativo Android: a câmera é dele, e a versão antiga pede para baixar de novo', async (t) => {
+  const a = await iniciar(t);
+  await a.pagina.addInitScript(() => { window.TelasAndroid = { guardar: () => true, soltar: () => true }; window.noApp = []; if (!localStorage.antigo) window.CameraAndroid = { abrir: () => window.noApp.push('abrir'), mostrar: (x, ok) => window.noApp.push([x, ok]), fechar: () => window.noApp.push('fechar') }; }); await a.pagina.reload();
+  const v = await a.pedido('Rua do Centro', '100'); await a.pagina.getByRole('checkbox').waitFor();
+  const contar = (nome, detail) => a.pagina.evaluate(([n, d]) => window.dispatchEvent(new CustomEvent(n, { detail: d })), [nome, detail]);
+  await a.botao('Escanear comandas').click(); await a.pagina.waitForFunction(() => window.noApp[0] === 'abrir');
+  await contar('codigo', 'MC-PEDIDO:' + v.id); await a.pagina.waitForFunction(() => window.noApp.length === 2); await marcado(a, v);
+  assert.deepEqual((await a.pagina.evaluate(() => window.noApp))[1], [`Pedido ${v.id} marcado. 1 no total.`, true]);
+  await contar('camera-fechou', ''); await a.pagina.getByRole('dialog').waitFor({ state: 'detached' });
+  await a.botao('Escanear comandas').click(); await a.pagina.waitForFunction(() => window.noApp.at(-1) === 'abrir'); await contar('camera-erro', 'Sem permissão'); await a.ver('Sem permissão'); await a.pagina.getByLabel('Ou digite o número do pedido').waitFor(); await a.botao('Pronto (1 pedido)').click();
+  await a.pagina.evaluate(() => { localStorage.antigo = 1; }); await a.pagina.reload(); await a.botao('Escanear comandas').click(); await a.ver(/baixe de novo o aplicativo/);
+  assert.deepEqual(a.erros, []);
+});
+
+test('janela da câmera do aplicativo: lê o código e mostra a resposta', async (t) => {
+  const a = await iniciar(t), assets = path.join(__dirname, '..', 'android', 'app', 'src', 'main', 'assets'), telas = path.join(__dirname, '..', 'telas'), p = await a.pagina.context().newPage(), origem = 'https://leitor.mesaechapa.invalid';
+  const arquivos = { '/leitor.html': path.join(assets, 'leitor.html'), '/leitor-app.js': path.join(assets, 'leitor-app.js'), '/leitor.js': path.join(telas, 'leitor.js'), '/lib/jsqr.js': path.join(telas, 'lib', 'jsqr.js') };
+  await p.route(origem + '/**', (r) => { const f = arquivos[new URL(r.request().url()).pathname]; return f ? r.fulfill({ contentType: f.endsWith('.js') ? 'text/javascript' : 'text/html', body: fs.readFileSync(f) }) : r.fulfill({ body: '' }); });
+  await p.addInitScript((dados) => {
+    window.lidos = []; window.Leitor = { leu: (x) => window.lidos.push(x), pronto: () => window.lidos.push('pronto'), falhou: () => window.lidos.push('falhou') };
+    navigator.mediaDevices.getUserMedia = async () => { const i = new Image(); i.src = dados; await i.decode(); const q = document.createElement('canvas'); q.width = q.height = 700; const x = q.getContext('2d'); setInterval(() => x.drawImage(i, 100, 100), 50); return q.captureStream(20); };
+  }, 'data:image/png;base64,' + (await papel('MC-PEDIDO:7')).toString('base64'));
+  await p.goto(origem + '/leitor.html'); await p.waitForFunction(() => window.lidos.length === 1); await p.evaluate(() => window.mostrar('Pedido 7 marcado.', true)); await p.locator('#aviso.certo', { hasText: 'Pedido 7 marcado.' }).waitFor();
+  await p.getByRole('button', { name: 'Pronto' }).click(); assert.deepEqual(await p.evaluate(() => window.lidos), ['MC-PEDIDO:7', 'pronto']);
+});
+
+// ---------- Bairros da cidade ----------
+test('bairros: traz os da cidade sem mexer nos já cadastrados', async (t) => {
+  const a = await iniciar(t), antes = await a.admin('GET', '/bairros'), tinha = antes.find((b) => b.nome === 'Centro');
+  const lista = (await a.admin('GET', '/mapa/bairros')).bairros;
+  assert.deepEqual(lista.map((b) => [b.nome, b.ruas]), [['Centro Histórico', 3], ['Jardim Teste', 1], ['Longe', 1]]); assert.ok(lista[0].km < lista[2].km);
+  await a.admin('POST', '/cadastro/bairros', { nome: 'Jardim  teste', taxa: 1234 }); // escrito de outro jeito: é o mesmo bairro
+  assert.deepEqual(await a.admin('POST', '/mapa/bairros', { taxa: 700, bairros: [...lista.map((b) => b.chave), 'INVENTADO'] }), { novos: 2 });
+  assert.deepEqual(await a.admin('POST', '/mapa/bairros', { taxa: 900, bairros: lista.map((b) => b.chave) }), { novos: 0 });
+  const depois = await a.admin('GET', '/bairros'); assert.equal(depois.length, antes.length + 3); assert.equal(depois.find((b) => b.id === tinha.id).taxa, tinha.taxa);
+  assert.equal(depois.filter((b) => /jardim\s+teste/i.test(b.nome)).map((b) => b.taxa).join(), '1234');
+  await assert.rejects(a.admin('POST', '/bairros/taxas', { taxas: [{ id: tinha.id, taxa: 1 }, { id: 9999, taxa: 5 }] }), /não encontrado/); assert.equal((await a.admin('GET', '/bairros')).find((b) => b.id === tinha.id).taxa, tinha.taxa); // tudo ou nada
+  await assert.rejects(a.admin('POST', '/bairros/taxas', { taxas: [{ id: tinha.id, taxa: -1 }] }));
+  assert.deepEqual((await a.admin('GET', '/mapa/ruas?bairro=LONGE')).map((r) => r.nome), ['Rua A']); assert.equal((await a.admin('GET', '/mapa/ruas?q=dr%20flores'))[0].bairro, 'Centro Histórico');
+});
+
+test('Ajustes: traz os bairros, ajusta as taxas na lista e acha o bairro pela rua', async (t) => {
+  const a = await iniciar(t, { papel: 'admin', largura: 1280, altura: 720 }); await a.pagina.locator('.lado').waitFor(); await a.pagina.evaluate(() => { location.hash = 'ajustes/bairros'; });
+  await a.botao('Trazer da cidade').click(); await a.botao('Escolher a cidade').waitFor(); await a.botao('Fechar').click();
+  await a.admin('POST', '/mapa/baixar', { uf: 'RS', codigo: CIDADE }); while (!(await a.admin('GET', '/mapa')).mapa) await a.pagina.waitForTimeout(20);
+  await a.admin('POST', '/ajustes', { origem_rua: 'Rua do Centro', origem_numero: '10', origem_bairro: 'Centro' }); await a.pagina.reload();
+  await a.botao('Trazer da cidade').click(); await a.ver('Bairros de Cidade de Teste'); assert.ok(await a.botao('Digite a taxa para começar').isDisabled());
+  await a.pagina.getByLabel('Taxa para começar (R$)').fill('6'); await a.pagina.getByRole('checkbox', { name: /^Longe/ }).uncheck(); await foto(a, 'bairros-trazer');
+  await a.botao('Trazer 2 bairros').click(); const taxa = a.pagina.getByLabel('Taxa de Jardim Teste'); await taxa.waitFor(); assert.equal(await taxa.inputValue(), '6,00');
+  assert.equal(await a.botao(/^Salvar/, false).count(), 0); await taxa.fill('9,5'); await a.pagina.getByLabel('Taxa de Centro Histórico').fill('x'); assert.ok(await a.botao('Confira os valores').isDisabled());
+  await a.pagina.getByLabel('Taxa de Centro Histórico').fill('0'); await foto(a, 'bairros-lista'); await a.botao('Salvar 2 taxas').click(); await a.botao(/^Salvar/, false).waitFor({ state: 'detached' });
+  const b = await a.admin('GET', '/bairros'); assert.equal(b.find((x) => x.nome === 'Jardim Teste').taxa, 950); assert.equal(b.find((x) => x.nome === 'Centro Histórico').taxa, 0);
+  await a.pagina.getByLabel('Procurar bairro ou rua').fill('sete de set'); await a.ver('Avenida Sete de Setembro'); await a.ver('Jardim Teste, R$ 9,50'); await a.pagina.getByLabel('Procurar bairro ou rua').fill('');
+  await a.botao('Mais perto').click(); await a.botao('Ver as ruas de Jardim Teste').click(); await a.pagina.getByRole('dialog').getByText('Avenida Sete de Setembro').waitFor(); await foto(a, 'bairros-ruas'); await a.botao('Fechar').click();
+  await a.pagina.setViewportSize({ width: 360, height: 640 }); await a.semRolar(); await foto(a, 'bairros-celular'); await a.botao('Trazer da cidade').click(); await a.pagina.getByRole('checkbox', { name: /^Longe/ }).waitFor(); await foto(a, 'bairros-trazer-celular'); await a.semRolar();
   assert.deepEqual(a.erros, []);
 });

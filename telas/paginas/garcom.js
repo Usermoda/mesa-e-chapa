@@ -4,8 +4,9 @@
 // do celular volta um passo em vez de fechar o aplicativo.
 // Para o garçom é a tela inteira. Para o caixa, fica dentro do menu.
 // =====================================================================
-import { html, useState, useEffect, useRef, useApp, useDados, api, novaChave, reais, recado, Acao, Campo, Janela, Confirmar, Espera } from '/base.js';
+import { html, useLayoutEffect, useState, useEffect, useRef, useApp, useDados, api, novaChave, reais, recado, temTeclado, Acao, Campo, Confirmar, Espera } from '/base.js';
 import { Icone } from '/icones.js';
+import { TrocarOuJuntar, nomeMesa } from '/paginas/trocar-mesa.js';
 import { useCarrinho, EscolherItens, ConferirItens } from '/paginas/cardapio.js';
 
 // "garcom-dois" são duas colunas no computador: o conteúdo à esquerda e o painel branco à direita.
@@ -105,10 +106,10 @@ export function Garcom() {
     location.replace(`#mesas/${mesa}/enviado`); // "voltar" não reabre o pedido que já foi
   }
 
-  const inteira = eu.papel === 'garcom', nome = `${config.palavra_mesa} ${mesa}`;
+  const inteira = eu.papel === 'garcom', daMesa = mesas.dados?.find((m) => m.mesa === mesa), nome = nomeMesa(config, daMesa?.junta_com || mesa, daMesa?.juntas);
   const ocupada = mesas.dados?.some((m) => m.mesa === mesa && m.venda_id);
   const problema = impressoes.dados?.erros > 0 && html`<p class="aviso erro" role="alert">A impressora da cozinha pode estar com problema. Avise o caixa e confira se a cozinha recebeu os pedidos.</p>`;
-  const botaoVoltar = (para, classe = '') => html`<button type="button" class=${'botao claro ' + classe} onClick=${() => ir(para)}><${Icone} nome="voltar" t="1.15" />Voltar</button>`;
+  const botaoVoltar = (para, classe = '') => html`<button type="button" class=${'botao claro ' + classe} data-tecla="Esc" onClick=${() => ir(para)}><${Icone} nome="voltar" t="1.15" />Voltar</button>`;
   const botaoSair = inteira && html`<${Acao} classe="claro" fazer=${sair}><${Icone} nome="sair" t="1.15" />Sair<//>`;
   const passoReal = passo === 'conferir' && !carrinho.quantidade ? 'cardapio' : passo;
   let corpo;
@@ -122,8 +123,8 @@ export function Garcom() {
     const quadro = html`<div class="tela garcom-lista"><div class="tela-topo"><div class="cresce" style="flex-basis:9rem"><h1>Qual ${config.palavra_mesa.toLowerCase()}?</h1>${inteira && html`<p class="suave">Garçom: ${eu.nome}</p>`}</div>
         ${mesas.dados && html`<${Resumo} mesas=${mesas.dados} />`}${botaoSair}</div>
       <div class="tela-meio coluna">${passoReal === 'mesas' && problema}
-        ${mesas.dados ? html`<${Mesas} mesas=${mesas.dados} atual=${mesa} escolher=${(m) => ir(`mesas/${m.mesa}${m.venda_id ? '' : '/cardapio'}`)} />` : html`<${Espera} erro=${mesas.erro} />`}</div></div>`;
-    corpo = passoReal === 'mesas' ? quadro : html`<div class="garcom-dois na-mesa">${quadro}<${MesaOcupada} key=${mesa} mesa=${mesa} nome=${nome} mesas=${mesas.dados || []} problema=${problema} voltar=${botaoVoltar('mesas')} /></div>`;
+        ${mesas.dados ? html`<${Mesas} mesas=${mesas.dados} atual=${mesa} escolher=${(m) => ir(`mesas/${m.junta_com || m.mesa}${m.venda_id ? '' : '/cardapio'}`)} />` : html`<${Espera} erro=${mesas.erro} />`}</div></div>`;
+    corpo = passoReal === 'mesas' ? quadro : html`<div class="garcom-dois na-mesa">${quadro}<${MesaOcupada} key=${mesa} mesa=${mesa} nome=${nome} problema=${problema} voltar=${botaoVoltar('mesas')} /></div>`;
 
   } else if (passoReal === 'enviado') {
     corpo = html`<div class="tela garcom-enviado"><div class="tela-meio"><div class="coluna">
@@ -165,19 +166,21 @@ function Resumo({ mesas }) {
 // ---------- Quadro com todas as mesas ----------
 function Mesas({ mesas, atual, escolher }) {
   const { config } = useApp();
-  const [numero, mudar] = useState('');
+  const [numero, mudar] = useState(''), campo = useRef(), teclado = temTeclado();
+  useLayoutEffect(() => { if (teclado) campo.current?.focus(); }, []); // é só digitar o número e apertar Enter
+  const entrar = (e) => { if (e.key !== 'Enter' || !numero.trim()) return; e.preventDefault(); const m = mesas.find((x) => x.mesa === Number(numero)); if (m) { mudar(''); escolher(m); } };
   const lista = mesas.filter((m) => String(m.mesa).startsWith(numero.trim()));
   return html`<div class="coluna">
-    ${mesas.length > 30 && html`<div class="campo procurar" style="flex:none"><${Icone} nome="busca" /><input aria-label="Procurar pelo número" placeholder="Procurar pelo número" inputmode="numeric" maxlength="3" autocomplete="off" value=${numero} onInput=${(e) => mudar(e.target.value)} /></div>`}
+    ${(teclado || mesas.length > 30) && html`<div class="campo procurar" style="flex:none"><${Icone} nome="busca" /><input ref=${campo} type="search" onKeyDown=${entrar} aria-label="Procurar pelo número" placeholder=${teclado ? 'Digite o número e aperte Enter' : 'Procurar pelo número'} inputmode="numeric" maxlength="3" autocomplete="off" value=${numero} onInput=${(e) => mudar(e.target.value)} /></div>`}
     ${!lista.length && html`<p class="centro suave">Não existe ${config.palavra_mesa.toLowerCase()} ${numero}.</p>`}
     <div class="garcom-mesas">${lista.map((m) => html`<button key=${m.mesa} type="button" class=${'garcom-mesa' + (m.quer_conta ? ' conta' : m.venda_id ? ' ocupada' : '')} aria-current=${m.mesa === atual ? 'true' : undefined} onClick=${() => escolher(m)}>
-      <b>${m.mesa}</b> <span class="estado">${m.quer_conta ? 'Quer a conta' : m.venda_id ? 'Ocupada' : 'Livre'} ${m.venda_id && html`<span class="valor">${reais(m.total)}</span>`}</span></button>`)}</div></div>`;
+      <b>${m.mesa}</b> <span class="estado">${m.quer_conta ? 'Quer a conta' : m.junta_com ? `Com a ${m.junta_com}` : m.venda_id ? 'Ocupada' : 'Livre'} ${m.venda_id && !m.junta_com && html`<span class="valor">${reais(m.total)}</span>`}</span></button>`)}</div></div>`;
 }
 
 // ---------- Mesa com conta aberta: o que já foi pedido e o que fazer ----------
-function MesaOcupada({ mesa, nome, mesas, problema, voltar }) {
+function MesaOcupada({ mesa, nome, problema, voltar }) {
   const { ir } = useApp();
-  const { dados: conta, erro } = useDados(`/mesas/${mesa}`);
+  const { dados: conta, erro, recarregar } = useDados(`/mesas/${mesa}`);
   const [trocando, mudarTrocando] = useState(false);
   const topo = html`<div class="tela-topo">${voltar}<h2 style="font-size:1.4rem">${nome}</h2>${conta?.quer_conta ? html`<span class="etiqueta azul">A conta já foi pedida</span>` : ''}</div>`;
   const pedir = html`<button type="button" class="botao grande largo" onClick=${() => ir(`mesas/${mesa}/cardapio`)}><${Icone} nome="mais" />${conta ? 'Fazer mais um pedido' : 'Fazer um pedido'}</button>`;
@@ -195,26 +198,8 @@ function MesaOcupada({ mesa, nome, mesas, problema, voltar }) {
     <div class="tela-pe garcom-pe">
       <div class="garcom-total"><span class="forte">${conta.pago > 0 ? 'Falta pagar' : 'Total'}</span><span class="valor">${reais(conta.falta)}</span></div>
       <div class="garcom-botoes">
-        <${Acao} classe="claro" fazer=${async () => { await api(`/mesas/${mesa}/conta`, {}); recado(`${nome}: conta pedida no caixa.`); ir('mesas'); }}><${Icone} nome="conta" t="1.15" />${conta.quer_conta ? 'Pedir a conta de novo' : 'Pedir a conta'}<//>
-        <button type="button" class="botao claro" onClick=${() => mudarTrocando(true)}><${Icone} nome="trocar" t="1.15" />Trocar ou juntar</button></div>
+        <${Acao} classe="claro" data-tecla="Alt+C" fazer=${async () => { await api(`/mesas/${mesa}/conta`, {}); recado(`${nome}: conta pedida no caixa.`); ir('mesas'); }}><${Icone} nome="conta" t="1.15" />${conta.quer_conta ? 'Pedir a conta de novo' : 'Pedir a conta'}<//>
+        <button type="button" class="botao claro" data-tecla="Alt+J" onClick=${() => mudarTrocando(true)}><${Icone} nome="trocar" t="1.15" />Trocar ou juntar</button></div>
       ${pedir}</div>
-    ${trocando && html`<${Trocar} mesa=${mesa} nome=${nome} mesas=${mesas} fechar=${() => mudarTrocando(false)} />`}</section>`;
-}
-
-// ---------- Levar a conta para outra mesa. Se a outra já tem conta, junta as duas ----------
-function Trocar({ mesa, nome, mesas, fechar }) {
-  const { config, ir } = useApp();
-  const [para, mudarPara] = useState(null);
-  const [erro, mudarErro] = useState(''); // mostramos aqui dentro porque a janela cobre o recado de baixo
-  const destino = mesas.find((m) => m.mesa === para), outra = `${config.palavra_mesa} ${para}`;
-  const trocar = async () => {
-    mudarErro('');
-    try { await api(`/mesas/${mesa}/trocar`, { para }); } catch (e) { mudarErro(e.message); return; }
-    recado(`Pronto. A conta está em: ${outra}.`); fechar(); ir(`mesas/${para}`);
-  };
-  if (!destino) return html`<${Janela} key="lista" titulo=${`${nome}: levar para onde?`} largura="46rem" fechar=${fechar}><${Mesas} mesas=${mesas.filter((m) => m.mesa !== mesa)} escolher=${(m) => mudarPara(m.mesa)} /><//>`;
-  return html`<${Janela} key="certeza" titulo=${destino.venda_id ? 'Juntar as contas?' : 'Trocar de lugar?'} fechar=${fechar} pe=${html`<${Acao} classe="grande largo" fazer=${trocar}>${destino.venda_id ? 'Juntar as contas' : 'Trocar'}<//>
-      <button type="button" class="botao claro largo" onClick=${() => { mudarErro(''); mudarPara(null); }}>Escolher outro número</button>`}>
-    <p>${destino.venda_id ? `${outra} já tem conta. As duas contas vão virar uma só, em ${outra}. Não dá para separar depois.` : `A conta sai de ${nome} e vai para ${outra}.`}</p>
-    ${erro && html`<p class="aviso erro" role="alert">${erro}</p>`}<//>`;
+    ${trocando && html`<${TrocarOuJuntar} mesa=${conta.mesa} juntas=${conta.juntas} fechar=${() => mudarTrocando(false)} aoMudar=${async (v) => { await recarregar(); ir(`mesas/${v.mesa}`); }} />`}</section>`;
 }

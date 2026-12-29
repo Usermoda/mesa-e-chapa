@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Leitor</title>
+<style>
+html,body{margin:0;height:100%;background:#000;color:#fff;font:600 1.15rem/1.3 system-ui,sans-serif}
+body{display:flex;flex-direction:column}
+video{flex:1;min-height:0;width:100%;object-fit:cover}
+#pe{padding:1rem;background:#0B2A1E;display:flex;flex-direction:column;gap:.8rem}
+#aviso{min-height:2.6em;display:flex;align-items:center;padding:.4rem .8rem;border-radius:12px} #aviso.certo{background:#D5EEE1;color:#0A4A31} #aviso.erro{background:#FBE3E1;color:#7E1712}
+button{font:700 1.2rem system-ui,sans-serif;min-height:3.4rem;border:0;border-radius:14px;background:#fff;color:#0B2A1E}
+</style></head>
+<body><video id="video" muted playsinline></video><div id="pe"><div id="aviso" role="status">Aponte para o código do motoboy, no fim da comanda. Pode ler uma atrás da outra.</div><button id="pronto">Pronto</button></div>
+<script type="module" src="/leitor-app.js"></script></body></html>

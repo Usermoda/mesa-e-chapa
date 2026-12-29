@@ -1,8 +1,8 @@
 // =====================================================================
 // PEÇAS USADAS POR TODAS AS TELAS
 // =====================================================================
-import { h, html, render, Component, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from '/lib/preact.js';
-export { h, html, render, Component, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState };
+import { h, html, render, Component, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from '/lib/preact.js';
+export { h, html, render, Component, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState };
 import { Icone } from '/icones.js';
 
 // ---------- Conversar com o servidor ----------
@@ -35,6 +35,20 @@ export function useDados(rota) {
   useEffect(() => { recarregar(); window.addEventListener('mudou', recarregar); return () => { vez.current++; window.removeEventListener('mudou', recarregar); }; }, [recarregar]);
   return { dados: estado.rota === rota ? estado.dados : undefined, erro: estado.rota === rota ? estado.erro : '', recarregar };
 }
+
+// ---------- Pedido começado que não se perde ao trocar de tela ----------
+// Igual ao useState, mas o valor continua lá quando a pessoa vai em outra tela e volta. Some ao sair da conta.
+// const [troco, mudarTroco] = useGuardado('delivery/troco', '');      esquecer('delivery/')  limpa todos que começam assim
+const guardados = new Map();
+export function useGuardado(chave, inicial) {
+  const [valor, mudar] = useState(() => (chave && guardados.has(chave) ? guardados.get(chave) : inicial));
+  const guardar = useCallback((novo) => mudar((antes) => { const v = typeof novo === 'function' ? novo(antes) : novo; if (chave) guardados.set(chave, v); return v; }), [chave]);
+  return [valor, guardar];
+}
+export const esquecer = (inicio) => { for (const k of [...guardados.keys()]) if (k.startsWith(inicio)) guardados.delete(k); };
+
+// Há mouse, então há teclado: o cursor já pode ir para o campo. No celular isso abriria o teclado na frente da tela.
+export const temTeclado = () => matchMedia('(pointer: fine) and (min-width: 761px)').matches;
 
 // ---------- Dinheiro, data e texto ----------
 export const reais = (c) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }).replace(/\u00a0/g, ' ');
@@ -88,15 +102,21 @@ export const Lista = ({ nome, ajuda, valor, mudar, opcoes, ...resto }) => html`<
 // Sim ou não com dois botões grandes. valor é true/false
 export const SimNao = ({ nome, ajuda, valor, mudar }) => html`<div class="linha entre quebra" role="group" aria-label=${nome}><div class="cresce" style="flex-basis:14rem"><div class="forte">${nome}</div>${ajuda && html`<div class="suave">${ajuda}</div>`}</div><div class="linha"><button type="button" class="escolha" aria-pressed=${!!valor} onClick=${() => mudar(true)}>Sim</button><button type="button" class="escolha" aria-pressed=${!valor} onClick=${() => mudar(false)}>Não</button></div></div>`;
 // Quantidade com − e +
-export const Quantidade = ({ valor, mudar, nome = 'item', max = 999 }) => html`<div class="linha" style="gap:.35rem">${valor > 0 && html`<button type="button" class="botao claro redondo" aria-label=${'Tirar um ' + nome} onClick=${() => mudar(valor - 1)}>−</button><span class="forte" style="min-width:1.9rem;text-align:center;font-size:1.2rem" aria-live="polite">${valor}</span>`}<button type="button" class="botao redondo" aria-label=${'Colocar mais um ' + nome} disabled=${valor >= max} onClick=${() => mudar(valor + 1)}>+</button></div>`;
+export const Quantidade = ({ valor, mudar, nome = 'item', max = 999, teclas }) => html`<div class="linha" style="gap:.35rem">${valor > 0 && html`<button type="button" class="botao claro redondo" data-tecla=${teclas ? '-' : undefined} aria-label=${'Tirar um ' + nome} onClick=${() => mudar(valor - 1)}>−</button><span class="forte" style="min-width:1.9rem;text-align:center;font-size:1.2rem" aria-live="polite">${valor}</span>`}<button type="button" class="botao redondo" data-tecla=${teclas ? '+' : undefined} aria-label=${'Colocar mais um ' + nome} disabled=${valor >= max} onClick=${() => mudar(valor + 1)}>+</button></div>`;
 
 // ---------- Janela por cima da tela ----------
 // ${aberta && html`<${Janela} titulo="Receber" fechar=${() => abrir(false)} pe=${html`<botão principal>`}>...<//>`}
 // "pe" é a parte de baixo, sempre à vista. O meio rola quando não cabe.
 export function Janela({ titulo, fechar, children, pe, largura }) {
   const ref = useRef();
-  useEffect(() => { const d = ref.current; d.showModal(); return () => d.close(); }, []);
-  return html`<dialog ref=${ref} aria-label=${titulo} style=${largura ? `width:min(${largura},calc(100vw - 1.5rem))` : ''} onCancel=${(e) => { e.preventDefault(); fechar(); }}><div class="janela-topo linha entre"><h2>${titulo}</h2><button type="button" class="botao claro" aria-label="Fechar" onClick=${fechar}><${Icone} nome="fechar" /></button></div><div class="janela-meio coluna">${children}</div>${pe && html`<div class="janela-pe">${pe}</div>`}</dialog>`;
+  useLayoutEffect(() => { const d = ref.current; d.showModal(); focarJanela(d); return () => d.close(); }, []);
+  return html`<dialog ref=${ref} tabindex="-1" aria-label=${titulo} style=${largura ? `width:min(${largura},calc(100vw - 1.5rem))` : ''} onCancel=${(e) => { e.preventDefault(); fechar(); }}><div class="janela-topo linha entre"><h2>${titulo}</h2><button type="button" class="botao claro" aria-label="Fechar" onClick=${fechar}><${Icone} nome="fechar" /></button></div><div class="janela-meio coluna">${children}</div>${pe && html`<div class="janela-pe">${pe}</div>`}</dialog>`;
+}
+// Se a janela começa com um campo, o cursor já vai para ele. Senão, a janela fica pronta para Enter e Esc.
+function focarJanela(d) {
+  if (d.querySelector('[autofocus]')) return;
+  const primeiro = d.querySelector('.janela-meio').querySelector('button:not(:disabled), input, select, textarea');
+  (temTeclado() && primeiro?.matches('input:not([type=checkbox]):not([type=radio]):not([type=file])') ? primeiro : d).focus();
 }
 // Pergunta antes de fazer algo sério.  pedirMotivo=true mostra um campo e fazer(motivo) recebe o texto
 export function Confirmar({ titulo, texto, botao = 'Confirmar', fazer, fechar, pedirMotivo }) {

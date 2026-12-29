@@ -45,7 +45,19 @@ function nomeDeRua(t) {
   while (i < p.length - 1 && TITULOS.has(p[i])) i++;
   return { completa, curta: p.slice(i).join(' ') };
 }
-const nomeDeBairro = (t) => palavras(t).join(' ');
+const nomeDeBairro = (t) => palavras(t).join(' ').replace(/^BAIRRO (?=\S)/, ''); // "BAIRRO FATIMA" e "FATIMA" são o mesmo
+
+// ---------- Nomes para mostrar ----------
+// O IBGE escreve tudo em maiúsculas e sem acento: "JARDIM SAO JOAO" vira "Jardim São João".
+// Aqui ficam só as palavras mais comuns. As outras saem sem acento, e a pessoa pode corrigir o nome.
+const COM_ACENTO = Object.fromEntries(`São João José Antônio Conceição Assunção Glória Vitória Petrópolis Teresópolis Higienópolis Florianópolis Humaitá Fátima Luís Luíza Protásio Mário Márcio Belém Hípica Botânico Chácara Chácaras Graças Estância Independência Aliança Esperança Bárbara Ângelo Ângela Missões Sepé União Rincão Praça Três Indígena Espírito Náutico América Américo Área Água Águas Olímpico Olímpica Inácio Sebastião Simão Cristóvão Estação Fundação Associação Operária Operário Agrícola República Pátria Pátio Colônia Açores Açude Avanço Alcebíades Cônego Dário Eugênio Fábio Flávio Getúlio Gonçalves Hortênsia Itália Itororó Ivaí Lídia Lúcia Lúcio Marçal Marcílio Maurício Mauá Mônica Nações Nazaré Otávio Paraíso Paraná Pôr Próspero Quarteirão Residência Sabará Sagrada Santíssimo Tamandaré Taquaruçu Timóteo Tupã Valéria Vergínia Virgínia Álvaro Érico Veríssimo Júlio Júlia Félix Cândido Cândida Aparício Hípico Itapoã Sítio Capitão Funcionários Industriários Bancários Ferroviários Comerciários Farroupilha Guaíba Ilhéus Maranhão Ceará Piauí Goiás Brasília Amapá Rondônia Roraima Avaí Bagé Gravataí Jacuí Ijuí Uruguaiana Imigração Coração Ascensão Ressurreição Consolação Purificação Anunciação Cafundó Morumbi Tatuapé Paranaguá Curuçá Iguaçu Jaraguá Mooca Vilão Básico Básica Acácia Acácias Orquídeas Hortênsias Magnólia Pérola Rubi Atlântico Atlântica Pacífico Horizonte Mirante Alto Médio Média Cônsul Barão Edifício Rodoviária Lajeado Arquipélago Camaquã Fumaça Chapéu Guarujá Carumbé Cecília Cecílio Lindóia Hércules Niterói Fé Família Sabiá Venâncio Ibirapuera Tarumã Jacarandá Ipê Ipês Guarani Paulínia Jundiaí Tatuí Itajaí Camboriú Criciúma Chapecó Joaçaba Maringá Cuiabá Macapá Maceió Divinéia Histórico Histórica Comércio Militar Universitário Universitária Ferroviário Ferroviária Portuária Rodoviário Hipódromo Autódromo Estádio Indústria Indústrias Palácio Trópico Trópicos`.split(' ').map((p) => [p.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase(), p]));
+const bonitoNome = (t) => t.trim().split(/\s+/).map((p, i) => {
+  if (i && /^(DE|DA|DO|DAS|DOS|E)$/.test(p)) return p.toLowerCase();
+  if (/^[IVX]+$/.test(p) && p !== 'I' || /\d/.test(p)) return p; // "Dique II", "BR 116"
+  return COM_ACENTO[p] || p[0] + p.slice(1).toLowerCase();
+}).join(' ');
+// Coisas que o cadastro guarda no lugar do bairro, mas não são bairro
+const NAO_BAIRRO = /^(RUA|AVENIDA|TRAVESSA|BECO|ESTRADA|RODOVIA|CONDOMINIO|RESIDENCIAL|COMUNIDADE|ALDEIA|QUILOMBO|ASILO|SEM DENOMINACAO|URBANA|[A-Z]{2,3} ?\d)/;
 
 // Quantas letras é preciso trocar para um nome virar o outro (para na hora se passar do máximo)
 function diferenca(a, b, maximo) {
@@ -170,7 +182,8 @@ function criarMapa(arquivo, { buscar = fetch, base = BASE } = {}) {
     try {
       n.exec(`PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF;
         CREATE TABLE info (chave TEXT PRIMARY KEY, valor TEXT NOT NULL);
-        CREATE TABLE ruas (id INTEGER PRIMARY KEY, completa TEXT NOT NULL, curta TEXT NOT NULL, bairro TEXT NOT NULL, lat REAL NOT NULL, lng REAL NOT NULL, n INTEGER NOT NULL);
+        CREATE TABLE ruas (id INTEGER PRIMARY KEY, completa TEXT NOT NULL, curta TEXT NOT NULL, bairro TEXT NOT NULL, lat REAL NOT NULL, lng REAL NOT NULL, n INTEGER NOT NULL, nome TEXT NOT NULL);
+        CREATE TABLE bairros (chave TEXT PRIMARY KEY, nome TEXT NOT NULL, lat REAL NOT NULL, lng REAL NOT NULL, n INTEGER NOT NULL, ruas INTEGER NOT NULL);
         CREATE TABLE pontos (rua_id INTEGER NOT NULL, numero INTEGER NOT NULL, lat REAL NOT NULL, lng REAL NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (rua_id, numero)) WITHOUT ROWID;`);
       const gravar = n.prepare('INSERT INTO pontos VALUES (?,?,?,?,1) ON CONFLICT DO UPDATE SET lat = lat + excluded.lat, lng = lng + excluded.lng, n = n + 1');
       const ruas = new Map(), { cru, dados, comprimido } = abrirZip(zip);
@@ -187,7 +200,7 @@ function criarMapa(arquivo, { buscar = fetch, base = BASE } = {}) {
         if (!(lat > -35 && lat < 6 && lng > -75 && lng < -28)) return; // fora do Brasil: linha estragada
         const nome = [c[col.NOM_TIPO_SEGLOGR], c[col.NOM_TITULO_SEGLOGR], c[col.NOM_SEGLOGR]].filter(Boolean).join(' '), chave = nome + ';' + c[col.DSC_LOCALIDADE];
         let rua = ruas.get(chave);
-        if (!rua) { rua = { id: ruas.size + 1, ...nomeDeRua(nome), bairro: nomeDeBairro(c[col.DSC_LOCALIDADE]), lat: 0, lng: 0, n: 0 }; ruas.set(chave, rua); }
+        if (!rua) { rua = { id: ruas.size + 1, nome, escrito: (c[col.DSC_LOCALIDADE] || '').trim(), ...nomeDeRua(nome), bairro: nomeDeBairro(c[col.DSC_LOCALIDADE]), lat: 0, lng: 0, n: 0 }; ruas.set(chave, rua); }
         rua.lat += lat; rua.lng += lng; rua.n++; quantos++;
         const numero = parseInt(c[col.NUM_ENDERECO], 10);
         if (numero > 0) gravar.run(rua.id, numero, lat, lng);
@@ -203,10 +216,18 @@ function criarMapa(arquivo, { buscar = fetch, base = BASE } = {}) {
       if (resto) linha(resto);
       exigir(quantos, 'O arquivo do mapa não tem endereços. Tente outra cidade.');
       n.exec('BEGIN');
-      const porRua = n.prepare('INSERT INTO ruas VALUES (?,?,?,?,?,?,?)');
-      for (const r of ruas.values()) porRua.run(r.id, r.completa, r.curta, r.bairro, r.lat / r.n, r.lng / r.n, r.n);
+      const porRua = n.prepare('INSERT INTO ruas VALUES (?,?,?,?,?,?,?,?)'), bairros = new Map();
+      for (const r of ruas.values()) {
+        porRua.run(r.id, r.completa, r.curta, r.bairro, r.lat / r.n, r.lng / r.n, r.n, bonitoNome(r.nome));
+        if (!r.bairro) continue;
+        const b = bairros.get(r.bairro) || { lat: 0, lng: 0, n: 0, ruas: new Set(), escritas: {} }; bairros.set(r.bairro, b);
+        const escrito = r.escrito.replace(/^BAIRRO (?=\S)/, '');
+        b.lat += r.lat; b.lng += r.lng; b.n += r.n; b.ruas.add(r.completa); b.escritas[escrito] = (b.escritas[escrito] || 0) + r.n;
+      }
+      const porBairro = n.prepare('INSERT INTO bairros VALUES (?,?,?,?,?,?)');
+      for (const [chave, b] of bairros) porBairro.run(chave, bonitoNome(Object.entries(b.escritas).sort((x, y) => y[1] - x[1])[0][0]), b.lat / b.n, b.lng / b.n, b.n, b.ruas.size);
       const porInfo = n.prepare('INSERT INTO info VALUES (?,?)');
-      for (const [k, v] of Object.entries({ ...dadosInfo, enderecos: quantos })) porInfo.run(k, String(v));
+      for (const [k, v] of Object.entries({ ...dadosInfo, enderecos: quantos, formato: 2 })) porInfo.run(k, String(v));
       n.exec('UPDATE pontos SET lat = lat / n, lng = lng / n; CREATE INDEX rua_completa ON ruas (completa); CREATE INDEX rua_curta ON ruas (curta); COMMIT');
       return n;
     } catch (e) { n.close(); throw e; }
@@ -245,9 +266,28 @@ function criarMapa(arquivo, { buscar = fetch, base = BASE } = {}) {
     return centro ? { ...centro, precisao: 'bairro' } : null;
   }
 
-  return { cidades, baixar, localizar, estados: Object.keys(ESTADOS).sort(),
+  // ---------- Bairros e ruas da cidade ----------
+  // Mapa baixado antes da versão 0.6 não tem os nomes: precisa baixar de novo
+  const temNomes = () => info()?.formato === '2';
+  // comum = false: nome com poucos endereços, ou que não parece um bairro
+  function bairros() {
+    if (!temNomes()) return null;
+    const { cidade, enderecos } = info(), minimo = Math.max(1, Math.min(30, Number(enderecos) / 1000));
+    return db.prepare('SELECT chave, nome, lat, lng, n, ruas FROM bairros').all().map(({ n, ...b }) => ({ ...b, enderecos: n, comum: n >= minimo && b.chave !== nomeDeBairro(cidade) && (!NAO_BAIRRO.test(b.chave) || n > 500) }))
+      .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  }
+  // Ruas de um bairro, ou as ruas de qualquer bairro que têm aquele texto no nome
+  function ruas({ bairro = '', texto = '' }) {
+    if (!temNomes()) return [];
+    const sql = 'SELECT DISTINCT r.nome, b.nome AS bairro, b.chave FROM ruas r JOIN bairros b ON b.chave = r.bairro WHERE';
+    if (bairro) return db.prepare(`${sql} b.chave = ? ORDER BY r.nome`).all(nomeDeBairro(bairro));
+    const procura = nomeDeRua(texto), t = procura.curta || procura.completa;
+    return t.length < 2 ? [] : db.prepare(`${sql} instr(r.completa, ?) > 0 ORDER BY instr(r.curta, ?) <> 1, r.nome LIMIT 60`).all(t, t);
+  }
+
+  return { cidades, baixar, localizar, bairros, ruas, temNomes, estados: Object.keys(ESTADOS).sort(),
     situacao: () => ({ mapa: info(), baixando: andamento ? andamento.pct : null, erro }),
     fechar: () => { parado = true; try { db?.close(); } catch { /* já fechado */ } db = null; } };
 }
 
-module.exports = { criarMapa, ordenarRota, distancia, nomeDeRua };
+module.exports = { criarMapa, ordenarRota, distancia, nomeDeRua, nomeDeBairro, bonitoNome };

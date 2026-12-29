@@ -5,14 +5,15 @@
 //   fechar()       a pessoa saiu e ainda falta pagar (a venda continua aberta)
 //   pronto(venda)  tudo pago: chamado quando a pessoa sai da tela do troco
 // =====================================================================
-import { html, useState, useEffect, useRef, api, useDados, useApp, novaChave, reais, centavos, paraCampo, Acao, Campo, CampoDinheiro, Quantidade, Janela, Espera } from '/base.js';
+import { html, useState, useEffect, useRef, api, useDados, useApp, temTeclado, novaChave, reais, centavos, paraCampo, Acao, Campo, CampoDinheiro, Quantidade, Janela, Espera } from '/base.js';
 import { Icone } from '/icones.js';
+import { Nota, BotoesNota } from '/paginas/papel-na-tela.js';
 import { BotaoImprimirAqui } from '/paginas/impressao-celular.js';
 
 const ICONES = { dinheiro: 'dinheiro', pix: 'pix', debito: 'cartao', credito: 'cartao', outro: 'conta' };
 
-// "Mesa 4", "Balcão 12", "Entrega 13"
-export const nomeConta = (v, config) => ({ mesa: `${config.palavra_mesa} ${v.mesa}`, balcao: `Balcão ${v.id}`, entrega: `Entrega ${v.id}`, retirada: `Retirada ${v.id}` })[v.tipo];
+// "Mesa 4", "Mesa 4 + 5" (juntas), "Balcão 12", "Entrega 13"
+export const nomeConta = (v, config) => ({ mesa: `${config.palavra_mesa} ${[v.mesa, ...(v.juntas || [])].join(' + ')}`, balcao: `Balcão ${v.id}`, entrega: `Entrega ${v.id}`, retirada: `Retirada ${v.id}` })[v.tipo];
 
 // Dentro de uma janela, o erro aparece na própria janela:  fazer=${comErro(mudarErro, async () => {...})}
 export const comErro = (mudarErro, fn) => async () => { mudarErro(''); try { await fn(); } catch (e) { mudarErro(e.message); } };
@@ -67,6 +68,17 @@ export function Receber({ venda, fechar, pronto }) {
   // Sem dividir, o dinheiro pode ser menos que o total: recebe uma parte e continua
   const podeReceber = forma && parteCerta && naMao > 0 && (troco >= 0 || !divisao);
 
+  // Escolheu a forma: em dinheiro, o cursor já vai para "Quanto o cliente entregou?", com o valor marcado para escrever
+  // por cima. Nas outras, vai para o botão Receber: é só apertar Enter.
+  const focar = (emDinheiro) => setTimeout(() => {
+    const el = document.querySelector(emDinheiro ? '[data-entregue]' : 'dialog[open] .janela-pe .botao.grande');
+    if (!el || (!emDinheiro && !temTeclado())) return;
+    el.focus(); if (emDinheiro) { el.select(); el.scrollIntoView({ block: 'center' }); }
+  }, 30);
+  const escolherForma = (f) => { mudarForma(f.id); mudarEntregue(null); focar(f.tipo === 'dinheiro'); };
+  const naTela = !!caixa && dinheiro && !recebido;
+  useEffect(() => { if (naTela && formaId === null && temTeclado()) focar(true); }, [naTela]); // pedido que já veio com "dinheiro"
+
   // ---------- Enviar o pagamento ----------
   async function enviar(envio) {
     let r;
@@ -78,10 +90,12 @@ export function Receber({ venda, fechar, pronto }) {
     if (envio.divisao === 'pessoas') mudarJaPagaram((n) => n + 1);
     if (envio.divisao === 'valor') mudarDivisao('');
     // Na conta dividida o servidor só sabe da parte, então o troco é o calculado aqui
-    mudarRecebido({ venda: r, valor: p?.valor || 0, troco: envio.trocoDaParte ?? p?.troco ?? 0 });
+    mudarRecebido({ venda: r, valor: p?.valor || 0, troco: envio.trocoDaParte ?? p?.troco ?? 0, nota: envio.corpo.ver_nota });
   }
   const receber = comErro(mudarErro, () => {
     const corpo = { forma_id: forma.id, recebido: parte === v.falta ? naMao : parte };
+    // A nota aparece na tela antes de sair no papel. Entrega já saiu com a nota dela.
+    if (config.ver_nota === '1' && config.comprovante_auto === '1' && !v.entrega_status) corpo.ver_nota = true;
     if (config.fiscal_pedir_cpf === '1' && cpf.trim()) corpo.cpf_nota = cpf.trim();
     // Mesmo conteúdo = mesma chave. Assim, tentar de novo nunca cobra duas vezes.
     const conteudo = JSON.stringify(corpo);
@@ -99,9 +113,9 @@ export function Receber({ venda, fechar, pronto }) {
     corpo = html`<div class="coluna" style="text-align:center">
       <h1 style="color:var(--cor)" role="status">${quitou ? 'Pagamento recebido!' : html`Recebido: <span class="valor">${reais(recebido.valor)}</span>`}</h1>
       ${recebido.troco > 0 ? html`<div class="receber-troco" style="flex-direction:column"><span>Dê de troco</span><strong class="valor" style="font-size:2.8rem;line-height:1.1">${reais(recebido.troco)}</strong></div>` : html`<p class="forte">Não tem troco.</p>`}
-      ${quitou ? html`<${BotaoImprimirAqui} vendaId=${r.id} />` : html`<p class="total">Ainda falta <span class="valor">${reais(r.falta)}</span></p>`}
+      ${quitou ? html`<${BotaoImprimirAqui} vendaId=${r.id} />${recebido.nota && html`<${Nota} vendaId=${r.id} />`}` : html`<p class="total">Ainda falta <span class="valor">${reais(r.falta)}</span></p>`}
     </div>`;
-    pe = quitou ? html`<button type="button" class="botao grande largo" onClick=${sair}>Pronto</button>`
+    pe = quitou && recebido.nota ? html`<${BotoesNota} vendaId=${r.id} fechar=${sair} />` : quitou ? html`<button type="button" class="botao grande largo" onClick=${sair}>Pronto</button>`
       : html`<button type="button" class="botao grande largo" onClick=${() => mudarRecebido(null)}>Receber o resto</button>
         <button type="button" class="botao claro largo" onClick=${fechar}>Deixar o resto para depois</button>`;
   } else if (semResposta) {
@@ -128,7 +142,7 @@ export function Receber({ venda, fechar, pronto }) {
       <div class="linha entre quebra"><span class="forte">${v.pago > 0 ? 'Ainda falta' : 'Total'}</span><strong class="valor" style="font-size:2.2rem;line-height:1.1">${reais(v.falta)}</strong></div>
       ${v.pagamentos.map((p) => html`<div class="linha entre suave" key=${p.id}><span>Já pagou: ${p.forma}</span><span class="valor">${reais(p.valor)}</span></div>`)}
 
-      ${!divisao ? html`<button type="button" class="botao claro" onClick=${() => dividir('pessoas')}>Dividir a conta</button>` : html`
+      ${!divisao ? html`<button type="button" class="botao claro" data-tecla="D" onClick=${() => dividir('pessoas')}>Dividir a conta</button>` : html`
         <section class="coluna receber-dividir" aria-label="Dividir a conta">
           <div class="linha entre quebra"><h3>Dividir a conta</h3><button type="button" class="botao claro" onClick=${() => dividir('')}>Não dividir</button></div>
           <div class="receber-dois">
@@ -143,10 +157,10 @@ export function Receber({ venda, fechar, pronto }) {
         </section>`}
 
       <h3>Como vai pagar?</h3>
-      <div class="receber-dois">${formas.map((f) => html`<button type="button" class="escolha receber-forma" key=${f.id} aria-pressed=${forma?.id === f.id} onClick=${() => { mudarForma(f.id); mudarEntregue(null); }}><${Icone} nome=${ICONES[f.tipo] || 'cartao'} />${f.nome}</button>`)}</div>
+      <div class="receber-dois">${formas.map((f, i) => html`<button type="button" class="escolha receber-forma" key=${f.id} data-tecla=${i < 9 ? String(i + 1) : undefined} aria-pressed=${forma?.id === f.id} onClick=${() => escolherForma(f)}><${Icone} nome=${ICONES[f.tipo] || 'cartao'} />${f.nome}</button>`)}</div>
 
       ${dinheiro && parteCerta && html`
-        <${CampoDinheiro} nome="Quanto o cliente entregou?" valor=${entregue ?? paraCampo(parte)} mudar=${mudarEntregue} onFocus=${(e) => e.target.select()} />
+        <${CampoDinheiro} nome="Quanto o cliente entregou?" valor=${entregue ?? paraCampo(parte)} mudar=${mudarEntregue} data-entregue onFocus=${(e) => e.target.select()} />
         <div class="receber-notas" role="group" aria-label="Notas">
           <button type="button" class="botao claro" onClick=${() => mudarEntregue(null)}>Valor certo</button>
           ${notasPara(parte, v.troco_para).map((n) => html`<button type="button" class="botao claro" key=${n} onClick=${() => mudarEntregue(paraCampo(n))}>${reais(n).replace(',00', '')}</button>`)}

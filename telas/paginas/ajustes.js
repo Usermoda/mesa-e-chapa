@@ -6,7 +6,8 @@ import { html, useState, useApp, useDados, api, recado, Espera } from '/base.js'
 import { Icone } from '/icones.js';
 import { Restaurante } from '/paginas/ajustes/restaurante.js';
 import { Cardapio } from '/paginas/ajustes/cardapio.js';
-import { Bairros, Formas } from '/paginas/ajustes/listas.js';
+import { Bairros } from '/paginas/ajustes/bairros.js';
+import { Formas } from '/paginas/ajustes/listas.js';
 import { Mapa } from '/paginas/ajustes/mapa.js';
 import { AjustesCaixa } from '/paginas/ajustes/caixa.js';
 import { Impressoras } from '/paginas/ajustes/impressoras.js';
@@ -26,7 +27,7 @@ const ASSUNTOS = [
   ['bairros', 'Bairros e taxas', Bairros, false, [], 'bairro'],
   ['mapa', 'Mapa das entregas', Mapa, false, ['origem_rua', 'origem_numero', 'origem_bairro'], 'lugar'],
   ['formas', 'Formas de pagamento', Formas, false, [], 'cartao'],
-  ['caixa', 'Caixa', AjustesCaixa, false, ['pedir_inicial', 'comprovante_auto', 'abrir_gaveta', 'fechamento_cego', 'servico_pct', 'desconto_max', 'avisar_retirada', 'estoque_bloquear', 'fiscal_pedir_cpf'], 'dinheiro'],
+  ['caixa', 'Caixa', AjustesCaixa, false, ['pedir_inicial', 'comprovante_auto', 'ver_nota', 'abrir_gaveta', 'fechamento_cego', 'servico_pct', 'desconto_max', 'avisar_retirada', 'estoque_bloquear', 'fiscal_pedir_cpf'], 'dinheiro'],
   ['impressoras', 'Impressoras', Impressoras, false, ['rede_sem_acento'], 'impressora'],
   ['modelos', 'Modelos de impressão', Modelos, false, ['modelo_balcao', 'modelo_cozinha', 'modelo_motoboy', 'rodape_cupom', 'logo_papel'], 'conta'],
   ['celulares', 'Celulares', Celulares, false, [], 'celular'],
