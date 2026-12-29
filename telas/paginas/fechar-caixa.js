@@ -3,7 +3,7 @@
 // Com o "fechamento às cegas" ligado, o atendente conta a gaveta sem ver
 // quanto deveria ter. O servidor manda esses valores vazios (null).
 // =====================================================================
-import { html, useLayoutEffect, useEffect, useRef, useState, temTeclado, novaChave, api, useDados, reais, centavos, dataHora, hora, recado, Acao, Campo, CampoDinheiro, Janela, Espera } from '/base.js';
+import { html, useLayoutEffect, useRef, useState, temTeclado, novaChave, api, useDados, reais, centavos, dataHora, hora, recado, Acao, Campo, CampoDinheiro, Janela, Espera } from '/base.js';
 import { Icone } from '/icones.js';
 import { AbrirCaixa, comErro, Erro } from '/paginas/receber.js';
 import { ConfigurarImpressoraAqui } from '/paginas/impressao-celular.js';
