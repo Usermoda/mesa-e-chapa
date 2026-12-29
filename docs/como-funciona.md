@@ -54,3 +54,8 @@ As regras ficam todas em `servidor/fidelidade.js`. A tela só mostra o que esse 
 - **Cancelar** devolve o cupom sozinho, porque o uso é contado pelas vendas que não foram canceladas.
 - **Quem chamar:** o programa sugere e prepara a mensagem, mas não envia nada. Ele abre `https://wa.me/...` e a pessoa envia. Só aparece quem **autorizou** receber ofertas: o cliente marca no cardápio online, ou o atendente marca no cadastro depois de perguntar. Ninguém vem marcado. Quem responder que não quer mais deve ser desmarcado na ficha e sai da lista.
 - Sem campanha nem cupom ligado, o caixa e o delivery não mostram nenhum botão a mais (`config.fidelidade`).
+
+## Telas sempre atualizadas
+O servidor avisa todas as telas quando algo muda (`/api/eventos`) e manda um sinal a cada 15 segundos. Celular que dormiu ou perdeu a rede pode ficar sem o aviso; por isso, em `telas/app.js`, a tela busca tudo de novo quando o sinal some por 20 segundos ou quando a pessoa volta para o programa.
+
+O pedido da mesa que ainda não foi enviado fica guardado no aparelho por 2 horas. Se o celular recarregar o programa, ele volta, e enviar de novo não repete o pedido.

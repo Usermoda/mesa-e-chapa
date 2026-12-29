@@ -17,7 +17,7 @@ function criarVendas(banco, impressao, fiscal, estoque, fidelidade) {
   function ler(id) {
     const v = um('SELECT * FROM vendas WHERE id = ?', id);
     exigir(v, 'Esta conta não existe.', 404);
-    v.itens = todos('SELECT id, produto_id, nome, preco, qtd, detalhes, cancelado_em, motivo FROM venda_itens WHERE venda_id = ? ORDER BY id', id);
+    v.itens = todos('SELECT id, produto_id, nome, preco, qtd, detalhes, cancelado_em, motivo, (SELECT em FROM envios WHERE id = envio_id) AS pedido_em FROM venda_itens WHERE venda_id = ? ORDER BY id', id);
     v.pagamentos = todos(`SELECT p.id, p.valor, p.troco, p.em, f.nome AS forma, f.tipo FROM pagamentos p JOIN formas_pagamento f ON f.id = p.forma_id
       WHERE p.venda_id = ? AND p.estornado_em IS NULL ORDER BY p.id`, id);
     v.juntas = v.mesa ? juntasDe(id) : []; // outras mesas que usam esta mesma conta

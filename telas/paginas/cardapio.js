@@ -22,7 +22,7 @@ import { Foto } from '/comida.js';
 export const opcoesDe = (cardapio, produto) => cardapio.opcoes.filter((o) => (o.produto_id ? o.produto_id === produto.id : o.categoria_id === produto.categoria_id));
 
 const marca = (u) => JSON.stringify([[...u.opcoes].sort((a, b) => a - b), u.obs.trim()]); // unidades iguais têm a mesma marca
-let ultimaLinha = 0;
+let ultimaLinha = Date.now(); // não repete o número de uma linha guardada antes de recarregar
 // Junta as unidades iguais:  [normal, normal, sem cebola]  vira  [{ qtd: 2 }, { qtd: 1, sem cebola }]
 function juntar(produto, unidades) {
   const linhas = [];
@@ -35,8 +35,8 @@ function juntar(produto, unidades) {
 
 // ---------- Os itens escolhidos ----------
 // guardar = nome para o pedido não se perder quando a pessoa troca de tela (veja useGuardado)
-export function useCarrinho(guardar) {
-  const [linhas, mudar] = useGuardado(guardar, []); // [{ id, produto, qtd, opcoes: [ids], obs }]
+export function useCarrinho(guardar, inicial = []) {
+  const [linhas, mudar] = useGuardado(guardar, inicial); // [{ id, produto, qtd, opcoes: [ids], obs }]
   const { dados } = useDados('/cardapio');
 
   // Usa sempre o preço mais novo e esquece as opções que saíram do cardápio
@@ -61,7 +61,7 @@ export function useCarrinho(guardar) {
   const trocar = (id, unidades) => mudar((antes) => antes.flatMap((l) => (l.id === id ? juntar(l.produto, unidades) : [l])));
   const mudarQtd = (id, qtd) => mudar((antes) => antes.map((l) => (l.id === id ? { ...l, qtd } : l)).filter((l) => l.qtd > 0));
 
-  return { itens, colocar, trocar, mudarQtd, limpar: () => mudar([]),
+  return { itens, linhas, colocar, trocar, mudarQtd, limpar: () => mudar([]),
     qtdDe: (produtoId) => itens.reduce((s, i) => s + (i.produto.id === produtoId ? i.qtd : 0), 0),
     total: itens.reduce((s, i) => s + i.preco * i.qtd, 0),
     quantidade: itens.reduce((s, i) => s + i.qtd, 0),

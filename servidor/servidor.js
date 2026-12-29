@@ -106,7 +106,8 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     agendado = true;
     setTimeout(() => { agendado = false; for (const r of ouvintes) r.write(`data: ${recado}\n\n`); recado = 'mudou'; }, 60).unref();
   };
-  const batida = setInterval(() => { for (const r of ouvintes) r.write(': vivo\n\n'); }, 25_000); batida.unref();
+  const VIVO = 'event: vivo\ndata: 1\n\n'; // o aparelho que fica sem ouvir isto sabe que a ligação parou
+  const batida = setInterval(() => { for (const r of ouvintes) r.write(VIVO); }, 15_000); batida.unref();
 
   const fidelidade = criarFidelidade(banco);
   const impressao = criarImpressao(banco, avisar, () => banco.config().endereco_online || enderecosCelular()[0], fidelidade);
@@ -671,7 +672,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
       const eu = quem(req);
       if (url.pathname === '/api/eventos') {
         exigir(eu, 'Entre de novo.', 401);
-        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' }); res.write(': oi\n\n');
+        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' }); res.write(VIVO);
         ouvintes.add(res); req.on('close', () => ouvintes.delete(res)); return;
       }
       for (const r of ROTAS) {

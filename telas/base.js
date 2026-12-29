@@ -13,7 +13,11 @@ export async function api(rota, corpo, metodo) {
     r = await fetch('/api' + rota, { method: metodo || (corpo ? 'POST' : 'GET'), headers: corpo ? { 'Content-Type': 'application/json' } : {}, body: corpo ? JSON.stringify(corpo) : undefined, signal: AbortSignal.timeout(30_000) });
   } catch { throw new Error('Sem conexão com o caixa. Confira o Wi-Fi e tente de novo.'); }
   const j = await r.json().catch(() => ({ erro: 'Algo deu errado. Tente de novo.' }));
-  if (r.ok) return j;
+  if (r.ok) {
+    // Quem mudou alguma coisa vê a mudança na hora, sem depender do aviso do servidor (o iPhone às vezes para essa ligação)
+    if (metodo !== 'GET' && (corpo || metodo) && !/^\/(entrar|sair|motoboy)/.test(rota)) setTimeout(() => window.dispatchEvent(new Event('mudou')));
+    return j;
+  }
   if (r.status === 401 && rota !== '/entrar') window.dispatchEvent(new Event('saiu'));
   throw Object.assign(new Error(j.erro), { status: r.status });
 }

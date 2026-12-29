@@ -4,7 +4,7 @@
 // do celular volta um passo em vez de fechar o aplicativo.
 // Para o garçom é a tela inteira. Para o caixa, fica dentro do menu.
 // =====================================================================
-import { html, useLayoutEffect, useState, useEffect, useRef, useApp, useDados, api, novaChave, reais, recado, temTeclado, Acao, Campo, Confirmar, Espera } from '/base.js';
+import { html, useLayoutEffect, useState, useEffect, useRef, useApp, useDados, api, novaChave, reais, hora, recado, temTeclado, Acao, Campo, Confirmar, Espera, Janela } from '/base.js';
 import { Icone } from '/icones.js';
 import { TrocarOuJuntar, nomeMesa } from '/paginas/trocar-mesa.js';
 import { useCarrinho, EscolherItens, ConferirItens } from '/paginas/cardapio.js';
@@ -22,7 +22,7 @@ const ESTILO = html`<style>
   .garcom-botoes { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; } .garcom-botoes .botao { padding: .4rem .5rem; font-size: .95rem; }
   .garcom-pe { display: flex; flex-direction: column; gap: .6rem; }
   .garcom-pequena { display: none; }
-  .garcom-item { display: flex; gap: .8rem; justify-content: space-between; padding: .7rem 0; border-bottom: 1px solid var(--fio); } .garcom-item:last-child { border-bottom: 0; }
+  .garcom-item { display: flex; gap: .8rem; justify-content: space-between; padding: .7rem 0; border-bottom: 1px solid var(--fio); } .garcom-item:last-child { border-bottom: 0; } .garcom-hora { font-size: .95rem; color: var(--suave); padding-top: .7rem; }
   /* Quadro de mesas */
   .garcom-resumo { display: flex; flex-wrap: wrap; gap: .2rem 1rem; color: var(--suave); font-weight: 600; } .garcom-resumo span { display: inline-flex; align-items: center; gap: .4rem; }
   .garcom-resumo span::before { content: ''; width: .75rem; height: .75rem; border-radius: 4px; background: #FFF; border: 1.5px solid var(--campo); } .garcom-resumo .ocupada::before { background: var(--amarelo); border-color: var(--amarelo); } .garcom-resumo .conta::before { background: var(--azul); border-color: var(--azul); }
@@ -36,11 +36,12 @@ const ESTILO = html`<style>
   /* Pedido enviado */
   .garcom-enviado { background: var(--cor); color: var(--sobre-cor); } .garcom-enviado .tela-meio { display: flex; padding-top: 1rem; } .garcom-enviado .coluna { margin: auto; align-items: center; text-align: center; gap: 1.1rem; }
   .garcom-enviado h1 { font-size: 2.1rem; } .garcom-enviado .aviso { color: #7E1712; max-width: 32rem; } .garcom-enviado .tela-pe { background: none; border: 0; padding-bottom: 1.4rem; display: flex; justify-content: center; }
-  .garcom-enviado svg { width: min(7rem, 20dvh); height: auto; }
+  .garcom-enviado .garcom-ver { background: none; color: inherit; border: 1.5px solid currentColor; }
+  .garcom-enviado .tela-pe svg { width: 1.15rem; height: 1.15rem; } .garcom-enviado .tela-meio svg { width: min(7rem, 20dvh); height: auto; }
   @media (max-width: 1000px) { .garcom-resumo { order: 1; flex: 1 1 100%; } }
   @media (max-height: 620px) { .garcom-tela .tela-pe { padding-block: .55rem; } .garcom-pe { gap: .45rem; } .garcom-total .valor { font-size: 1.7rem; } .garcom-painel .tela-topo { min-height: 0; } .garcom-mesa { min-height: 6rem; } }
   @media (max-width: 760px) {
-    .garcom-dois { grid-template-columns: minmax(0, 1fr); } .garcom-painel { border-left: 0; } .garcom-pequena { display: flex; }
+    .garcom-ja { flex: 1 1 100%; min-height: 2.75rem; } .garcom-dois { grid-template-columns: minmax(0, 1fr); } .garcom-painel { border-left: 0; } .garcom-pequena { display: flex; }
     .garcom-dois.no-cardapio > .garcom-painel, .garcom-dois:is(.no-conferir, .na-mesa) > .garcom-lista { display: none; }
     .garcom-mesas { grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); gap: .6rem; } .garcom-mesa { min-height: 6.4rem; padding: .65rem .7rem; } .garcom-mesa b { font-size: 1.9rem; } .garcom-mesa .estado { font-size: .92rem; } .garcom-mesa .valor { font-size: 1rem; }
   }
@@ -53,13 +54,24 @@ function lerPasso() {
   return { mesa: Number(mesa), passo: ['cardapio', 'conferir', 'enviado'].includes(passo) ? passo : 'mesa' };
 }
 
+// O pedido que ainda não foi enviado fica guardado no aparelho. O iPhone às vezes recarrega o programa sozinho,
+// ao voltar de outro aplicativo, e os itens escolhidos não podem sumir. Vale por 2 horas, para a mesma pessoa.
+const GUARDADO = 'pedido-da-mesa';
+const lerGuardado = (eu) => { try { const g = JSON.parse(localStorage.getItem(GUARDADO)); return g && g.eu === eu.id && Date.now() - g.em < 2 * 3600e3 ? g : null; } catch { return null; } };
+const apagarGuardado = () => { try { localStorage.removeItem(GUARDADO); } catch { /* nada guardado */ } };
+
 export function Garcom() {
   const { eu, config, ir, sair } = useApp();
-  const [{ mesa, passo }, mudarPasso] = useState(lerPasso);
-  const [recadoCozinha, mudarRecado] = useState('');
+  // Se ficou um pedido sem enviar, abre direto nele
+  const [guardado] = useState(() => { const g = lerGuardado(eu); if (g && lerPasso().mesa !== g.mesa) location.replace(`#mesas/${g.mesa}/cardapio`); return g; });
+  const [{ mesa, passo }, mudarPasso] = useState(() => (guardado && lerPasso().mesa !== guardado.mesa ? { mesa: guardado.mesa, passo: 'cardapio' } : lerPasso()));
+  useEffect(() => { if (guardado) recado('O pedido que faltava enviar continua aqui.'); }, []);
+  const [recadoCozinha, mudarRecado] = useState(guardado?.recado || '');
+  const [vendo, verPedidos] = useState(false); // janela com o que já foi pedido na mesa
   const [erroEnvio, mudarErro] = useState('');
   const [saindo, mudarSaindo] = useState(null); // para onde a pessoa quer ir, enquanto perguntamos se pode apagar o pedido
-  const carrinho = useCarrinho();
+  const carrinho = useCarrinho('', guardado?.linhas);
+  const { dados: conta } = useDados(mesa ? `/mesas/${mesa}` : null); // o que já foi pedido, sempre direto do caixa
   const mesas = useDados('/mesas'), cardapio = useDados('/cardapio'), impressoes = useDados('/impressoes');
 
   // Valores do momento, para usar no aviso de saída logo abaixo
@@ -84,6 +96,7 @@ export function Garcom() {
     };
     // O navegador avisa "popstate" antes de "hashchange": assim perguntamos antes de o menu principal trocar a tela
     window.addEventListener('popstate', mudou); window.addEventListener('hashchange', mudou);
+    mudou(); // o endereço pode ter mudado enquanto a tela abria
     return () => { window.removeEventListener('popstate', mudou); window.removeEventListener('hashchange', mudou); };
   }, []);
 
@@ -93,21 +106,25 @@ export function Garcom() {
   }, [passo, carrinho.quantidade]);
 
   // A chave identifica o envio. Repetir o MESMO pedido usa a mesma chave e o servidor não duplica.
-  const envio = useRef({});
+  const envio = useRef(guardado?.envio || {});
+  const guardar = () => { try { if (mesa && carrinho.linhas.length) localStorage.setItem(GUARDADO, JSON.stringify({ em: Date.now(), eu: eu.id, mesa, linhas: carrinho.linhas, recado: recadoCozinha, envio: envio.current })); else apagarGuardado(); } catch { /* aparelho sem espaço: segue sem guardar */ } };
+  useEffect(guardar, [mesa, carrinho.linhas, recadoCozinha]);
   async function enviar() {
     const pedido = { itens: carrinho.paraEnviar(), recado: recadoCozinha.trim() };
     const conteudo = JSON.stringify([mesa, pedido]);
     if (envio.current.conteudo !== conteudo) envio.current = { conteudo, chave: novaChave() };
+    guardar(); // a mesma chave vale se o programa recarregar no meio do envio
     mudarErro(''); agora.current.enviando = true;
     try { await api(`/mesas/${mesa}/pedido`, { chave: envio.current.chave, ...pedido }); }
     catch (e) { mudarErro(e.message); return; } finally { agora.current.enviando = false; }
     envio.current = {}; agora.current.podeSair = true;
-    carrinho.limpar(); mudarRecado('');
+    carrinho.limpar(); mudarRecado(''); apagarGuardado();
     location.replace(`#mesas/${mesa}/enviado`); // "voltar" não reabre o pedido que já foi
   }
 
   const inteira = eu.papel === 'garcom', daMesa = mesas.dados?.find((m) => m.mesa === mesa), nome = nomeMesa(config, daMesa?.junta_com || mesa, daMesa?.juntas);
-  const ocupada = mesas.dados?.some((m) => m.mesa === mesa && m.venda_id);
+  const ocupada = conta ? true : mesas.dados?.some((m) => m.mesa === mesa && m.venda_id);
+  const pedidos = conta?.itens.filter((i) => !i.cancelado_em) || [], quantos = pedidos.reduce((s, i) => s + i.qtd, 0);
   const problema = impressoes.dados?.erros > 0 && html`<p class="aviso erro" role="alert">A impressora da cozinha pode estar com problema. Avise o caixa e confira se a cozinha recebeu os pedidos.</p>`;
   const botaoVoltar = (para, classe = '') => html`<button type="button" class=${'botao claro ' + classe} data-tecla="Esc" onClick=${() => ir(para)}><${Icone} nome="voltar" t="1.15" />Voltar</button>`;
   const botaoSair = inteira && html`<${Acao} classe="claro" fazer=${sair}><${Icone} nome="sair" t="1.15" />Sair<//>`;
@@ -130,7 +147,8 @@ export function Garcom() {
     corpo = html`<div class="tela garcom-enviado"><div class="tela-meio"><div class="coluna">
         <svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="60" cy="60" r="54" /><path d="M36 62 L53 79 L85 44" /></svg>
         <div role="status"><h1>Pedido enviado!</h1><p style="font-size:1.2rem">${nome}</p></div>${problema}</div></div>
-      <div class="tela-pe"><button type="button" class="botao claro grande" style="width:min(100%,26rem)" onClick=${() => ir('mesas')}>Voltar para o começo</button></div></div>`;
+      <div class="tela-pe"><div class="coluna" style="width:min(100%,26rem);gap:.6rem;margin:0"><button type="button" class="botao claro grande largo" onClick=${() => ir('mesas')}>Voltar para o começo</button>
+        <button type="button" class="botao largo garcom-ver" onClick=${() => ir(`mesas/${mesa}`)}><${Icone} nome="recado" t="1.15" />Ver o que já foi pedido</button></div></div></div>`;
 
   } else if (!cardapio.dados) {
     corpo = html`<div class="tela"><div class="tela-topo">${botaoVoltar('mesas')}<h1>${nome}</h1></div><div class="tela-meio"><${Espera} erro=${cardapio.erro} /></div></div>`;
@@ -139,7 +157,7 @@ export function Garcom() {
     // Cardápio e pedido são a mesma tela. No computador ficam lado a lado; no celular, um passo de cada vez.
     const n = carrinho.quantidade;
     corpo = html`<div class=${'garcom-dois no-' + passoReal}>
-      <section class="tela garcom-lista cheia"><div class="tela-topo">${botaoVoltar(ocupada ? `mesas/${mesa}` : 'mesas')}<h1>${nome}</h1></div>
+      <section class="tela garcom-lista cheia"><div class="tela-topo">${botaoVoltar(ocupada ? `mesas/${mesa}` : 'mesas')}<h1 class="cresce">${nome}</h1>${quantos > 0 && html`<button type="button" class="botao claro garcom-ja" data-tecla="Alt+P" onClick=${() => verPedidos(true)}><${Icone} nome="recado" t="1.15" />Já pedido: ${quantos} ${quantos === 1 ? 'item' : 'itens'}, ${reais(conta.total)}</button>`}</div>
         <div class="tela-meio"><${EscolherItens} cardapio=${cardapio.dados} carrinho=${carrinho} /></div>
         <div class="tela-pe garcom-pequena"><button type="button" class="botao grande largo" disabled=${!n} onClick=${() => ir(`mesas/${mesa}/conferir`)}>${n ? `Conferir pedido (${n} ${n === 1 ? 'item' : 'itens'})` : 'Toque nos produtos'}</button></div></section>
       <section class="tela garcom-painel" aria-label="Pedido"><div class="tela-topo">${botaoVoltar(`mesas/${mesa}/cardapio`, 'garcom-pequena')}<div class="cresce"><h2>Confira o pedido</h2><span class="suave">${nome}</span></div></div>
@@ -153,8 +171,9 @@ export function Garcom() {
   }
 
   return html`<div class="garcom-tela">${ESTILO}${corpo}
+    ${vendo && conta && html`<${Janela} titulo=${`Já pedido: ${nome}`} fechar=${() => verPedidos(false)} pe=${html`<div class="garcom-total"><span class="forte">${conta.pago > 0 ? 'Falta pagar' : 'Total'}</span><span class="valor">${reais(conta.falta)}</span></div>`}><div><${JaPedido} itens=${conta.itens} /></div><//>`}
     ${saindo !== null && html`<${Confirmar} titulo="Sair do pedido?" texto="Se você sair agora, os itens escolhidos serão apagados. Para continuar o pedido, toque em Fechar." botao="Apagar e sair" fechar=${() => mudarSaindo(null)}
-      fazer=${async () => { agora.current.podeSair = true; carrinho.limpar(); ir(saindo); }} />`}</div>`;
+      fazer=${async () => { agora.current.podeSair = true; carrinho.limpar(); apagarGuardado(); ir(saindo); }} />`}</div>`;
 }
 
 // ---------- Quantas mesas estão livres, ocupadas e esperando a conta ----------
@@ -177,6 +196,13 @@ function Mesas({ mesas, atual, escolher }) {
       <b>${m.mesa}</b> <span class="estado">${m.quer_conta ? 'Quer a conta' : m.junta_com ? `Com a ${m.junta_com}` : m.venda_id ? 'Ocupada' : 'Livre'} ${m.venda_id && !m.junta_com && html`<span class="valor">${reais(m.total)}</span>`}</span></button>`)}</div></div>`;
 }
 
+// ---------- O que já foi pedido, com a hora de cada pedido ----------
+function JaPedido({ itens }) {
+  return itens.map((i, n) => html`${i.pedido_em && i.pedido_em !== itens[n - 1]?.pedido_em && html`<h3 key=${'h' + i.id} class="garcom-hora">Pedido das ${hora(i.pedido_em)}</h3>`}<div key=${i.id} class="garcom-item">
+    <div class="cresce" style="overflow-wrap:anywhere"><span style=${i.cancelado_em ? 'text-decoration:line-through' : 'font-weight:700'}>${i.qtd}x ${i.nome}</span>${i.detalhes && html`<div style="color:var(--laranja);font-weight:600;font-size:.95rem">${i.detalhes}</div>`}${i.cancelado_em && html`<div class="suave">Cancelado</div>`}</div>
+    ${!i.cancelado_em && html`<span class="valor">${reais(i.preco * i.qtd)}</span>`}</div>`);
+}
+
 // ---------- Mesa com conta aberta: o que já foi pedido e o que fazer ----------
 function MesaOcupada({ mesa, nome, problema, voltar }) {
   const { ir } = useApp();
@@ -190,9 +216,7 @@ function MesaOcupada({ mesa, nome, problema, voltar }) {
   const linha = (texto, valor) => html`<div class="linha entre" style="padding:.15rem 0"><span>${texto}</span><span class="valor">${reais(valor)}</span></div>`;
   return html`<section class="tela garcom-painel" aria-label="Conta">${topo}
     <div class="tela-meio" style="padding-top:.6rem">${problema}
-      ${conta.itens.map((i) => html`<div key=${i.id} class="garcom-item">
-        <div class="cresce" style="overflow-wrap:anywhere"><span style=${i.cancelado_em ? 'text-decoration:line-through' : 'font-weight:700'}>${i.qtd}x ${i.nome}</span>${i.detalhes && html`<div style="color:var(--laranja);font-weight:600;font-size:.95rem">${i.detalhes}</div>`}${i.cancelado_em && html`<div class="suave">Cancelado</div>`}</div>
-        ${!i.cancelado_em && html`<span class="valor">${reais(i.preco * i.qtd)}</span>`}</div>`)}
+      <${JaPedido} itens=${conta.itens} />
       ${(conta.servico > 0 || conta.desconto > 0 || conta.cupom?.desconto > 0 || conta.pago > 0) && html`<div style="padding-top:.6rem">${linha('Itens', conta.subtotal)}
         ${conta.servico > 0 && linha('Serviço', conta.servico)}${conta.cupom?.desconto > 0 && linha(conta.cupom.nome, -conta.cupom.desconto)}${conta.desconto > 0 && linha('Desconto', -conta.desconto)}${conta.pago > 0 && linha('Já pagou', -conta.pago)}</div>`}</div>
     <div class="tela-pe garcom-pe">

@@ -109,7 +109,7 @@ export const ASSUNTOS = [
     }, {
       titulo: 'Quando a mesa está ocupada', foto: 'mesa-conta',
       passos: [
-        'Toque na mesa e em **Pedir a conta**. O caixa recebe o aviso.',
+        'Toque na mesa: aparece tudo o que já foi pedido, com a hora. O cliente quer pagar? Toque em **Pedir a conta** e o caixa recebe o aviso.',
         'Mudou de lugar, ou juntou mesas? Toque em **Trocar ou juntar**.',
         'Quer pedir mais? Toque em **Fazer mais um pedido**.',
       ],
