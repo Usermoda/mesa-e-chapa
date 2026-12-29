@@ -1,7 +1,7 @@
 // =====================================================================
 // COMEÇO DE TUDO: decide qual tela mostrar para cada pessoa
 // =====================================================================
-import { html, render, useApp, useState, useEffect, useRef, useCallback, App, api, pode, esquecer, PAPEIS, recado, useDados, Janela, Acao } from '/base.js';
+import { html, render, useApp, useState, useEffect, useRef, useCallback, App, api, pode, esquecer, PAPEIS, recado, useDados, Janela, Acao, sobreCor } from '/base.js';
 import { Icone } from '/icones.js';
 import { ligarAtalhos, lerAtalhos, JanelaAtalhos } from '/atalhos.js';
 import { Convite } from '/convite.js';
@@ -34,12 +34,6 @@ const MENU = [
 // Tecla de cada tela. F10 é o botão principal (telas/atalhos.js) e F11 é a tela cheia do navegador
 const TECLA = { caixa: 'F1', mesas: 'F2', delivery: 'F3', entregas: 'F4', clientes: 'F5', fechar: 'F6', estoque: 'F7', relatorios: 'F8', ajustes: 'F9', manual: 'F12' };
 const NA_BARRA = 4; // no celular cabem 4 telas na barra de baixo; o resto fica em "Mais"
-
-// Letra branca ou preta em cima da cor escolhida: a que der mais contraste
-function sobreCor(cor) {
-  const l = [1, 3, 5].map((i) => parseInt(cor.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0);
-  return 1.05 / (l + 0.05) >= (l + 0.05) / 0.055 ? '#FFFFFF' : '#17211C';
-}
 
 // popover = o navegador mostra por cima de tudo, até de uma janela aberta
 function Recado({ texto, erro }) {

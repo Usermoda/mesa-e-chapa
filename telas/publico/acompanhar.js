@@ -1,0 +1,65 @@
+// =====================================================================
+// DEPOIS DE PEDIR: acompanhar o pedido, ver os anteriores e apagar os dados
+// =====================================================================
+import { html, useState, useEffect, reais, recado, Acao, Confirmar, Espera } from '/base.js';
+import { Icone } from '/icones.js';
+import { pedir, apagarTudo, usePagina, Topo, Linha, WhatsApp } from '/publico/base.js';
+
+const FRASES = { novo: 'Esperando o restaurante aceitar', cozinha: 'Sua comida está sendo feita', rua: 'Seu pedido está a caminho', entregue: 'Pedido entregue. Bom apetite!', cancelado: 'Este pedido foi cancelado' };
+
+export function Acompanhar({ numero: codigo }) {
+  const { pedidos, mudarPedidos } = usePagina();
+  const [p, mudar] = useState(null), [erro, porErro] = useState(''), [pergunta, perguntar] = useState(false);
+  const acabou = p && ['entregue', 'cancelado'].includes(p.etapa);
+  // Pergunta de novo a cada 8 segundos, só com a página à vista, até o pedido acabar
+  useEffect(() => {
+    if (acabou) return;
+    let vivo = true;
+    const ver = async () => { if (document.visibilityState !== 'visible') return; try { const x = await pedir('/pedidos/' + codigo); if (vivo) { mudar(x); porErro(''); } } catch (e) { if (vivo) porErro(e.message); } };
+    ver(); const cada = setInterval(ver, 8000); document.addEventListener('visibilitychange', ver);
+    return () => { vivo = false; clearInterval(cada); document.removeEventListener('visibilitychange', ver); };
+  }, [codigo, acabou]);
+  useEffect(() => { if (acabou && pedidos.some((x) => x.codigo === codigo && x.andando)) mudarPedidos(pedidos.map((x) => (x.codigo === codigo ? { ...x, andando: false } : x))); }, [acabou]);
+
+  if (!p) return html`<div class="tela"><${Topo} titulo="Seu pedido" volta="" /><div class="tela-meio"><${Espera} erro=${erro} /></div></div>`;
+  const retirada = p.tipo === 'retirada', ordem = retirada ? ['novo', 'cozinha', 'entregue'] : ['novo', 'cozinha', 'rua', 'entregue'], agora = ordem.indexOf(p.etapa);
+  const nomes = { novo: 'Pedido enviado', cozinha: 'Aceito, na cozinha', rua: 'Saiu para entrega', entregue: retirada ? 'Você buscou' : 'Entregue' }, icones = { novo: 'relogio', cozinha: 'cozinha', rua: 'moto', entregue: 'certo' };
+  const desistir = async () => { mudar(await pedir(`/pedidos/${codigo}/desistir`, {})); recado('Pedido cancelado'); };
+  return html`<div class="tela"><${Topo} titulo=${'Pedido ' + p.numero} volta="" />
+    <div class="tela-meio coluna" style="gap:.9rem">${erro && html`<p class="aviso erro" role="alert">${erro}</p>`}
+      <div class=${'loja-situacao' + (p.etapa === 'cancelado' ? ' cancelado' : '')} role="status"><h2>${FRASES[p.etapa]}</h2>
+        ${p.etapa === 'novo' && html`<span>Deixe esta página aberta. Ela muda sozinha.</span>`}${p.previsao && html`<span>${retirada ? 'Pronto para buscar entre' : 'Deve chegar entre'} ${p.previsao}</span>`}${p.motivo && html`<span>Motivo: ${p.motivo}</span>`}</div>
+      ${p.etapa !== 'cancelado' && html`<ol class="cartao loja-passos">${ordem.map((e, i) => { const feito = i < agora || p.etapa === 'entregue', atual = i === agora && !feito; return html`<li key=${e} class=${feito ? 'feito' : atual ? 'atual' : ''} aria-current=${atual ? 'step' : undefined}><span class="loja-passo">${(feito || atual) && html`<${Icone} nome=${feito ? 'certo' : icones[e]} t="1" />`}</span><span class="cresce">${nomes[e]}</span><span class="suave">${p.horas[e]}</span></li>`; })}</ol>`}
+      <div class="cartao coluna" style="gap:.4rem">${p.itens.map((i, k) => html`<${Linha} key=${k} nome=${`${i.qtd} ${i.nome}${i.detalhes ? `, ${i.detalhes}` : ''}`} valor=${i.valor} />`)}
+        ${p.taxa > 0 && html`<${Linha} nome="Entrega" valor=${p.taxa} />`}${p.desconto > 0 && html`<${Linha} nome="Desconto" valor=${'- ' + reais(p.desconto)} />`}
+        <${Linha} nome="Total" valor=${p.total} classe="forte loja-soma" /><span class="suave">${p.falta ? `Pagar ${retirada ? 'ao buscar' : 'na entrega'}: ${p.pagamento}${p.troco_para ? `, troco para ${reais(p.troco_para)}` : ''}` : 'Já está pago'}</span></div></div>
+    <div class="tela-pe coluna" style="gap:.5rem"><${WhatsApp} />${p.etapa === 'novo' && html`<button type="button" class="botao perigo largo" onClick=${() => perguntar(true)}>Cancelar o pedido</button>`}</div>
+    ${pergunta && html`<${Confirmar} titulo="Cancelar o pedido?" texto="O restaurante ainda não aceitou, então não há nada para pagar." botao="Cancelar o pedido" fechar=${() => perguntar(false)} fazer=${desistir} />`}</div>`;
+}
+
+// ---------- Meus pedidos e meus dados ----------
+export function MeusPedidos() {
+  const { pedidos, dados, mudarDados, limparDados, loja, ir } = usePagina();
+  const [pergunta, perguntar] = useState(false), [ficou, mudarFicou] = useState(false);
+  const apagar = async () => { const r = await pedir('/esquecer', {}); apagarTudo(); limparDados(); mudarFicou(r.ficou); recado('Dados apagados'); };
+  const dia = (x) => new Date(x).toLocaleDateString('pt-BR'), vazio = !pedidos.length && !dados.nome && !dados.enderecos.length;
+  return html`<div class="tela"><${Topo} titulo="Meus pedidos" volta="" /><div class="tela-meio coluna" style="gap:.9rem">
+    ${!pedidos.length && html`<p class="suave">Nenhum pedido feito neste celular ainda.</p>`}
+    ${pedidos.map((p) => html`<button key=${p.codigo} type="button" class="cartao linha loja-antigo" onClick=${() => ir('pedido/' + p.codigo)}><span class="cresce"><b>Pedido ${p.numero}</b><br /><span class="suave">${dia(p.em)}${p.andando ? ', em andamento' : ''}</span></span><span class="valor forte">${reais(p.total)}</span><${Icone} nome="avancar" /></button>`)}
+    ${dados.enderecos.length > 0 && html`<h2>Endereços guardados</h2>${dados.enderecos.map((e, i) => html`<div key=${i} class="cartao linha"><span class="cresce" style="overflow-wrap:anywhere"><b>${e.rua}, ${e.numero}</b><br /><span class="suave">${loja.bairros.find((b) => b.id === e.bairro_id)?.nome || 'Bairro sem entrega'}</span></span><button type="button" class="botao claro" aria-label=${`Apagar ${e.rua}, ${e.numero}`} onClick=${() => mudarDados({ enderecos: dados.enderecos.filter((_, k) => k !== i), atual: 0 })}><${Icone} nome="lixo" t="1.1" /></button></div>`)}`}
+    ${ficou && html`<p class="aviso">Apagamos os dados deste celular. O restaurante já tinha um cadastro com o seu telefone. Para apagar esse também, fale com ele.</p>`}
+    <p><a href="#privacidade">Como usamos seus dados</a></p></div>
+    ${!vazio && html`<div class="tela-pe"><button type="button" class="botao perigo largo" onClick=${() => perguntar(true)}>Apagar meus dados</button></div>`}
+    ${pergunta && html`<${Confirmar} titulo="Apagar meus dados?" texto="Nome, telefone, endereços e a lista de pedidos saem deste celular. No restaurante, seus pedidos ficam sem o seu nome e sem o endereço." botao="Apagar" fechar=${() => perguntar(false)} fazer=${apagar} />`}</div>`;
+}
+
+export function Privacidade() {
+  const { loja } = usePagina();
+  return html`<div class="tela"><${Topo} titulo="Privacidade" volta="meus" /><div class="tela-meio coluna" style="gap:.9rem">
+    <p><b>${loja.nome}</b> é o responsável pelos seus dados neste cardápio.</p>
+    <h2>O que guardamos</h2><p>Nome, celular, endereço e os pedidos que você fez. Servem só para preparar, entregar e falar com você sobre o pedido.</p>
+    <h2>Onde ficam</h2><p>No computador do restaurante e, se você quiser, neste celular. Entre os dois, os dados passam protegidos pela rede da empresa Cloudflare. O entregador vê o necessário para chegar até você.</p>
+    <h2>Neste celular</h2><p>Guardamos um código que só serve para reconhecer os seus pedidos. Não há propaganda nem rastreio de outros sites.</p>
+    <h2>Seus direitos</h2><p>Você pode ver, corrigir ou apagar seus dados. Em <a href="#meus">Meus pedidos</a> há o botão para apagar. Para o resto, fale com o restaurante. Os valores das vendas continuam guardados, sem o seu nome, porque a lei exige.</p></div>
+    <div class="tela-pe"><${WhatsApp} /></div></div>`;
+}

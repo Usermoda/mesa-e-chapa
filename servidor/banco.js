@@ -199,6 +199,21 @@ const MIGRACOES = [
   },
   // Versão 0.6: mesas encostadas uma na outra, com uma conta só. Quando a conta é paga, elas ficam livres sozinhas
   'CREATE TABLE mesas_juntas (mesa INTEGER PRIMARY KEY, venda_id INTEGER NOT NULL REFERENCES vendas(id))',
+  // Versão 0.7: cardápio online, onde o cliente pede de casa
+  `
+  ALTER TABLE vendas ADD COLUMN origem TEXT NOT NULL DEFAULT ''; -- 'online' = veio do cardápio online
+  ALTER TABLE produtos ADD COLUMN descricao TEXT NOT NULL DEFAULT ''; -- "Pão, carne, queijo e maionese"
+  ALTER TABLE produtos ADD COLUMN online INTEGER NOT NULL DEFAULT 1;  -- 0 = só vende no restaurante
+  -- Cada celular que já fez um pedido. Guardamos só o hash do código sorteado para ele
+  CREATE TABLE aparelhos_online (id INTEGER PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, criado_em TEXT NOT NULL, visto_em TEXT NOT NULL);
+  -- O que só o pedido online tem. "codigo" é sorteado e fica no endereço da página de acompanhar
+  CREATE TABLE pedidos_online (
+    venda_id INTEGER PRIMARY KEY REFERENCES vendas(id), codigo TEXT NOT NULL UNIQUE,
+    aparelho_id INTEGER REFERENCES aparelhos_online(id) ON DELETE SET NULL,
+    endereco TEXT NOT NULL DEFAULT '', -- o endereço em partes, só até o restaurante aceitar ou recusar
+    aceito_em TEXT, saiu_em TEXT, entregue_em TEXT);
+  CREATE INDEX pedidos_do_aparelho ON pedidos_online (aparelho_id);
+  `,
 ];
 
 // Valores usados enquanto a pessoa não personaliza
@@ -213,6 +228,9 @@ const CONFIG_PADRAO = {
   pedir_inicial: '1', comprovante_auto: '1', ver_nota: '1', abrir_gaveta: '0', fechamento_cego: '1', desconto_max: '5', avisar_retirada: '50000',
   // Endereço do túnel, para usar pela internet. Vazio = só na rede do restaurante
   endereco_online: '',
+  // Cardápio online (servidor/pedidos-online.js). Valores em centavos; horários em servidor/horarios.js
+  online_ligado: '0', online_endereco: '', online_aceitar: '0', online_buscar: '1', online_minimo: '0', online_prazo: '40 a 60', online_prazo_buscar: '20 a 30',
+  online_horarios: '', online_whatsapp: '', online_pausa: '', // pausa: até quando não recebe pedidos
   // Cópia de segurança fora do computador
   pasta_copia: '',
   estoque_bloquear: '1', // 1 = não deixa vender produto controlado que acabou

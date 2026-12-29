@@ -23,9 +23,17 @@ const chave = (v) => {
   return v;
 };
 
+// Lê o que a tela mandou (JSON). "maximo" protege a memória contra envio gigante
+const lerCorpo = (req, maximo = 1_000_000) => new Promise((ok, falhou) => {
+  const partes = []; let tamanho = 0;
+  req.on('data', (d) => { tamanho += d.length; if (tamanho > maximo) { falhou(new Aviso('Arquivo grande demais.', 413)); req.destroy(); } else partes.push(d); });
+  req.on('end', () => { try { const j = JSON.parse(Buffer.concat(partes).toString() || '{}'); exigir(j && typeof j === 'object' && !Array.isArray(j), 'Dados inválidos.'); ok(j); } catch (e) { falhou(e instanceof Aviso ? e : new Aviso('Dados inválidos.')); } });
+  req.on('error', falhou);
+});
+
 const hashToken = (t) => crypto.createHash('sha256').update(t).digest('hex');
 
 // 1234 (centavos) -> "R$ 12,34"
 const reais = (c) => (c < 0 ? '-' : '') + 'R$ ' + (Math.abs(c) / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d),)/g, '.');
 
-module.exports = { Aviso, exigir, texto, inteiro, chave, hashToken, reais };
+module.exports = { Aviso, exigir, texto, inteiro, chave, lerCorpo, hashToken, reais };
