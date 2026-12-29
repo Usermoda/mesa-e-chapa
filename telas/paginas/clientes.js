@@ -75,12 +75,12 @@ export function JanelaCadastro({ titulo, pessoa, comEndereco, botao, salvar, fec
   const [p, mudarP] = useState(pessoa || { nome: '', telefone: '' });
   const [e, mudarE] = useState({ apelido: '', rua: '', numero: '', bairro_id: '', complemento: '', referencia: '' });
   const [semBairro, mudarSemBairro] = useState(null); // null = fechado; { nome, cidade } = cadastrar um bairro na hora
-  const [aMao, foiAMao] = useState(false);            // a pessoa escolheu o bairro: o programa não troca mais sozinho
+  const aMao = useRef(false), foiAMao = (sim) => { aMao.current = sim; }; // a pessoa escolheu o bairro: o programa não troca mais sozinho
   const campoP = (nome) => (valor) => mudarP((x) => ({ ...x, [nome]: valor }));
   const campo = (nome) => (valor) => mudarE((x) => ({ ...x, [nome]: valor }));
   // O mapa achou o bairro da rua. Bairro sem cadastro: já abre o cadastro dele, para pôr a taxa
   const doMapa = (o, sozinho) => {
-    if (sozinho && aMao) return;
+    if (sozinho && aMao.current) return;
     if (!sozinho) { foiAMao(true); campo('rua')(o.rua); }
     campo('bairro_id')(o?.id || ''); mudarSemBairro((x) => (o && !o.id ? { nome: o.bairro, cidade: o.cidade, doMapa: true } : x?.doMapa || !sozinho ? null : x));
   };

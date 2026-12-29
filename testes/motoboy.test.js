@@ -422,7 +422,7 @@ test('endereço do cliente: a rua preenche o bairro e a taxa; na dúvida, mostra
 
 test('escanear no navegador do Android: oferece o aplicativo antes da foto', async (t) => {
   const a = await iniciar(t); await a.pedido('Rua do Centro', '100');
-  await a.pagina.addInitScript(() => { Object.defineProperty(window, 'isSecureContext', { value: false }); Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36' }); }); await a.pagina.reload();
+  await a.pagina.addInitScript(() => { Object.defineProperty(window, 'isSecureContext', { value: false }); Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36' }); localStorage.setItem('convite-visto', '1'); }); await a.pagina.reload();
   await a.botao('Escanear comandas').click(); await a.botao('Tirar foto da comanda').waitFor(); await foto(a, 'escanear-android'); await a.semRolar();
   await a.pagina.getByRole('link', { name: 'Usar o aplicativo' }).click(); await a.pagina.waitForURL('**/baixar'); assert.deepEqual(a.erros, []);
 });
