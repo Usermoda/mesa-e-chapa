@@ -40,10 +40,10 @@ async function imprimir(vendaId) { await api(`/vendas/${vendaId}/imprimir`, {});
 
 // O botão Imprimir já nasce escolhido: Enter imprime. O Esc fecha a janela, sem imprimir.
 export function BotoesNota({ vendaId, fechar }) {
-  const pe = useRef();
+  const pe = useRef(), abriu = useRef(Date.now());
   useEffect(() => { pe.current.querySelector('.botao').focus(); }, []);
-  // Quem segura o Enter ao receber não imprime sem ver: só vale um toque novo
-  const segurando = (e) => { if (e.key === 'Enter' && e.repeat) e.preventDefault(); };
+  // Quem segura o Enter ao receber ou aperta duas vezes sem querer, não imprime sem ver
+  const segurando = (e) => { if (e.key === 'Enter' && (e.repeat || Date.now() - abriu.current < 400)) e.preventDefault(); };
   return html`<div ref=${pe} class="coluna" style="gap:.5rem" onKeyDown=${segurando}>
     <${Acao} classe="grande largo" fazer=${async () => { await imprimir(vendaId); fechar(); }}><${Icone} nome="impressora" t="1.15" />Imprimir<//>
     <button type="button" class="botao claro largo" onClick=${fechar}>Não imprimir</button></div>`;

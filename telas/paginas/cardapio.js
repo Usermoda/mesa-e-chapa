@@ -16,13 +16,13 @@
 // =====================================================================
 import { html, useLayoutEffect, useState, useEffect, useRef, useGuardado, temTeclado, useApp, useDados, reais, semAcento, Quantidade, Janela, Campo } from '/base.js';
 import { Icone } from '/icones.js';
-import { Foto, desenho } from '/comida.js';
+import { Foto } from '/comida.js';
 
 // As opções que aparecem para um produto: as dele e as da categoria inteira
 export const opcoesDe = (cardapio, produto) => cardapio.opcoes.filter((o) => (o.produto_id ? o.produto_id === produto.id : o.categoria_id === produto.categoria_id));
 
 const marca = (u) => JSON.stringify([[...u.opcoes].sort((a, b) => a - b), u.obs.trim()]); // unidades iguais têm a mesma marca
-let ultimaLinha = 0;
+let ultimaLinha = Date.now(); // não repete o número de uma linha guardada antes de recarregar
 // Junta as unidades iguais:  [normal, normal, sem cebola]  vira  [{ qtd: 2 }, { qtd: 1, sem cebola }]
 function juntar(produto, unidades) {
   const linhas = [];
@@ -35,8 +35,8 @@ function juntar(produto, unidades) {
 
 // ---------- Os itens escolhidos ----------
 // guardar = nome para o pedido não se perder quando a pessoa troca de tela (veja useGuardado)
-export function useCarrinho(guardar) {
-  const [linhas, mudar] = useGuardado(guardar, []); // [{ id, produto, qtd, opcoes: [ids], obs }]
+export function useCarrinho(guardar, inicial = []) {
+  const [linhas, mudar] = useGuardado(guardar, inicial); // [{ id, produto, qtd, opcoes: [ids], obs }]
   const { dados } = useDados('/cardapio');
 
   // Usa sempre o preço mais novo e esquece as opções que saíram do cardápio
@@ -61,7 +61,7 @@ export function useCarrinho(guardar) {
   const trocar = (id, unidades) => mudar((antes) => antes.flatMap((l) => (l.id === id ? juntar(l.produto, unidades) : [l])));
   const mudarQtd = (id, qtd) => mudar((antes) => antes.map((l) => (l.id === id ? { ...l, qtd } : l)).filter((l) => l.qtd > 0));
 
-  return { itens, colocar, trocar, mudarQtd, limpar: () => mudar([]),
+  return { itens, linhas, colocar, trocar, mudarQtd, limpar: () => mudar([]),
     qtdDe: (produtoId) => itens.reduce((s, i) => s + (i.produto.id === produtoId ? i.qtd : 0), 0),
     total: itens.reduce((s, i) => s + i.preco * i.qtd, 0),
     quantidade: itens.reduce((s, i) => s + i.qtd, 0),
@@ -80,8 +80,9 @@ function situacao(produto, config) {
 const ESTILO = html`<style>
   .cardapio { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: .7rem; }
   .cardapio-abas { flex: none; display: flex; gap: .5rem; overflow-x: auto; padding: 2px 2px .3rem; scrollbar-width: none; }
-  .cardapio-abas .escolha { flex: none; display: flex; align-items: center; gap: .5rem; padding: .25rem .9rem .25rem .45rem; border-radius: 99px; } .cardapio-abas img { width: 2rem; height: 2rem; }
+  .cardapio-abas .escolha { flex: none; display: flex; align-items: center; gap: .5rem; padding: .4rem 1.1rem; min-height: 2.75rem; border-radius: 99px; }
   .cardapio-lista { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; grid-template-columns: repeat(auto-fill, minmax(9.2rem, 1fr)); grid-auto-rows: max-content; gap: .75rem; align-content: start; padding: 2px 2px 1rem; }
+  .cardapio-lista h3 { grid-column: 1 / -1; font-size: 1.05rem; margin: .35rem 0 -.2rem; } .cardapio-lista h3:first-child { margin-top: 0; }
   .cardapio-item { position: relative; font: inherit; color: inherit; text-align: left; cursor: pointer; padding: 0; background: #FFF; border: 1.5px solid var(--fio); border-radius: 14px; overflow: hidden; box-shadow: var(--sombra); display: flex; flex-direction: column; touch-action: manipulation; }
   .cardapio-item:hover:not(:disabled) { border-color: var(--cor); } .cardapio-item:active:not(:disabled) { transform: scale(.985); }
   .cardapio-item.tem { border-color: var(--cor); box-shadow: 0 0 0 1.5px var(--cor), var(--sombra); }
@@ -90,6 +91,7 @@ const ESTILO = html`<style>
   .cardapio-qtd { position: absolute; top: .5rem; right: .5rem; min-width: 2rem; height: 2rem; font-size: 1.05rem; background: var(--cor); color: var(--sobre-cor); box-shadow: 0 0 0 3px #FFF; }
   .cardapio-aviso { position: absolute; top: .5rem; left: .5rem; }
   @media (max-height: 620px) { .cardapio-foto { height: 4.6rem; } }
+  .cardapio-lista.sem-fotos .cardapio-foto { height: 3.6rem; }
   @media (max-width: 760px) { .cardapio-lista { grid-template-columns: repeat(auto-fill, minmax(8.4rem, 1fr)); gap: .65rem; } .cardapio-foto { height: 5.8rem; } .letra-enorme .conferir-mudar .icone { display: none; } }
   .conferir-item { display: flex; gap: .7rem; padding: .75rem 0; border-bottom: 1px solid var(--fio); }
   .conferir-item:last-child { border-bottom: 0; } .conferir-detalhe { color: var(--laranja); font-weight: 650; font-size: .95rem; line-height: 1.25; }
@@ -106,18 +108,20 @@ const ESTILO = html`<style>
 export function EscolherItens({ cardapio, carrinho }) {
   const { config } = useApp();
   const [busca, mudarBusca] = useState('');
-  const [escolhida, escolher] = useState(null);
+  const [escolhida, escolher] = useState(null); // null = Todos
   const [personalizando, personalizar] = useState(null); // produto aberto na janela de opções
   const lista = useRef(), campo = useRef();
   useLayoutEffect(() => { if (temTeclado()) campo.current?.focus(); }, []); // é só começar a escrever
   const categorias = cardapio.categorias.filter((c) => cardapio.produtos.some((p) => p.categoria_id === c.id));
-  const atual = categorias.find((c) => c.id === escolhida) || categorias[0];
-  if (!atual) return html`<div class="vazio"><${Icone} nome="cardapio" t="3" /><p>O cardápio está vazio. Peça ao gestor para cadastrar os produtos em Ajustes.</p></div>`;
-  const nomeCategoria = (p) => categorias.find((c) => c.id === p.categoria_id)?.nome;
+  const atual = categorias.find((c) => c.id === escolhida);
+  if (!categorias.length) return html`<div class="vazio"><${Icone} nome="cardapio" t="3" /><p>O cardápio está vazio. Peça ao gestor para cadastrar os produtos em Ajustes.</p></div>`;
 
   // Com algo escrito na busca, procura em todas as categorias
   const procura = semAcento(busca.trim());
-  const produtos = cardapio.produtos.filter((p) => (procura ? semAcento(p.nome).includes(procura) : p.categoria_id === atual.id));
+  const achados = cardapio.produtos.filter((p) => (procura ? semAcento(p.nome).includes(procura) : !atual || p.categoria_id === atual.id));
+  // Em Todos, os produtos vêm separados por categoria, na ordem de Ajustes
+  const grupos = procura || atual ? [{ produtos: achados }] : categorias.map((c) => ({ nome: c.nome, produtos: achados.filter((p) => p.categoria_id === c.id) }));
+  const produtos = grupos.flatMap((g) => g.produtos), abas = [{ id: null, nome: 'Todos' }, ...categorias];
   // Produto com opções abre a janela na hora. Sem opções, entra direto no pedido.
   const tocar = (p) => (opcoesDe(cardapio, p).length ? personalizar(p) : carrinho.colocar(p));
 
@@ -131,20 +135,18 @@ export function EscolherItens({ cardapio, carrinho }) {
   return html`<div class="cardapio">${ESTILO}
     <div class="campo procurar" style="flex:none"><${Icone} nome="busca" /><input ref=${campo} type="search" onKeyDown=${entrar} aria-label="Procurar no cardápio" placeholder="Procurar no cardápio" autocomplete="off" value=${busca} onInput=${(e) => mudarBusca(e.target.value)} /></div>
     <div class="cardapio-abas" role="group" aria-label="Categorias">
-      ${categorias.map((c, i) => html`<button key=${c.id} type="button" class="escolha" data-tecla=${i < 9 ? `Alt+${i + 1}` : undefined} aria-pressed=${!procura && c.id === atual.id} onClick=${(e) => { escolher(c.id); mudarBusca(''); lista.current.scrollTop = 0; e.currentTarget.scrollIntoView({ inline: 'center', block: 'nearest' }); }}>
-        <${DesenhoCategoria} categoria=${c} produtos=${cardapio.produtos} />${c.nome}</button>`)}</div>
-    <div class="cardapio-lista" ref=${lista}>${!produtos.length && html`<p class="suave" style="grid-column:1/-1">Nada encontrado com “${busca.trim()}”.</p>`}
-      ${produtos.map((p) => {
+      ${abas.map((c, i) => html`<button key=${c.id} type="button" class="escolha" data-tecla=${i < 10 ? `Alt+${i}` : undefined} aria-pressed=${!procura && c.id === (atual?.id ?? null)} onClick=${(e) => { escolher(c.id); mudarBusca(''); lista.current.scrollTop = 0; e.currentTarget.scrollIntoView({ inline: 'center', block: 'nearest' }); }}>${c.nome}</button>`)}</div>
+    <div class=${'cardapio-lista' + (cardapio.produtos.some((p) => p.foto) ? '' : ' sem-fotos')} ref=${lista}>${!produtos.length && html`<p class="suave" style="grid-column:1/-1">Nada encontrado com “${busca.trim()}”.</p>`}
+      ${grupos.flatMap((g) => [g.nome && html`<h3 key=${'c-' + g.nome}>${g.nome}</h3>`, ...g.produtos.map((p) => {
         const s = situacao(p, config), qtd = carrinho.qtdDe(p.id);
         return html`<button key=${p.id} type="button" class=${'cardapio-item' + (qtd ? ' tem' : '')} disabled=${qtd >= s.max} aria-label=${`Colocar ${p.nome}, ${reais(p.preco)}${qtd ? `. Já tem ${qtd}` : ''}`} onClick=${() => tocar(p)}>
-          <span class="cardapio-foto"><${Foto} produto=${p} categoria=${nomeCategoria(p)} /></span>
+          <span class="cardapio-foto"><${Foto} produto=${p} /></span>
           <span class="cardapio-nome"><span class="forte">${p.nome}</span><span class="suave valor">${reais(p.preco)}</span></span>
           ${s.aviso && html`<span class=${'etiqueta cardapio-aviso ' + s.cor}>${s.aviso}</span>`}${qtd > 0 && html`<span class="bolha cardapio-qtd">${qtd}</span>`}</button>`;
-      })}</div>
+      })])}</div>
     ${personalizando && html`<${Personalizar} cardapio=${cardapio} produto=${personalizando} max=${situacao(personalizando, config).max - carrinho.qtdDe(personalizando.id)} botao="Colocar no pedido"
       fechar=${() => personalizar(null)} salvar=${(unidades) => carrinho.colocar(personalizando, unidades)} />`}</div>`;
 }
-const DesenhoCategoria = ({ categoria, produtos }) => html`<span style="width:2rem;height:2rem;border-radius:99px;overflow:hidden;flex:none"><img class="foto desenho" alt="" src=${desenho(categoria.nome, produtos.find((p) => p.categoria_id === categoria.id)?.nome)} /></span>`;
 
 // ---------- Personalizar: cada unidade com as suas opções ----------
 // unidades = o que já estava escolhido (ao mudar uma linha do pedido)

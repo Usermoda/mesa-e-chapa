@@ -89,12 +89,14 @@ function enviarRede(impressora, dados) {
   });
 }
 
-function criarImpressao(banco, avisar) {
+// enderecoCelular() devolve o endereço que os celulares usam: o da internet, se ligado, ou o da rede
+function criarImpressao(banco, avisar, enderecoCelular) {
   let imprimir = null; // função do Electron: (impressora, html, largura) => Promise
   let trabalhando = false;
 
-  const tituloVenda = (v, cfg) => ({ mesa: `${cfg.palavra_mesa} ${[v.mesa, ...(v.juntas || [])].join(' + ')}`, balcao: `Balcão ${v.id}`, entrega: `Entrega ${v.id}`, retirada: `Retirada ${v.id}` })[v.tipo]
-    + (v.canal ? ` (${v.canal} ${v.externo_numero})` : '');
+  const tituloVenda = (v, cfg) => ({ mesa: `${cfg.palavra_mesa} ${[v.mesa, ...(v.juntas || [])].join(' + ')}`, balcao: `Balcão ${v.id}`, entrega: `Entrega ${v.id}`, retirada: `Retirada ${v.id}` })[v.tipo];
+  // Pedido de aplicativo: entra na sequência da loja, e o número de lá vai na linha de baixo
+  const noAplicativo = (v) => v.canal && `${v.canal}: pedido ${v.externo_numero}`;
 
   function enfileirar(titulo, impressora, linhas, largura = 80, gaveta = false) {
     // Sem impressora escolhida, já nasce com erro: aparece na tela para alguém ver
@@ -143,7 +145,7 @@ function criarImpressao(banco, avisar) {
     for (const i of itens) { if (!setores.has(i.setor_id)) setores.set(i.setor_id, []); setores.get(i.setor_id).push(i); }
     const titulo = tituloVenda(venda, cfg);
     for (const lista of setores.values()) {
-      const dados = { setor: lista[0].setor.toUpperCase(), titulo: titulo.toUpperCase(), hora: `${envio.em.slice(11, 16)} - ${envio.quem}`, cliente: venda.cliente,
+      const dados = { setor: lista[0].setor.toUpperCase(), titulo: titulo.toUpperCase(), canal: noAplicativo(venda), hora: `${envio.em.slice(11, 16)} - ${envio.quem}`, cliente: venda.cliente,
         itens: lista.map(({ qtd, nome, detalhes }) => ({ qtd, nome, detalhes })), recado: envio.recado && `RECADO: ${envio.recado}` };
       enfileirar(`${lista[0].setor}: ${titulo}`, lista[0].impressora, Papel.montar(modelo('cozinha', cfg), dados), lista[0].largura);
     }
@@ -154,9 +156,9 @@ function criarImpressao(banco, avisar) {
     const cfg = banco.config();
     const i = banco.um(`SELECT i.*, COALESCE(s.impressora, '') AS impressora, COALESCE(s.nome, 'Cozinha') AS setor, COALESCE(s.largura, 80) AS largura FROM venda_itens i
       LEFT JOIN produtos p ON p.id = i.produto_id LEFT JOIN categorias c ON c.id = p.categoria_id LEFT JOIN setores s ON s.id = COALESCE(c.setor_id, (SELECT MIN(id) FROM setores WHERE ativo = 1)) WHERE i.id = ?`, itemId);
-    const titulo = tituloVenda(banco.um('SELECT * FROM vendas WHERE id = ?', i.venda_id), cfg);
+    const venda = banco.um('SELECT * FROM vendas WHERE id = ?', i.venda_id), titulo = tituloVenda(venda, cfg);
     enfileirar(`CANCELADO: ${titulo}`, i.impressora, [
-      { t: 'NÃO FAZER - CANCELADO', centro: true, negrito: true, grande: true }, { t: titulo, centro: true, negrito: true, grande: true },
+      { t: 'NÃO FAZER - CANCELADO', centro: true, negrito: true, grande: true }, { t: titulo, centro: true, negrito: true, grande: true }, ...(venda.canal ? [{ t: noAplicativo(venda), centro: true, negrito: true }] : []),
       { traco: true }, { t: `${i.qtd}x ${i.nome}`, negrito: true, grande: true }, ...(i.detalhes ? [{ t: `>> ${i.detalhes}` }] : []),
     ], i.largura);
   }
@@ -165,15 +167,11 @@ function criarImpressao(banco, avisar) {
   function separarEndereco(v) {
     const [lugar, ...resto] = v.endereco.split(' - Ref.: '), partes = lugar.split(' - ');
     if (v.bairro && partes.length > 1 && partes.at(-1) === v.bairro) partes.pop();
-    return { rua: partes[0], endereco: partes.join(', '), ref: resto.length ? `Ref.: ${resto.join(' - Ref.: ')}` : '' };
+    return { endereco: partes.join(', '), ref: resto.length ? `Ref.: ${resto.join(' - Ref.: ')}` : '' };
   }
-  // Código que abre a rota no celular. Leva só o endereço: nada de nome, telefone ou complemento
-  function codigoMapa(rua, v, cfg) {
-    if (!rua) return null;
-    const busca = [rua, v.bairro, [cfg.mapa_cidade, cfg.mapa_uf].filter(Boolean).join(' - ')].filter(Boolean).join(', ');
-    // Sem acentos o código fica menor e mais fácil de ler
-    return qrCode(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(semAcentos(busca)).replace(/%20/g, '+')}`, 'L');
-  }
+  // O que vai no código da entrega: um link que abre o programa com o pedido marcado para o motoboy levar.
+  // O leitor do aplicativo usa só o número do fim. Nada do cliente vai no código.
+  function linkLevar(v) { const endereco = enderecoCelular(); return endereco ? `${endereco}/#levar-${v.id}` : `MC-PEDIDO:${v.id}`; }
   // Transforma um texto em QR Code, no formato de desenho do papel (telas/papel.js)
   function qrCode(texto, correcao) {
     const { size, data } = QRCode.create(texto, { errorCorrectionLevel: correcao }).modules;
@@ -187,7 +185,7 @@ function criarImpressao(banco, avisar) {
   function linhasConta(v) {
     const cfg = banco.config(), quando = agora(), entrega = v.tipo === 'entrega', titulo = tituloVenda(v, cfg);
     const troco = v.falta > 0 && v.troco_para > v.falta ? v.troco_para - v.falta : 0, dados = {
-      logo: Papel.lerLogo(cfg.logo_papel), nome: cfg.nome_restaurante, titulo: entrega ? titulo.toUpperCase() : titulo,
+      logo: Papel.lerLogo(cfg.logo_papel), nome: cfg.nome_restaurante, titulo: entrega ? titulo.toUpperCase() : titulo, canal: noAplicativo(v),
       hora: `${quando.slice(8, 10)}/${quando.slice(5, 7)}/${quando.slice(0, 4)} ${quando.slice(11, 16)}`,
       itens: v.itens.filter((i) => !i.cancelado_em).map((i) => ({ qtd: i.qtd, nome: i.nome, detalhes: i.detalhes, valor: reais(i.preco * i.qtd) })),
       taxas: [v.servico && [`Serviço (${v.servico_pct}%, opcional)`, reais(v.servico)], v.taxa_entrega && [`Entrega (${v.bairro})`, reais(v.taxa_entrega)],
@@ -197,9 +195,9 @@ function criarImpressao(banco, avisar) {
       rodape: cfg.rodape_cupom, fiscal: 'Sem valor fiscal',
     };
     if (entrega) {
-      const { rua, endereco, ref } = separarEndereco(v), forma = v.pagamento_previsto ? ` EM ${v.pagamento_previsto.toUpperCase()}` : '';
-      Object.assign(dados, { cliente: v.cliente?.nome, fone: telefone(v.cliente?.telefone), endereco, bairro: v.bairro && (/^bairro\b/i.test(v.bairro) ? v.bairro : `Bairro ${v.bairro}`), ref, mapa: codigoMapa(rua, v, cfg),
-        codigo: qrCode(`MC-PEDIDO:${v.id}`, 'M'), // o aplicativo do motoboy lê este texto. Só o número: nada do cliente
+      const { endereco, ref } = separarEndereco(v), forma = v.pagamento_previsto ? ` EM ${v.pagamento_previsto.toUpperCase()}` : '';
+      Object.assign(dados, { cliente: v.cliente?.nome, fone: telefone(v.cliente?.telefone), endereco, bairro: v.bairro && (/^bairro\b/i.test(v.bairro) ? v.bairro : `Bairro ${v.bairro}`), ref,
+        codigo: qrCode(linkLevar(v), 'M'),
         cobrar: v.falta > 0 ? `COBRAR ${reais(v.falta)}${forma}` : 'JÁ ESTÁ PAGO', troco: troco && `LEVAR TROCO DE ${reais(troco)}` });
     } else {
       const voltou = v.pagamentos.reduce((s, p) => s + p.troco, 0), retirada = v.tipo === 'retirada';

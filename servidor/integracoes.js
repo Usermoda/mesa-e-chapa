@@ -56,7 +56,7 @@ function traduzir(canal, o) {
     canal: CANAIS[canal].nome, id: String(o.id), numero: String(o.displayId || ''), tipo: retirada ? 'retirada' : 'entrega',
     cliente: String(o.customer?.name || 'Cliente').slice(0, 120), telefone: String(o.customer?.phone?.number || '').slice(0, 40),
     endereco: retirada ? '' : [[e.streetName || e.street, e.streetNumber || e.number].filter(Boolean).join(', ') || e.formattedAddress, e.complement, e.neighborhood || e.district, e.reference && `Ref.: ${e.reference}`].filter(Boolean).join(' - ').slice(0, 400),
-    bairro: String(e.neighborhood || e.district || ''), taxa, total, pago_online: total - pendente, itens,
+    bairro: String(e.neighborhood || e.district || ''), cidade: !retirada && e.city && /^[A-Z]{2}$/.test(e.state) ? `${e.city} - ${e.state}`.slice(0, 80) : '', taxa, total, pago_online: total - pendente, itens,
     pagamento: pendente ? naEntrega.map((m) => nomes[m.method] || m.method).join(', ') || 'Conferir' : 'Já pago no aplicativo',
     troco_para: naEntrega.reduce((s, m) => s + centavos(m.cash?.changeFor ?? m.changeFor ?? 0), 0), recado: String(o.extraInfo || '').slice(0, 200),
   };

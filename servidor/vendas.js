@@ -3,7 +3,7 @@
 // O preço SEMPRE vem do banco. A tela só diz "qual produto e quantos".
 // =====================================================================
 const { agora } = require('./banco');
-const { exigir, texto, inteiro, chave: validarChave } = require('./util');
+const { exigir, texto, inteiro, comCidade, chave: validarChave } = require('./util');
 
 function criarVendas(banco, impressao, fiscal, estoque) {
   const { um, todos, executar, transacao } = banco;
@@ -16,7 +16,7 @@ function criarVendas(banco, impressao, fiscal, estoque) {
   function ler(id) {
     const v = um('SELECT * FROM vendas WHERE id = ?', id);
     exigir(v, 'Esta conta não existe.', 404);
-    v.itens = todos('SELECT id, produto_id, nome, preco, qtd, detalhes, cancelado_em, motivo FROM venda_itens WHERE venda_id = ? ORDER BY id', id);
+    v.itens = todos('SELECT id, produto_id, nome, preco, qtd, detalhes, cancelado_em, motivo, (SELECT em FROM envios WHERE id = envio_id) AS pedido_em FROM venda_itens WHERE venda_id = ? ORDER BY id', id);
     v.pagamentos = todos(`SELECT p.id, p.valor, p.troco, p.em, f.nome AS forma, f.tipo FROM pagamentos p JOIN formas_pagamento f ON f.id = p.forma_id
       WHERE p.venda_id = ? AND p.estornado_em IS NULL ORDER BY p.id`, id);
     v.juntas = v.mesa ? juntasDe(id) : []; // outras mesas que usam esta mesma conta
@@ -87,7 +87,7 @@ function criarVendas(banco, impressao, fiscal, estoque) {
     ligado(dados.tipo === 'balcao' ? 'usa_balcao' : 'usa_delivery', dados.tipo === 'balcao' ? 'A venda no balcão' : 'O delivery');
     return transacao(() => {
       const ja = repetido(dados); if (ja) return ler(ja);
-      let cliente = null, endereco = '', bairro = '', taxa = 0, forma = '';
+      let cliente = null, endereco = '', bairro = '', cidade = '', taxa = 0, forma = '';
       if (dados.tipo !== 'balcao') {
         cliente = um('SELECT * FROM clientes WHERE id = ?', inteiro(dados.cliente_id, 'cliente', 1));
         exigir(cliente, 'Cliente não encontrado.');
@@ -96,14 +96,14 @@ function criarVendas(banco, impressao, fiscal, estoque) {
         forma = f.nome;
       }
       if (dados.tipo === 'entrega') {
-        const e = um(`SELECT e.*, b.nome AS bairro, b.taxa FROM enderecos e JOIN bairros b ON b.id = e.bairro_id
+        const e = um(`SELECT e.*, b.nome AS bairro, b.cidade, b.taxa FROM enderecos e JOIN bairros b ON b.id = e.bairro_id
           WHERE e.id = ? AND e.cliente_id = ? AND e.ativo = 1`, inteiro(dados.endereco_id, 'endereço', 1), cliente.id);
         exigir(e, 'Escolha o endereço da entrega.');
-        endereco = [`${e.rua}, ${e.numero}`, e.complemento, e.bairro, e.referencia && `Ref.: ${e.referencia}`].filter(Boolean).join(' - ');
-        bairro = e.bairro; taxa = e.taxa;
+        bairro = comCidade(e.bairro, e.cidade); cidade = e.cidade; taxa = e.taxa;
+        endereco = [`${e.rua}, ${e.numero}`, e.complemento, bairro, e.referencia && `Ref.: ${e.referencia}`].filter(Boolean).join(' - ');
       }
-      const id = executar(`INSERT INTO vendas (chave, tipo, cliente_id, endereco, bairro, taxa_entrega, entrega_status, pagamento_previsto, troco_para, funcionario_id, aberta_em)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?)`, dados.chave, dados.tipo, cliente?.id ?? null, endereco, bairro, taxa,
+      const id = executar(`INSERT INTO vendas (chave, tipo, cliente_id, endereco, bairro, cidade, taxa_entrega, entrega_status, pagamento_previsto, troco_para, funcionario_id, aberta_em)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`, dados.chave, dados.tipo, cliente?.id ?? null, endereco, bairro, cidade, taxa,
         dados.tipo === 'balcao' ? null : 'cozinha', forma, inteiro(dados.troco_para ?? 0, 'troco'), eu.id, agora()).id;
       const envio = incluirItens(id, dados, eu);
       if (dados.tipo !== 'balcao') { impressao.pedido(envio); if (!dados.ver_nota) impressao.conta(ler(id)); } // balcão só vai para a cozinha depois de pagar
@@ -302,10 +302,11 @@ function criarVendas(banco, impressao, fiscal, estoque) {
       const ja = um('SELECT id FROM vendas WHERE canal = ? AND externo_id = ?', p.canal, p.id);
       if (ja) return ler(ja.id);
       const gerente = um("SELECT id FROM funcionarios WHERE papel = 'admin' AND ativo = 1 ORDER BY id LIMIT 1");
+      const cfg = banco.config(), limpo = (x) => x.normalize('NFD').replace(/[^a-z-]/gi, '').toLowerCase();
       const itens = p.itens.reduce((s, i) => s + i.preco * i.qtd, 0);
-      const id = executar(`INSERT INTO vendas (tipo, canal, externo_id, externo_numero, cliente_nome, cliente_telefone, endereco, bairro, taxa_entrega,
-        ajuste_canal, pago_online, entrega_status, pagamento_previsto, troco_para, funcionario_id, aberta_em) VALUES (?,?,?,?,?,?,?,?,?,?,?,'novo',?,?,?,?)`,
-        p.tipo, p.canal, p.id, p.numero, p.cliente, p.telefone, p.endereco, p.bairro, p.taxa,
+      const id = executar(`INSERT INTO vendas (tipo, canal, externo_id, externo_numero, cliente_nome, cliente_telefone, endereco, bairro, cidade, taxa_entrega,
+        ajuste_canal, pago_online, entrega_status, pagamento_previsto, troco_para, funcionario_id, aberta_em) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'novo',?,?,?,?)`,
+        p.tipo, p.canal, p.id, p.numero, p.cliente, p.telefone, p.endereco, p.bairro, p.cidade && limpo(p.cidade) !== limpo(`${cfg.mapa_cidade} - ${cfg.mapa_uf}`) ? p.cidade : '', p.taxa,
         p.total - itens - p.taxa, p.pago_online, p.pagamento, p.troco_para, gerente.id, agora()).id;
       const envio = executar('INSERT INTO envios (chave, venda_id, recado, funcionario_id, em) VALUES (?,?,?,?,?)', `${p.canal}-${p.id}`, id, p.recado, gerente.id, agora()).id;
       for (const i of p.itens) {
@@ -392,7 +393,7 @@ function criarVendas(banco, impressao, fiscal, estoque) {
       formas: todos(`SELECT f.nome, SUM(p.valor) AS total FROM pagamentos p JOIN formas_pagamento f ON f.id = p.forma_id JOIN vendas v ON v.id = p.venda_id WHERE ${onde} AND p.estornado_em IS NULL GROUP BY f.id
         UNION ALL SELECT 'Pago no ' || canal, SUM(pago_online) FROM vendas v WHERE ${onde} AND pago_online > 0 GROUP BY canal`, ...p, ...p),
       produtos: todos(`SELECT i.nome, SUM(i.qtd) AS qtd, SUM(i.qtd * i.preco) AS total FROM venda_itens i JOIN vendas v ON v.id = i.venda_id WHERE ${onde} AND i.cancelado_em IS NULL GROUP BY i.nome ORDER BY qtd DESC, total DESC LIMIT 20`, ...p),
-      ultimas: todos(`SELECT v.id, v.tipo, v.mesa, v.canal, v.total, v.status, v.encerrada_em FROM vendas v WHERE v.status IN ('paga','cancelada') AND v.encerrada_em BETWEEN ? AND ? ORDER BY v.id DESC LIMIT 100`, ...p),
+      ultimas: todos(`SELECT v.id, v.tipo, v.mesa, v.canal, v.externo_numero, v.total, v.status, v.encerrada_em FROM vendas v WHERE v.status IN ('paga','cancelada') AND v.encerrada_em BETWEEN ? AND ? ORDER BY v.id DESC LIMIT 100`, ...p),
       caixas: todos('SELECT id, aberto_em, fechado_em, esperado, contado FROM caixas WHERE fechado_em BETWEEN ? AND ? ORDER BY id DESC', ...p),
     };
   }

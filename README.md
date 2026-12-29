@@ -20,6 +20,7 @@ npm ci              # baixa o que o projeto usa
 npm start           # abre o programa
 npm run servidor    # liga só o servidor: abra http://localhost:8090
 npm run teste       # roda todos os testes
+npm run manual      # refaz as fotos e o PDF do manual, depois de mudar uma tela
 ```
 
 | Pasta | O que tem |
@@ -29,6 +30,6 @@ npm run teste       # roda todos os testes
 | `electron/` | Programa do Windows: janela, impressora, atualização |
 | `android/` | Aplicativo Android |
 | `testes/` | Testes automáticos |
-| `docs/` | [Como funciona](docs/como-funciona.md), [instalação](docs/instalacao.md), [Android](docs/celular-android.md), [motoboy](docs/motoboy.md), [usar pela internet](docs/internet.md), [publicar versão](docs/publicar-versao.md) |
+| `docs/` | [Como funciona](docs/como-funciona.md), [instalação](docs/instalacao.md), [Android](docs/celular-android.md), [motoboy](docs/motoboy.md), [usar pela internet](docs/internet.md), [publicar versão](docs/publicar-versao.md), [manual e vídeo](docs/manual-e-video.md) |
 
 Todos os direitos reservados. O código está visível, mas não é de uso livre.

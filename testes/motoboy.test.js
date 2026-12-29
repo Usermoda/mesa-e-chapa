@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { abrir, SENHAS } = require('./apoio');
-const { ibgeFalso, CIDADE } = require('./ibge-falso');
+const { ibgeFalso, CIDADE, VIZINHA } = require('./ibge-falso');
 const { criarMapa, ordenarRota, nomeDeRua } = require('../servidor/mapa');
 const { criarServidor } = require('../servidor/servidor');
 const QRCode = require('qrcode');
@@ -40,7 +40,7 @@ test('mapa: baixa a cidade, acha endereços e aceita o que não acha', async () 
   const chamadas = [], pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'mapa-teste-')); let fora = false;
   const m = criarMapa(path.join(pasta, 'mapa.db'), { buscar: ibgeFalso({ chamadas, falhar: () => fora }) });
   assert.equal(m.localizar({ rua: 'Rua do Centro', numero: '10', bairro: 'Centro' }), null); // antes de baixar
-  assert.deepEqual((await m.cidades('RS')).map((c) => c.nome), ['Cidade de Teste', "Santa Barbara D'oeste", 'Santo Ângelo']);
+  assert.deepEqual((await m.cidades('RS')).map((c) => c.nome), ['Cidade de Teste', "Santa Barbara D'oeste", 'Santo Ângelo', 'Vizinha']);
   assert.throws(() => m.baixar('RS', '../../x'), /cidade/); assert.throws(() => m.baixar('XX', CIDADE), /estado/);
   const { pronto } = m.baixar('RS', CIDADE); assert.throws(() => m.baixar('RS', CIDADE), /já está/); await pronto;
   assert.equal(m.situacao().erro, ''); assert.equal(m.situacao().mapa.enderecos, '101');
@@ -125,6 +125,16 @@ test('motoboy: escolhe, segue a rota, entrega sem Wi-Fi e acerta no caixa', asyn
   await a.pagina.getByRole('checkbox', { name: 'Pedido ' + longe.id }).click(); await a.botao('Sair com 1 pedido').click(); await a.ver('Sua rota: falta 1 entrega');
   assert.equal((await no(a, longe.id)).motoboy.resultado, ''); assert.equal((await no(a, longe.id)).motoboy.chegou_em, null);
   assert.deepEqual(a.erros, []);
+});
+
+test('tela: pedido feito enquanto ela ainda se ligava ao servidor também aparece', async (t) => {
+  const a = await iniciar(t); let soltar; const espera = new Promise((ok) => { soltar = ok; });
+  // Segura a linha de avisos: a lista já foi lida, mas a tela ainda não está escutando
+  await a.pagina.route('**/api/eventos', async (r) => { await espera; await r.continue(); });
+  await a.pagina.reload(); await a.ver('Pedidos para entregar'); await a.pagina.waitForTimeout(500);
+  const v = await a.pedido('Rua do Centro', '100'); await a.pagina.waitForTimeout(300);
+  assert.equal(await a.pagina.getByRole('checkbox').count(), 0); soltar();
+  await a.pagina.getByRole('checkbox', { name: 'Pedido ' + v.id }).waitFor({ timeout: 5000 });
 });
 
 test('motoboy: abre a rota guardada sem o caixa, e muda a ordem', async (t) => {
@@ -248,18 +258,39 @@ const marcado = (a, v) => a.pagina.getByRole('checkbox', { name: 'Pedido ' + v.i
 test('escanear por foto (navegador sem https) e pelo número', async (t) => {
   const a = await iniciar(t); await a.pagina.addInitScript(() => Object.defineProperty(window, 'isSecureContext', { value: false })); await a.pagina.reload();
   const um = await a.pedido('Rua do Centro', '100'), dois = await a.pedido('Rua do Centro', '20'); await a.pagina.getByRole('checkbox').nth(1).waitFor();
-  await a.botao('Escanear comandas').click(); await a.botao('Tirar foto da comanda').waitFor(); await foto(a, 'escanear-foto'); await a.semRolar();
+  await a.botao('Escanear comandas').click(); await a.botao('Tirar foto da comanda').waitFor(); assert.equal(await a.pagina.getByRole('link', { name: 'Usar o aplicativo' }).count(), 0); await foto(a, 'escanear-foto'); await a.semRolar();
   const tirar = async (texto) => a.pagina.locator('input[type=file]').setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: await papel(texto) });
-  await tirar('https://www.google.com/maps/dir/?api=1&destination=Rua'); await a.ver(/Este é o código do mapa/);
+  await tirar('https://www.google.com/maps/dir/?api=1&destination=Rua'); await a.ver(/Este é o código do mapa/); await tirar('https://site.com/#levar-x'); await a.ver('Este código não é de uma comanda de entrega.');
   await tirar('https://site.com'); await a.ver('Este código não é de uma comanda de entrega.');
   await a.pagina.locator('input[type=file]').setInputFiles({ name: 'x.png', mimeType: 'image/png', buffer: Buffer.from('nada') }); await a.ver(/Não achei o código/);
-  await tirar('MC-PEDIDO:' + um.id); await a.ver(`Pedido ${um.id} marcado. 1 no total.`); await marcado(a, um);
-  await tirar('MC-PEDIDO:' + um.id); await a.ver(`Pedido ${um.id} marcado. 1 no total.`); // de novo não desmarca
+  await tirar('http://192.168.0.10:8090/#levar-' + um.id); await a.ver(`Pedido ${um.id} marcado. 1 no total.`); await marcado(a, um);
+  await tirar('MC-PEDIDO:' + um.id); await a.ver(`Pedido ${um.id} marcado. 1 no total.`); // de novo não desmarca, e a comanda antiga ainda vale
   const numero = a.pagina.getByLabel('Ou digite o número do pedido');
   await numero.fill('999'); await a.botao('Marcar').click(); await a.ver('O pedido 999 não está esperando entrega.');
   await numero.fill(String(dois.id)); await numero.press('Enter'); await a.ver(`Pedido ${dois.id} marcado. 2 no total.`); await foto(a, 'escanear-marcado');
   await a.botao('Pronto (2 pedidos)').click(); await a.botao('Sair com 2 pedidos').click(); await a.ver('Sua rota: faltam 2 entregas');
   assert.deepEqual(a.erros, []);
+});
+
+test('câmera comum do celular: o link abre o programa com o pedido marcado', async (t) => {
+  const a = await iniciar(t), p = a.pagina, um = await a.pedido('Rua do Centro', '100'), dois = await a.pedido('Rua do Centro', '20'), url = new URL(p.url()).origin;
+  // Já entrou: marca, soma o segundo e não marca de novo ao atualizar a página
+  await p.goto('about:blank'); await p.goto(`${url}/#levar-${um.id}`); await a.ver(`Pedido ${um.id} marcado. 1 no total.`); await marcado(a, um); assert.equal(new URL(p.url()).hash, '');
+  await p.evaluate((x) => location.replace('#levar-' + x), dois.id); await a.ver(`Pedido ${dois.id} marcado. 2 no total.`); await foto(a, 'levar-marcado');
+  await p.getByRole('checkbox', { name: 'Pedido ' + um.id }).click(); await p.reload(); await a.botao('Sair com 1 pedido').click(); await a.ver('Sua rota: falta 1 entrega');
+  // Já está na rua e lê mais uma: volta para a lista, com ela marcada
+  await p.evaluate((x) => location.replace('#levar-' + x), um.id); await marcado(a, um); await a.botao('Sair com 1 pedido').waitFor();
+  await p.evaluate(() => location.replace('#levar-999')); await a.ver('O pedido 999 não está esperando entrega.'); assert.deepEqual(a.erros, []);
+});
+
+test('câmera comum sem ter entrado: pede para entrar e depois marca', async (t) => {
+  const a = await iniciar(t), v = await a.pedido('Rua do Centro', '100'), url = new URL(a.pagina.url()).origin, c = await a.pagina.context().browser().newContext({ viewport: { width: 360, height: 640 }, userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/130.0 Mobile' }), p = await c.newPage();
+  await p.route('**/api/inicio', async (r) => { const x = await r.fetch(); await r.fulfill({ response: x, json: { ...(await x.json()), apk: true } }); });
+  await p.goto(`${url}/#levar-${v.id}`); await p.getByText(`Entre para levar o pedido ${v.id}.`).waitFor(); assert.equal(await p.getByRole('dialog').count(), 0);
+  assert.equal(await p.getByRole('link', { name: 'Abrir no aplicativo' }).getAttribute('href'), `mesaechapa://vincular?endereco=${encodeURIComponent(url)}&levar=${v.id}`);
+  if (process.env.CAPTURAS) await p.screenshot({ path: `${process.env.CAPTURAS}/levar-entrar.png` });
+  await p.getByLabel('Usuário').fill('motoboy'); await p.getByLabel('Senha', { exact: true }).fill(SENHAS.motoboy); await p.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await p.getByText(`Pedido ${v.id} marcado. 1 no total.`).waitFor(); await p.getByRole('checkbox', { name: 'Pedido ' + v.id, checked: true }).waitFor(); await c.close();
 });
 
 test('escanear com a câmera ao vivo (navegador com https)', async (t) => {
@@ -284,7 +315,7 @@ test('escanear no aplicativo Android: a câmera é dele, e a versão antiga pede
   await contar('codigo', 'MC-PEDIDO:' + v.id); await a.pagina.waitForFunction(() => window.noApp.length === 2); await marcado(a, v);
   assert.deepEqual((await a.pagina.evaluate(() => window.noApp))[1], [`Pedido ${v.id} marcado. 1 no total.`, true]);
   await contar('camera-fechou', ''); await a.pagina.getByRole('dialog').waitFor({ state: 'detached' });
-  await a.botao('Escanear comandas').click(); await a.pagina.waitForFunction(() => window.noApp.at(-1) === 'abrir'); await contar('camera-erro', 'Sem permissão'); await a.ver('Sem permissão'); await a.pagina.getByLabel('Ou digite o número do pedido').waitFor(); await a.botao('Pronto (1 pedido)').click();
+  await a.botao('Escanear comandas').click(); await a.pagina.waitForFunction(() => window.noApp.at(-1) === 'abrir'); await contar('camera-erro', 'Sem permissão'); await a.ver('Sem permissão'); await a.botao('Abrir a câmera de novo').click(); await a.pagina.waitForFunction(() => window.noApp.filter((x) => x === 'abrir').length === 3); await a.pagina.getByLabel('Ou digite o número do pedido').waitFor(); await a.botao('Pronto (1 pedido)').click();
   await a.pagina.evaluate(() => { localStorage.antigo = 1; }); await a.pagina.reload(); await a.botao('Escanear comandas').click(); await a.ver(/baixe de novo o aplicativo/);
   assert.deepEqual(a.erros, []);
 });
@@ -318,7 +349,7 @@ test('bairros: traz os da cidade sem mexer nos já cadastrados', async (t) => {
 
 test('Ajustes: traz os bairros, ajusta as taxas na lista e acha o bairro pela rua', async (t) => {
   const a = await iniciar(t, { papel: 'admin', largura: 1280, altura: 720 }); await a.pagina.locator('.lado').waitFor(); await a.pagina.evaluate(() => { location.hash = 'ajustes/bairros'; });
-  await a.botao('Trazer da cidade').click(); await a.botao('Escolher a cidade').waitFor(); await a.botao('Fechar').click();
+  await a.botao('Trazer da cidade').click(); await a.botao('Escolher a cidade').waitFor(); await foto(a, 'bairros-sem-cidade'); await a.botao('Fechar').click();
   await a.admin('POST', '/mapa/baixar', { uf: 'RS', codigo: CIDADE }); while (!(await a.admin('GET', '/mapa')).mapa) await a.pagina.waitForTimeout(20);
   await a.admin('POST', '/ajustes', { origem_rua: 'Rua do Centro', origem_numero: '10', origem_bairro: 'Centro' }); await a.pagina.reload();
   await a.botao('Trazer da cidade').click(); await a.ver('Bairros de Cidade de Teste'); assert.ok(await a.botao('Digite a taxa para começar').isDisabled());
@@ -331,4 +362,120 @@ test('Ajustes: traz os bairros, ajusta as taxas na lista e acha o bairro pela ru
   await a.botao('Mais perto').click(); await a.botao('Ver as ruas de Jardim Teste').click(); await a.pagina.getByRole('dialog').getByText('Avenida Sete de Setembro').waitFor(); await foto(a, 'bairros-ruas'); await a.botao('Fechar').click();
   await a.pagina.setViewportSize({ width: 360, height: 640 }); await a.semRolar(); await foto(a, 'bairros-celular'); await a.botao('Trazer da cidade').click(); await a.pagina.getByRole('checkbox', { name: /^Longe/ }).waitFor(); await foto(a, 'bairros-trazer-celular'); await a.semRolar();
   assert.deepEqual(a.erros, []);
+});
+
+// ---------- Mais de uma cidade ----------
+const baixarTudo = async (a) => { while ((await a.admin('GET', '/mapa')).baixando !== null) await new Promise((ok) => setTimeout(ok, 20)); };
+
+test('mapa: várias cidades, uma por arquivo, em fila; tirar uma não mexe na outra', async () => {
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'mapas-')), arq = path.join(pasta, 'mapa.db'), m = criarMapa(arq, { buscar: ibgeFalso() });
+  const um = m.baixar('RS', CIDADE), dois = m.baixar('RS', VIZINHA); assert.throws(() => m.baixar('RS', VIZINHA), /já está/); assert.deepEqual(m.situacao().fila, ['Vizinha']);
+  await um.pronto; await dois.pronto; assert.equal(m.situacao().baixando, null); assert.deepEqual(m.situacao().mapas.map((x) => x.rotulo), ['Cidade de Teste - RS', 'Vizinha - RS']);
+  const achar = (cidade) => m.localizar({ rua: 'Rua do Centro', numero: '1010', bairro: 'Centro', cidade });
+  assert.ok(achar('Vizinha - RS').lat < -30.1); assert.ok(achar('').lat > -30.1); assert.ok(achar('CIDADE DE TESTE - RS').lat > -30.1); assert.equal(achar('Outra - RS'), null);
+  await m.baixar('RS', CIDADE).pronto; m.fechar(); assert.deepEqual(fs.readdirSync(pasta).sort(), ['mapa-4388888.db', 'mapa.db']);
+  const n = criarMapa(arq, { buscar: ibgeFalso() }); assert.equal(n.situacao().mapas.length, 2); n.tirar('Vizinha - RS'); assert.deepEqual(n.situacao().mapas.map((x) => x.cidade), ['Cidade de Teste']); assert.deepEqual(fs.readdirSync(pasta), ['mapa.db']);
+  assert.throws(() => n.tirar(''), /não encontrada/); n.fechar(); fs.rmSync(pasta, { recursive: true });
+});
+
+test('mapa: acha o bairro pela rua, mesmo escrita de outro jeito, e não chuta na dúvida', async () => {
+  const m = criarMapa(':memory:', { buscar: ibgeFalso() }); assert.deepEqual(m.sugerir({ rua: 'Rua do Centro' }), { certo: false, opcoes: [] }); await m.baixar('RS', CIDADE).pronto; await m.baixar('RS', VIZINHA).pronto;
+  const ver = (rua, numero, cidade) => { const r = m.sugerir({ rua, numero, cidade }); return [r.certo, ...r.opcoes.map((o) => `${o.rua}, ${o.bairro}, ${o.cidade.slice(0, 3)}`)]; };
+  const flores = [true, 'Rua Doutor Flores da Cunha, Centro Histórico, Cid'], sete = [true, 'Avenida Sete de Setembro, Jardim Teste, Cid'];
+  for (const x of ['R. Dr. Flores da Cunha', 'flores da cunha', 'rua flores da cuhna', 'Rua Flores Cunha', 'cunha']) assert.deepEqual(ver(x), flores, x);
+  for (const x of ['Av 7 de setembro', 'av. sete setembro', 'setembro']) assert.deepEqual(ver(x), sete, x);
+  assert.deepEqual(ver('flor'), [false, flores[1]]); assert.deepEqual(ver('florez cunh'), [false, flores[1]]); // pedaço do nome: só sugere
+  const [certo, ...duas] = ver('Rua do Centro'); assert.equal(certo, false); assert.equal(duas.length, 2);           // a rua existe nas duas cidades
+  assert.deepEqual(ver('Rua do Centro', '1010').slice(0, 2), [true, 'Rua do Centro, Centro, Viz']); assert.match(ver('Rua do Centro', '100')[1], /Cid$/); // o número resolve
+  assert.equal(ver('Rua A', '50')[0], false); assert.equal(ver('Rua A').length, 3);                                  // dois bairros com o mesmo número
+  assert.deepEqual(ver('Rua do Centro', '', 'Vizinha - RS'), [true, 'Rua do Centro, Centro, Viz']); assert.deepEqual(ver('zzzz'), [false]); assert.deepEqual(ver(''), [false]); m.fechar();
+});
+
+test('duas cidades com Centro: taxa, comanda e rota certas; trocar a cidade do restaurante não mistura', async (t) => {
+  const a = await iniciar(t); await a.admin('POST', '/mapa/baixar', { uf: 'RS', codigo: VIZINHA }); await baixarTudo(a); const V = 'Vizinha - RS', T = 'Cidade de Teste - RS';
+  assert.equal((await a.admin('GET', '/mapa')).principal, T);
+  assert.deepEqual(await a.admin('POST', '/mapa/bairros', { cidade: V, taxa: 1500, bairros: ['CENTRO', 'JARDIM TESTE'] }), { novos: 2 });
+  const lista = await a.admin('GET', '/bairros'), daqui = lista.find((b) => b.rotulo === 'Centro'), la = lista.find((b) => b.rotulo === 'Centro, Vizinha'); assert.equal(daqui.taxa, 500); assert.equal(la.taxa, 1500);
+  const rua = await a.admin('GET', '/rua?rua=rua%20do%20centro&numero=1010'); assert.equal(rua.certo, true); assert.equal(rua.opcoes[0].id, la.id); assert.equal(rua.opcoes[1].id, daqui.id); // "Centro Histórico" do mapa é o "Centro" do cadastro
+  const c = await a.admin('POST', '/clientes', { nome: 'De Fora', telefone: '51988887777', endereco: { rua: 'Rua do Centro', numero: '1010', bairro_id: la.id, complemento: 'Casa 2' } }); assert.equal(c.enderecos[0].bairro, 'Centro, Vizinha');
+  const v = await a.admin('POST', '/vendas', { chave: chave(), tipo: 'entrega', cliente_id: c.id, endereco_id: c.enderecos[0].id, forma_id: 1, itens: [{ produto_id: 1, qtd: 1 }] });
+  assert.equal(v.taxa_entrega, 1500); assert.equal(v.endereco, 'Rua do Centro, 1010 - Casa 2 - Centro, Vizinha');
+  const perto = await a.pedido('Rua do Centro', '100'); await a.pagina.getByRole('checkbox').nth(1).waitFor(); await a.pagina.getByRole('checkbox', { name: 'Pedido ' + v.id }).click(); await a.botao('Sair com 1 pedido').click();
+  const google = new URL(await a.pagina.getByRole('link', { name: 'Abrir no Google Maps' }).getAttribute('href')); assert.equal(google.searchParams.get('destination'), 'Rua do Centro, 1010, Centro, Vizinha - RS');
+  await a.ver(/^2\d,\d km do restaurante|^2\d km do restaurante/);
+  // O restaurante na verdade fica na outra cidade
+  await a.admin('POST', '/mapa/principal', { cidade: V }); const depois = await a.admin('GET', '/bairros');
+  assert.equal(depois.find((b) => b.id === la.id).cidade, ''); assert.equal(depois.find((b) => b.id === daqui.id).rotulo, 'Centro, Cidade de Teste'); assert.deepEqual(depois.map((b) => b.taxa).sort(), lista.map((b) => b.taxa).sort());
+  assert.equal(a.servidor.banco.um('SELECT cidade FROM vendas WHERE id = ?', perto.id).cidade, T); await a.admin('POST', '/mapa/principal', { cidade: T });
+  // Tirar uma cidade leva os bairros dela, menos o que tem cliente
+  await assert.rejects(a.admin('POST', '/mapa/tirar', { cidade: T }), /cidade do restaurante/); assert.deepEqual(await a.admin('POST', '/mapa/tirar', { cidade: V }), { bairros: 1 });
+  assert.deepEqual((await a.admin('GET', '/bairros')).filter((b) => b.cidade).map((b) => b.id), [la.id]); assert.deepEqual(a.erros, []);
+});
+
+const lista = (p, nome) => p.locator('label.campo', { hasText: new RegExp('^' + nome) }).locator('select').last(); // a da janela de cima
+test('Ajustes: traz duas cidades, filtra as taxas por cidade e pesquisa', async (t) => {
+  const a = await iniciar(t, { papel: 'admin', largura: 1280, altura: 720 }), p = a.pagina; await p.locator('.lado').waitFor(); await p.evaluate(() => { location.hash = 'ajustes/bairros'; });
+  await a.botao('Trazer da cidade').click(); await a.botao('Escolher a cidade').click(); await lista(p, 'Cidade').selectOption(CIDADE); await a.botao('Baixar o mapa desta cidade').click();
+  await a.ver('Bairros de Cidade de Teste'); await p.getByLabel('Taxa para começar (R$)').fill('6'); await a.botao('Trazer 3 bairros').click(); await p.getByRole('dialog').waitFor({ state: 'detached' });
+  assert.equal(await lista(p, 'Cidade').count(), 0); // uma cidade só: sem filtro
+  await a.botao('Trazer da cidade').click(); await a.botao('Outra cidade').click(); await a.botao('Escolher a cidade').click(); await lista(p, 'Cidade').selectOption(VIZINHA); await a.botao('Baixar o mapa desta cidade').click();
+  await a.botao('Digite a taxa para começar').waitFor(); await p.getByLabel('Taxa para começar (R$)').fill('12'); await foto(a, 'cidades-trazer'); await a.botao('Trazer 2 bairros').click(); await a.ver('Todos os bairros desta cidade já estão na sua lista.'); await a.botao('Fechar').click();
+  const filtro = lista(p, 'Cidade'), campos = () => p.locator('.bairro').count(), total = await campos(); await foto(a, 'cidades-todas');
+  await filtro.selectOption('Vizinha - RS'); assert.equal(await campos(), 2); await p.getByLabel('Taxa de Centro, Vizinha - RS').fill('15'); await a.botao('Salvar 1 taxa').click(); await p.locator('.bairro.mudou').waitFor({ state: 'detached' }); await foto(a, 'cidades-filtro');
+  await filtro.selectOption(''); assert.equal(await campos(), total - 2); await filtro.selectOption('todas'); await p.getByLabel('Procurar bairro ou rua').fill('jardim'); assert.equal(await campos(), 2);
+  await p.getByLabel('Procurar bairro ou rua').fill('palmeiras'); await a.ver('Jardim Teste, Vizinha - RS, R$ 12,00');
+  const b = await a.admin('GET', '/bairros'); assert.equal(b.find((x) => x.rotulo === 'Centro, Vizinha').taxa, 1500); assert.equal(b.find((x) => x.rotulo === 'Centro').taxa, 500);
+  await p.getByLabel('Procurar bairro ou rua').fill(''); await p.setViewportSize({ width: 360, height: 640 }); await a.semRolar(); await foto(a, 'cidades-celular'); await p.setViewportSize({ width: 1280, height: 720 });
+  // Mapa das entregas: a rua do restaurante já traz o bairro
+  await p.evaluate(() => { location.hash = 'ajustes/mapa'; }); await p.getByLabel('Rua', { exact: true }).fill('av 7 setembro'); await p.waitForFunction(() => [...document.querySelectorAll('input')].some((i) => i.value === 'Jardim Teste'));
+  await p.getByLabel('Rua', { exact: true }).fill('Rua A'); await a.ver('Em qual bairro? Toque para preencher.'); assert.equal(await p.getByLabel('Bairro', { exact: true }).inputValue(), ''); await p.getByRole('button', { name: /^Longe/ }).click();
+  assert.equal(await p.getByLabel('Bairro', { exact: true }).inputValue(), 'Longe'); assert.equal(await p.getByLabel('Rua', { exact: true }).inputValue(), 'Rua A'); await foto(a, 'cidades-mapa');
+  await p.getByRole('group', { name: 'Vizinha - RS' }).getByRole('button', { name: 'Tirar' }).click(); await p.getByRole('dialog').getByRole('button', { name: 'Tirar' }).click(); await p.getByRole('group', { name: 'Vizinha - RS' }).waitFor({ state: 'detached' });
+  assert.equal((await a.admin('GET', '/bairros')).some((x) => x.cidade), false); assert.deepEqual(a.erros, []);
+});
+
+test('endereço do cliente: a rua preenche o bairro e a taxa; na dúvida, mostra as opções', async (t) => {
+  const a = await iniciar(t, { papel: 'admin', largura: 1280, altura: 720 }), p = a.pagina; await p.locator('.lado').waitFor();
+  for (const c of [CIDADE, VIZINHA]) await a.admin('POST', '/mapa/baixar', { uf: 'RS', codigo: c }); await baixarTudo(a); await a.admin('POST', '/mapa/bairros', { taxa: 700, bairros: ['JARDIM TESTE'] }); await a.admin('POST', '/mapa/bairros', { cidade: 'Vizinha - RS', taxa: 1500, bairros: ['CENTRO'] });
+  const c = await a.admin('POST', '/clientes', { nome: 'Pessoa Teste', telefone: '51977776666' }); await p.evaluate(() => { location.hash = 'clientes'; }); await p.getByRole('button', { name: /^Pessoa Teste/ }).click(); await p.getByRole('button', { name: /endereço/i }).first().click();
+  const rua = p.getByLabel('Rua', { exact: true }), numero = p.getByLabel('Número', { exact: true }), bairro = lista(p, 'Bairro'), escolhido = (x) => p.waitForFunction((y) => [...document.querySelectorAll('dialog select')].some((s) => s.selectedOptions[0]?.text === y), x);
+  await rua.fill('av 7 de setenbro'); await escolhido('Jardim Teste: R$ 7,00'); await a.ver('No mapa: Avenida Sete de Setembro, Jardim Teste'); await foto(a, 'rua-achou');
+  await rua.fill('rua do centro'); await escolhido('Escolha o bairro'); await a.ver('Em qual bairro? Toque para preencher.'); await foto(a, 'rua-opcoes'); // não deixa o bairro da rua anterior
+  await numero.fill('1010'); await escolhido('Centro, Vizinha: R$ 15,00'); await numero.fill('100'); await escolhido('Centro: R$ 5,00');
+  await bairro.selectOption({ label: 'Vila Exemplo: R$ 10,00' }); await numero.fill('1010'); await a.ver('Pelo mapa, o bairro é este:'); await p.waitForTimeout(500); await escolhido('Vila Exemplo: R$ 10,00'); // o que a pessoa escolheu não muda sozinho
+  await p.getByRole('button', { name: /^Centro, Vizinha/ }).click(); await escolhido('Centro, Vizinha: R$ 15,00');
+  // Bairro que ainda não tem taxa: já abre o cadastro dele
+  await rua.fill('Palmeiras'); await p.getByRole('button', { name: /^Jardim Teste, Vizinha.*ainda sem taxa/ }).click(); const novo = p.getByRole('group', { name: 'Bairro novo' }); assert.equal(await novo.getByLabel('Nome do bairro novo').inputValue(), 'Jardim Teste'); await foto(a, 'rua-sem-taxa');
+  await novo.getByLabel('Taxa de entrega').fill('18'); await a.botao('Salvar bairro').click(); await escolhido('Jardim Teste, Vizinha: R$ 18,00'); assert.equal(await rua.inputValue(), 'Rua das Palmeiras');
+  await p.setViewportSize({ width: 360, height: 640 }); await a.semRolar(); await foto(a, 'rua-celular'); await p.getByRole('dialog').getByRole('button', { name: /^Salvar|^Guardar|^Cadastrar/ }).last().click(); await p.getByRole('dialog').waitFor({ state: 'detached' });
+  assert.equal((await a.admin('GET', '/clientes/' + c.id)).enderecos[0].bairro, 'Jardim Teste, Vizinha'); assert.deepEqual(a.erros, []);
+});
+
+test('escanear no navegador do Android: oferece o aplicativo antes da foto', async (t) => {
+  const a = await iniciar(t); await a.pedido('Rua do Centro', '100');
+  await a.pagina.addInitScript(() => { Object.defineProperty(window, 'isSecureContext', { value: false }); Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36' }); localStorage.setItem('convite-visto', '1'); }); await a.pagina.reload();
+  await a.botao('Escanear comandas').click(); await a.botao('Tirar foto da comanda').waitFor(); await foto(a, 'escanear-android'); await a.semRolar();
+  await a.pagina.getByRole('link', { name: 'Usar o aplicativo' }).click(); await a.pagina.waitForURL('**/baixar'); assert.deepEqual(a.erros, []);
+});
+
+test('escanear no iPhone: foto grande da comanda inteira, com outro código junto; pela internet, a câmera ao vivo', async (t) => {
+  const a = await iniciar(t); const v = await a.pedido('Rua do Centro', '100');
+  const iphone = (seguro) => a.pagina.addInitScript((s) => { Object.defineProperty(window, 'isSecureContext', { value: s }); Object.defineProperty(navigator, 'standalone', { value: true }); Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148' }); localStorage.setItem('convite-visto', '1'); }, seguro);
+  await iphone(false); await a.pagina.reload(); await a.botao('Escanear comandas').click(); await a.ver('Por que foto?'); await a.ver(/o pedido abre já marcado, no Safari/); await foto(a, 'escanear-iphone'); await a.semRolar();
+  // 12 megapixels, papel torto na mesa, meio desfocada, com o código do mapa maior que o do pedido
+  const tirar = async (tamanho) => {
+    const jpeg = await a.pagina.evaluate(async ([mapa, pedido, l]) => {
+      const abrir = async (d) => { const i = new Image(); i.src = d; await i.decode(); return i; }, m = await abrir(mapa), p = await abrir(pedido);
+      const q = document.createElement('canvas'); q.width = 3024; q.height = 4032; const x = q.getContext('2d'); x.fillStyle = '#7a6a58'; x.fillRect(0, 0, 3024, 4032); x.filter = 'blur(3px)'; x.translate(1500, 2000); x.rotate(0.12);
+      x.fillStyle = '#eeeae0'; x.fillRect(-900, -1800, 1800, 3600); x.fillStyle = '#222'; for (let y = -1700; y < 200; y += 90) x.fillRect(-800, y, 600 + (y * 7919) % 700, 36);
+      x.drawImage(m, -400, 300, 700, 700); x.drawImage(p, -l / 2, 1100, l, l); return q.toDataURL('image/jpeg', 0.7);
+    }, [...(await Promise.all([papel('https://www.google.com/maps/dir/?api=1&destination=Rua+do+Centro+100+Centro'), papel('MC-PEDIDO:' + v.id)])).map((b) => 'data:image/png;base64,' + b.toString('base64')), tamanho]);
+    await a.pagina.locator('input[type=file]').setInputFiles({ name: 'IMG_0001.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpeg.split(',')[1], 'base64') });
+  };
+  await tirar(500); await a.ver(`Pedido ${v.id} marcado. 1 no total.`); await a.botao('Tirar foto da próxima').waitFor();
+  await a.botao('Fechar').click(); await a.botao('Escanear comandas').click(); await a.botao('Tirar foto da comanda').waitFor();
+  await tirar(260); await a.ver(`Pedido ${v.id} marcado. 1 no total.`); await a.botao('Tirar foto da próxima').waitFor(); // código pequeno: só aparece olhando por pedaços
+  // Restaurante com o uso pela internet ligado: oferece o endereço em que a câmera funciona
+  a.servidor.banco.salvarConfig({ endereco_online: 'https://restaurante.exemplo.com' }); await a.pagina.reload(); await a.botao('Escanear comandas').click();
+  assert.equal(await a.pagina.getByRole('link', { name: 'Abrir pela internet' }).getAttribute('href'), 'https://restaurante.exemplo.com'); await foto(a, 'escanear-iphone-internet'); await a.semRolar(); assert.deepEqual(a.erros, []);
 });

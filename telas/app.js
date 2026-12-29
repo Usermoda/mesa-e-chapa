@@ -18,6 +18,7 @@ import { Clientes } from '/paginas/clientes.js';
 import { Estoque } from '/paginas/estoque.js';
 import { Relatorios } from '/paginas/relatorios.js';
 import { Ajustes } from '/paginas/ajustes.js';
+import { Manual } from '/paginas/manual.js';
 
 // Telas do menu: [endereço, nome, ícone, quem pode, componente, só aparece se...]
 const MENU = [
@@ -30,6 +31,7 @@ const MENU = [
   ['estoque', 'Estoque', 'estoque', 'gestor', Estoque],
   ['relatorios', 'Relatórios', 'grafico', 'gestor', Relatorios],
   ['ajustes', 'Ajustes', 'ajustes', 'gestor', Ajustes],
+  ['manual', 'Manual', 'ajuda', 'atendente', Manual],
 ];
 // Tecla de cada tela. F10 é o botão principal (telas/atalhos.js) e F11 é a tela cheia do navegador
 const TECLA = { caixa: 'F1', mesas: 'F2', delivery: 'F3', entregas: 'F4', clientes: 'F5', fechar: 'F6', estoque: 'F7', relatorios: 'F8', ajustes: 'F9', manual: 'F12' };
@@ -74,10 +76,21 @@ function Principal() {
   const idEu = inicio?.eu && !inicio.eu.trocar_pin ? inicio.eu.id : 0;
   useEffect(() => {
     if (!idEu) return;
-    const e = new EventSource('/api/eventos'); let caiu = false;
-    const avisar = (m) => { if (m?.data === 'inicio') recarregarTudo(); window.dispatchEvent(new Event('mudou')); };
-    e.onmessage = avisar; e.onopen = () => { mudarRede(false); if (caiu) { caiu = false; avisar(); recarregarTudo(); } }; e.onerror = () => { caiu = true; mudarRede(true); };
-    return () => { e.close(); mudarRede(false); };
+    let e, caiu = false, ouviu = 0;
+    const avisar = (m) => { ouviu = Date.now(); if (m?.data === 'inicio') recarregarTudo(); window.dispatchEvent(new Event('mudou')); };
+    const ligar = () => {
+      e?.close(); ouviu = Date.now(); e = new EventSource('/api/eventos');
+      e.onmessage = avisar; e.addEventListener('vivo', () => { ouviu = Date.now(); });
+      // Ao abrir, busca de novo: o que mudou entre ler a tela e abrir a ligação não teria aviso
+      e.onopen = () => { mudarRede(false); avisar(); if (caiu) { caiu = false; recarregarTudo(); } }; e.onerror = () => { caiu = true; mudarRede(true); };
+    };
+    // O servidor dá sinal a cada 15 segundos. Celular que dormiu, ou uma rede ruim, pode parar a ligação sem avisar:
+    // sem sinal, ou ao voltar para o programa, a tela busca tudo de novo e a ligação recomeça.
+    const conferir = () => { if (!document.hidden && Date.now() - ouviu > 20_000) { ligar(); avisar(); } };
+    const voltou = () => { if (document.hidden) return; if (Date.now() - ouviu > 16_000) ligar(); avisar(); };
+    ligar(); const relogio = setInterval(conferir, 5000);
+    document.addEventListener('visibilitychange', voltou); window.addEventListener('pageshow', voltou);
+    return () => { clearInterval(relogio); document.removeEventListener('visibilitychange', voltou); window.removeEventListener('pageshow', voltou); e.close(); mudarRede(false); };
   }, [idEu]);
 
   useEffect(() => {
@@ -119,7 +132,7 @@ function Casca({ tela, sair }) {
   useEffect(() => { if (!adiada) return; const r = setTimeout(() => adiar(''), 4 * 3600e3); return () => clearTimeout(r); }, [adiada]);
   const { dados: entregas } = useDados('/entregas'), { dados: contas } = useDados('/vendas/abertas');
   const menu = MENU.filter(([, , , papel, , ligado]) => pode(eu, papel) && (!ligado || config[ligado] === '1'));
-  const atual = menu.find(([id]) => id === tela.split('/')[0]) || menu[0], Tela = atual[4];
+  const atual = menu.find(([id]) => id === (tela.startsWith('levar-') ? 'entregas' : tela.split('/')[0])) || menu[0], Tela = atual[4];
   // Bolinha amarela: quantas coisas esperam alguém naquela tela
   const esperando = { caixa: contas?.filter((v) => v.quer_conta).length, entregas: entregas?.filter((v) => v.entrega_status === 'novo').length };
   const botao = ([id, nome, icone], classe = '') => html`<button key=${id} type="button" class=${classe} data-tecla=${TECLA[id]} aria-current=${id === atual[0] ? 'page' : undefined} onClick=${() => { ir(id); abrirMais(false); }}><${Icone} nome=${icone} />${nome}${esperando[id] > 0 && html`<span class="bolha" aria-label=${`${esperando[id]} esperando`}>${esperando[id]}</span>`}</button>`;

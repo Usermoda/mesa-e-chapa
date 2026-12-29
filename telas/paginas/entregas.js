@@ -98,7 +98,7 @@ function Pedido({ v, acoes }) {
   const { eu } = useApp();
   const etapa = v.entrega_status, retirada = v.tipo === 'retirada', itens = v.itens.filter((i) => !i.cancelado_em);
   const nome = html`<div class="linha entre quebra" style="gap:0 .6rem"><h3>Pedido ${v.id}</h3><span class="valor forte">${reais(v.total)}</span></div>
-    ${v.canal && html`<div><span class="etiqueta amarela">${v.canal} ${v.externo_numero}</span></div>`}`;
+    ${v.canal && html`<div><span class="etiqueta amarela">${v.canal}: pedido ${v.externo_numero}</span></div>`}`;
   if (faltaAcertar(v)) return html`<article class="cartao entregas-pedido" aria-label=${'Pedido ' + v.id} style="border:2px solid var(--amarelo)">${nome}<div>${v.cliente?.nome || 'Cliente'}</div><${Motoboy} m=${v.motoboy} />
     <div class="entregas-linha"><${Icone} nome="dinheiro" t="1.15" /><div>${v.falta > 0 ? html`<b style="color:var(--laranja)">Falta receber ${reais(v.falta)} do motoboy</b><br />${v.motoboy.forma || v.pagamento_previsto}` : html`<b>Já está pago</b>`}</div></div>
     <${Acao} classe="largo" style="min-height:48px" fazer=${() => acoes.entregar(v)}>${v.falta > 0 ? 'Receber do motoboy' : 'Fechar o pedido'}<//></article>`;
