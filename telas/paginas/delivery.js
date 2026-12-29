@@ -3,10 +3,11 @@
 // Em tela larga: à esquerda a pessoa escolhe (cliente ou produtos); à direita fica o
 // pedido inteiro, com o total e o botão sempre à vista. No celular é um passo de cada vez.
 // =====================================================================
-import { html, useState, useEffect, useRef, useGuardado, esquecer, temTeclado, api, novaChave, useDados, useApp, reais, centavos, telefone, recado, Acao, Campo, CampoDinheiro, Espera } from '/base.js';
+import { html, useState, useEffect, useRef, useGuardado, esquecer, temTeclado, api, useDados, useApp, reais, centavos, telefone, recado, Acao, Campo, CampoDinheiro, Espera } from '/base.js';
 import { Icone } from '/icones.js';
 import { VerNota } from '/paginas/papel-na-tela.js';
 import { useCarrinho, EscolherItens, ConferirItens } from '/paginas/cardapio.js';
+import { useCupom, useEnvio, Beneficio } from '/paginas/cliente-cupom.js';
 import { useBuscaClientes, CampoBusca, ListaClientes, JanelaCadastro, enderecoEmLinha, pareceTelefone, soTelefone } from '/paginas/clientes.js';
 
 const ESTILO = `
@@ -64,7 +65,8 @@ function Pedido({ cardapio, pronto, limpar }) {
   const [troco, mudarTroco] = useGuardado('delivery/troco', '');
   const [recadoCozinha, mudarRecado] = useGuardado('delivery/recadoCozinha', '');
   const [chamado, chamar] = useState('');           // parte que o botão principal mostrou que falta
-  const envio = useRef({ conteudo: '', chave: '' });
+  const [codigo, mudarCodigo] = useGuardado('delivery/cupom', null);     // null = o melhor prêmio entra sozinho
+  const gravar = useEnvio();
   const partes = useRef({});                        // lugar de cada parte na tela, para rolar até ela
 
   // ---------- 1. Quem pede e onde entrega ----------
@@ -73,7 +75,7 @@ function Pedido({ cardapio, pronto, limpar }) {
   // Se só existe um endereço, ele já vem escolhido
   const endereco = tipo === 'entrega' ? enderecos.find((e) => e.id === endId) || (enderecos.length === 1 ? enderecos[0] : null) : null;
   const escolherCliente = (id, enderecoId = null) => {
-    if (id !== clienteId) { mudarCliente(id); mudarEndId(enderecoId); }
+    if (id !== clienteId) { mudarCliente(id); mudarEndId(enderecoId); mudarCodigo(null); }
     trocar(false); verEnderecos(false); abrir('');
     if (!pequena) mudarPasso('itens'); // no celular, primeiro mostra o cliente e o endereço
   };
@@ -82,7 +84,8 @@ function Pedido({ cardapio, pronto, limpar }) {
   const verLista = () => { mudarPasso('cliente'); trocar(true); };
 
   // ---------- 3. Contas e envio ----------
-  const taxa = endereco?.taxa ?? 0, total = carrinho.total + taxa;
+  const taxa = endereco?.taxa ?? 0, cupom = useCupom({ ligado: config.fidelidade === '1' && !!cliente, clienteId, tipo, taxa, carrinho, codigo });
+  const total = carrinho.total + taxa - cupom.desconto;
   const forma = cardapio.formas.find((f) => f.id === formaId);
   const trocoPara = forma?.tipo === 'dinheiro' && troco.trim() ? centavos(troco) : 0;
   const erroTroco = trocoPara === null ? 'Digite o valor assim: 100,00' : trocoPara && trocoPara < total ? `Precisa ser ${reais(total)} ou mais.` : '';
@@ -99,10 +102,7 @@ function Pedido({ cardapio, pronto, limpar }) {
 
   const enviar = async () => {
     const pedido = { tipo, cliente_id: cliente.id, ...(endereco ? { endereco_id: endereco.id } : {}), forma_id: forma.id, troco_para: trocoPara, recado: recadoCozinha, itens: carrinho.paraEnviar(), ...(config.ver_nota === '1' && { ver_nota: true }) }; // ver_nota: mostra a nota na tela em vez de imprimir direto
-    // Mesmo pedido, mesma chave: se a rede falhar e a pessoa tentar de novo, não sai repetido
-    const conteudo = JSON.stringify(pedido);
-    if (envio.current.conteudo !== conteudo) envio.current = { conteudo, chave: novaChave() };
-    const venda = await api('/vendas', { chave: envio.current.chave, ...pedido });
+    const venda = await gravar(pedido, cupom); // se a rede falhar e a pessoa tentar de novo, não sai repetido
     recado('Pedido enviado.'); // toma o lugar de um aviso de erro que ainda esteja na tela
     limpar(); pronto({ ...venda, nota: pedido.ver_nota });
   };
@@ -148,12 +148,13 @@ function Pedido({ cardapio, pronto, limpar }) {
         ${!soQuem && html`<div class="delivery-bloco">${carrinho.quantidade ? html`<${ConferirItens} cardapio=${cardapio} carrinho=${carrinho} />
               <div style="padding-top:.6rem"><${Campo} nome="Recado para a cozinha" valor=${recadoCozinha} mudar=${mudarRecado} maxlength="200" placeholder="Só se precisar" autocomplete="off" /></div>`
             : html`<p class="suave" style="text-align:center;padding:.8rem 0">Nenhum item ainda.</p>`}</div>
+          ${cupom.vale && html`<div class="coluna delivery-bloco" style="gap:.6rem"><${Beneficio} ...${cupom} usar=${async (c) => { if (c) await cupom.testar(c); mudarCodigo(c); }} /></div>`}
           <div class=${'coluna delivery-bloco' + (falta?.[0] === 'pagamento' && chamado === 'pagamento' ? ' falta' : '')} ref=${(x) => { partes.current.pagamento = x; }}><h3>Como vai pagar?</h3>
             <div class="delivery-opcoes" role="group" aria-label="Como vai pagar">${cardapio.formas.map((f, i) => html`<button key=${f.id} type="button" class="escolha" data-tecla=${i < 9 ? String(i + 1) : undefined} aria-pressed=${f.id === formaId} onClick=${() => { mudarForma(f.id); setTimeout(() => { const lugar = partes.current.pagamento; lugar?.scrollIntoView({ block: 'nearest' }); if (f.tipo === 'dinheiro') lugar?.querySelector('input')?.focus(); }, 50); }}><${Icone} nome=${{ dinheiro: 'dinheiro', pix: 'pix' }[f.tipo] || 'cartao'} t="1.2" />${f.nome}</button>`)}</div>
             ${forma?.tipo === 'dinheiro' && html`<${CampoDinheiro} nome="Troco para quanto?" ajuda="Deixe vazio se não precisa de troco" valor=${troco} mudar=${mudarTroco} aria-invalid=${!!erroTroco} />${erroTroco && html`<p class="aviso erro" role="alert">${erroTroco}</p>`}`}</div>`}
       </div>
       <div class="tela-pe">
-        ${!soQuem && html`<div class="delivery-taxa"><span>Itens <span class="valor">${reais(carrinho.total)}</span></span><span>${tipo === 'retirada' ? 'Vem buscar, sem taxa' : endereco ? html`Taxa de entrega <span class="valor">${reais(taxa)}</span>` : 'Taxa: falta o endereço'}</span></div>
+        ${!soQuem && html`<div class="delivery-taxa"><span>Itens <span class="valor">${reais(carrinho.total)}</span></span><span>${tipo === 'retirada' ? 'Vem buscar, sem taxa' : endereco ? html`Taxa de entrega <span class="valor">${reais(taxa)}</span>` : 'Taxa: falta o endereço'}</span>${cupom.desconto > 0 && html`<span class="forte" style="color:var(--cor-escura)">${cupom.cupom.nome} <span class="valor">${reais(-cupom.desconto)}</span></span>`}</div>
           <div class="delivery-total"><span class="forte">Total</span><span class="valor">${reais(total)}</span></div>`}
         ${pendente ? html`<button type="button" class="botao grande largo" disabled=${pendente[0] === 'espera'} onClick=${irAoQueFalta}>${pendente[1]}</button>`
           : soQuem ? html`<button type="button" class="botao grande largo" onClick=${() => mudarPasso('conferir')}>Conferir o pedido</button>`

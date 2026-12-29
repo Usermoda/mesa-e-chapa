@@ -5,10 +5,11 @@
 // À esquerda a pessoa escolhe; à direita fica a conta, com os botões sempre à vista.
 // No celular aparece uma parte de cada vez.
 // =====================================================================
-import { html, useState, useRef, useGuardado, api, useDados, useApp, pode, novaChave, reais, centavos, paraCampo, hora, recado, Acao, Campo, CampoDinheiro, SimNao, Confirmar, Janela, Espera } from '/base.js';
+import { html, useState, useGuardado, api, useDados, useApp, pode, reais, centavos, paraCampo, hora, recado, Acao, Campo, CampoDinheiro, SimNao, Confirmar, Janela, Espera } from '/base.js';
 import { Icone } from '/icones.js';
 import { useCarrinho, EscolherItens, ConferirItens } from '/paginas/cardapio.js';
 import { Receber, AbrirCaixa, nomeConta, comErro, Erro } from '/paginas/receber.js';
+import { useCupom, useEnvio, Beneficio, ClienteDaConta } from '/paginas/cliente-cupom.js';
 import { TrocarOuJuntar } from '/paginas/trocar-mesa.js';
 import { BotaoNota } from '/paginas/papel-na-tela.js';
 import { BotaoImprimirAqui } from '/paginas/impressao-celular.js';
@@ -82,23 +83,25 @@ export function Caixa() {
 // A cozinha só recebe depois do pagamento.
 function VendaNova({ cardapio, carrinho, voltar, receber }) {
   const [texto, mudarTexto] = useGuardado('caixa/recado', ''); // recado para a cozinha
-  const envio = useRef({ conteudo: '', chave: '' });
+  const { config } = useApp(), fidelidade = config.fidelidade === '1'; // só aparece se existe campanha ou cupom ligado
+  const [cliente, mudarCliente] = useGuardado('caixa/cliente', null), [codigo, mudarCodigo] = useGuardado('caixa/cupom', null);
+  const cupom = useCupom({ ligado: fidelidade, clienteId: cliente?.id, tipo: 'balcao', carrinho, codigo });
+  const enviar = useEnvio();
   const vazio = !carrinho.quantidade;
-  const limpar = () => { carrinho.limpar(); mudarTexto(''); voltar(); };
+  const limpar = () => { carrinho.limpar(); mudarTexto(''); mudarCliente(null); mudarCodigo(null); voltar(); };
+  const escolherCliente = async (id) => { mudarCliente(id && await api('/clientes/' + id)); mudarCodigo(null); };
   async function gravar() {
-    const pedido = { tipo: 'balcao', recado: texto.trim(), itens: carrinho.paraEnviar() };
-    // Mesmo pedido = mesma chave: se a conexão cair e a pessoa tentar de novo, não grava duas vendas
-    const conteudo = JSON.stringify(pedido);
-    if (envio.current.conteudo !== conteudo) envio.current = { conteudo, chave: novaChave() };
-    const v = await api('/vendas', { ...pedido, chave: envio.current.chave });
-    envio.current = { conteudo: '', chave: '' };
+    const v = await enviar({ tipo: 'balcao', recado: texto.trim(), itens: carrinho.paraEnviar(), ...(fidelidade && cliente && { cliente_id: cliente.id }) }, cupom);
     limpar(); receber(v); // a venda já está gravada: daqui em diante ela é uma conta como as outras
   }
   return html`<div class="tela-topo"><button type="button" class="botao claro redondo caixa-so-pequena" aria-label="Voltar aos produtos" onClick=${voltar}><${Icone} nome="voltar" /></button><h2 class="cresce">Pedido novo</h2>
       ${!vazio && html`<button type="button" class="botao claro" data-tecla="Alt+L" onClick=${limpar}><${Icone} nome="lixo" t="1.1" />Limpar</button>`}</div>
     <div class="tela-meio">${vazio || !cardapio ? html`<div class="vazio"><${Icone} nome="sacola" t="3" /><p>Toque nos produtos para montar o pedido.</p></div>`
-      : html`<${ConferirItens} cardapio=${cardapio} carrinho=${carrinho} /><div style="padding-top:.6rem"><${Campo} nome="Recado para a cozinha" placeholder="Só se precisar" maxlength="200" autocomplete="off" valor=${texto} mudar=${mudarTexto} /></div>`}</div>
-    <div class="tela-pe"><div class="caixa-total"><span class="forte">Total</span><span class="valor">${reais(carrinho.total)}</span></div>
+      : html`<${ConferirItens} cardapio=${cardapio} carrinho=${carrinho} /><div style="padding-top:.6rem"><${Campo} nome="Recado para a cozinha" placeholder="Só se precisar" maxlength="200" autocomplete="off" valor=${texto} mudar=${mudarTexto} /></div>
+        ${fidelidade && html`<div class="coluna" style="gap:.6rem;padding-top:.8rem"><${ClienteDaConta} cliente=${cliente} escolher=${escolherCliente} />
+          <${Beneficio} ...${cupom} usar=${async (c) => { if (c) await cupom.testar(c); mudarCodigo(c); }} /></div>`}`}</div>
+    <div class="tela-pe">${cupom.desconto > 0 && html`<div class="linha entre forte" style="color:var(--cor-escura);margin-bottom:.4rem"><span>${cupom.cupom.nome}</span><span class="valor">${reais(-cupom.desconto)}</span></div>`}
+      <div class="caixa-total"><span class="forte">Total</span><span class="valor">${reais(carrinho.total - cupom.desconto)}</span></div>
       <${Acao} classe="grande largo" disabled=${vazio} fazer=${gravar}>Receber<//></div>`;
 }
 
@@ -121,6 +124,8 @@ function Conta({ v, voltar, escolher, recarregar, receber }) {
   const [janela, abrir] = useState(null); // 'desconto' | 'mesa' | 'cancelar' | { item }
   const nome = nomeConta(v, config), fechar = () => abrir(null);
   const linha = (texto, valor) => html`<div class="linha entre" style="padding:.15rem 0"><span>${texto}</span><span class="valor">${reais(valor)}</span></div>`;
+  const fidelidade = config.fidelidade === '1' || !!v.cupom, { dados: doCliente } = useDados(fidelidade && v.cliente?.id ? '/fidelidade/cliente/' + v.cliente.id : null);
+  const mudarCliente = async (corpo) => { await api(`/vendas/${v.id}/cliente`, corpo); await recarregar(); };
   const mudarServico = async (cobrar) => { try { await api(`/vendas/${v.id}/servico`, { cobrar }); await recarregar(); } catch (e) { recado(e.message, true); } };
 
   return html`<div class="tela-topo"><button type="button" class="botao claro redondo caixa-so-pequena" aria-label="Voltar para as contas" onClick=${voltar}><${Icone} nome="voltar" /></button>
@@ -134,11 +139,14 @@ function Conta({ v, voltar, escolher, recarregar, receber }) {
         ${!i.cancelado_em && html`<span class="valor">${reais(i.preco * i.qtd)}</span><button type="button" class="botao perigo redondo" style="width:2.4rem;min-height:2.4rem" aria-label=${`Tirar ${i.nome}`} onClick=${() => abrir({ item: i })}><${Icone} nome="lixo" t="1.1" /></button>`}</div>`)}
       <div style="padding-top:.6rem">
         ${v.tipo === 'mesa' && Number(config.servico_pct) > 0 && html`<${SimNao} nome=${`Cobrar serviço de ${config.servico_pct}%?`} ajuda="O cliente pode escolher não pagar." valor=${v.servico_pct > 0} mudar=${mudarServico} />`}
-        ${(v.servico > 0 || v.desconto > 0) && linha('Itens', v.subtotal)}
+        ${(v.servico > 0 || v.desconto > 0 || v.cupom) && linha('Itens', v.subtotal)}
         ${v.servico > 0 && linha(`Serviço (${v.servico_pct}%)`, v.servico)}
+        ${v.cupom?.desconto > 0 && linha(v.cupom.nome, -v.cupom.desconto)}
         ${v.desconto > 0 && linha('Desconto', -v.desconto)}
         ${v.pago > 0 && html`${linha('Total da conta', v.total)}${linha('Já pagou', -v.pago)}`}
       </div>
+      ${fidelidade && html`<div class="coluna" style="gap:.6rem;padding:.8rem 0"><${ClienteDaConta} cliente=${v.cliente} escolher=${(id) => mudarCliente({ cliente_id: id })} />
+        <${Beneficio} cliente=${doCliente} cupom=${v.cupom} usar=${(cupom) => mudarCliente({ cupom })} /></div>`}
       <${BotaoImprimirAqui} vendaId=${v.id} />
     </div>
     <div class="tela-pe"><div class="caixa-total"><span class="forte">${v.pago > 0 ? 'Falta pagar' : 'Total'}</span><span class="valor">${reais(v.falta)}</span></div>

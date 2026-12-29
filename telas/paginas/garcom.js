@@ -193,8 +193,8 @@ function MesaOcupada({ mesa, nome, problema, voltar }) {
       ${conta.itens.map((i) => html`<div key=${i.id} class="garcom-item">
         <div class="cresce" style="overflow-wrap:anywhere"><span style=${i.cancelado_em ? 'text-decoration:line-through' : 'font-weight:700'}>${i.qtd}x ${i.nome}</span>${i.detalhes && html`<div style="color:var(--laranja);font-weight:600;font-size:.95rem">${i.detalhes}</div>`}${i.cancelado_em && html`<div class="suave">Cancelado</div>`}</div>
         ${!i.cancelado_em && html`<span class="valor">${reais(i.preco * i.qtd)}</span>`}</div>`)}
-      ${(conta.servico > 0 || conta.desconto > 0 || conta.pago > 0) && html`<div style="padding-top:.6rem">${linha('Itens', conta.subtotal)}
-        ${conta.servico > 0 && linha('Serviço', conta.servico)}${conta.desconto > 0 && linha('Desconto', -conta.desconto)}${conta.pago > 0 && linha('Já pagou', -conta.pago)}</div>`}</div>
+      ${(conta.servico > 0 || conta.desconto > 0 || conta.cupom?.desconto > 0 || conta.pago > 0) && html`<div style="padding-top:.6rem">${linha('Itens', conta.subtotal)}
+        ${conta.servico > 0 && linha('Serviço', conta.servico)}${conta.cupom?.desconto > 0 && linha(conta.cupom.nome, -conta.cupom.desconto)}${conta.desconto > 0 && linha('Desconto', -conta.desconto)}${conta.pago > 0 && linha('Já pagou', -conta.pago)}</div>`}</div>
     <div class="tela-pe garcom-pe">
       <div class="garcom-total"><span class="forte">${conta.pago > 0 ? 'Falta pagar' : 'Total'}</span><span class="valor">${reais(conta.falta)}</span></div>
       <div class="garcom-botoes">

@@ -180,7 +180,8 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
 
   function configPublica() {
     const c = banco.config();
-    return Object.fromEntries(['nome_programa', 'nome_restaurante', 'logo', 'cor', 'letra', 'palavra_mesa', 'qtd_mesas', 'usa_mesas', 'usa_balcao', 'usa_delivery', 'servico_pct', 'pedir_inicial', 'fechamento_cego', 'avisar_retirada', 'fiscal_pedir_cpf', 'estoque_bloquear', 'comprovante_auto', 'ver_nota'].map((k) => [k, c[k]]));
+    // fidelidade = existe campanha ou cupom ligado: sem isso, o caixa e o delivery não mostram os botões
+    return Object.fromEntries([['fidelidade', fidelidade.ligada() ? '1' : '0'], ...['nome_programa', 'nome_restaurante', 'logo', 'cor', 'letra', 'palavra_mesa', 'qtd_mesas', 'usa_mesas', 'usa_balcao', 'usa_delivery', 'servico_pct', 'pedir_inicial', 'fechamento_cego', 'avisar_retirada', 'fiscal_pedir_cpf', 'estoque_bloquear', 'comprovante_auto', 'ver_nota'].map((k) => [k, c[k]])]);
   }
 
   // ---------- Primeira configuração ----------
@@ -327,7 +328,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     ['POST', '/api/fidelidade/cupons/:n', 3, ({ p, corpo }) => fidelidade.salvarCupom(p[0], corpo)],
     ['POST', '/api/fidelidade/cupons/:n/situacao', 3, ({ p, corpo }) => fidelidade.situacao('cupons', p[0], corpo.situacao)],
     ['GET', '/api/fidelidade/sugestoes', 3, () => { const c = banco.config(); return { lista: fidelidade.sugestoes(), config: Object.fromEntries(['fid_vezes', 'fid_dias', 'fid_valor', 'fid_valor_sumido', 'fid_validade'].map((k) => [k, Number(c[k])])) }; }],
-    ['POST', '/api/fidelidade/chamar/:n', 3, ({ p }) => fidelidade.chamar(p[0])],
+    ['POST', '/api/fidelidade/chamar/:n', 3, ({ p, corpo }) => fidelidade.chamar(p[0], corpo)],
     ['POST', '/api/fidelidade/agora-nao/:n', 3, ({ p }) => fidelidade.agoraNao(p[0])],
     ['POST', '/api/clientes/:n/ofertas', 2, ({ p, corpo }) => fidelidade.querOfertas(p[0], !!corpo.quer)],
 
@@ -614,7 +615,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
         const p = m.slice(1).map((x) => (/^\d+$/.test(x) ? Number(x) : x));
         const dados = await r.fn({ corpo, p, eu, req, res, busca: url.searchParams });
         if (!res.writableEnded) responder(200, dados ?? null); // a foto já respondeu sozinha
-        if (req.method !== 'GET') { ultimoUso = Date.now(); avisar(url.pathname === '/api/ajustes' ? 'inicio' : 'mudou'); }
+        if (req.method !== 'GET') { ultimoUso = Date.now(); avisar(url.pathname === '/api/ajustes' || url.pathname.startsWith('/api/fidelidade/') ? 'inicio' : 'mudou'); }
         return;
       }
       throw new Aviso('Não encontrado.', 404);

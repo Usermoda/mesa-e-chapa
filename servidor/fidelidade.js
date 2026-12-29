@@ -214,7 +214,14 @@ function criarFidelidade(banco) {
     return { ok: true };
   }
 
-  const listar = () => ({
+  // Clientes a poucos pedidos do prêmio, para a tela de campanhas
+  const perto = () => ligadas().flatMap((c) => todos(`SELECT k.id AS cliente_id, k.nome, COUNT(*) AS feitos FROM fidelidade_pedidos f JOIN clientes k ON k.id = f.cliente_id
+    WHERE f.campanha_id = ? AND f.cupom_id IS NULL GROUP BY k.id HAVING feitos * 2 >= ? ORDER BY feitos DESC, k.nome LIMIT 8`, c.id, c.pedidos).map((l) => ({ ...l, precisa: c.pedidos, faltam: Math.max(1, c.pedidos - l.feitos), ganha: descrever(c) })))
+    .sort((a, b) => a.faltam - b.faltam).slice(0, 8);
+  // Existe algo para usar? Sem nada criado, o caixa e o delivery nem mostram os botões
+  const ligada = () => !!um("SELECT 1 FROM campanhas WHERE situacao = 'ligada' UNION ALL SELECT 1 FROM cupons WHERE situacao = 'ligado' AND (vale_ate = '' OR vale_ate >= ?) LIMIT 1", dia());
+
+  const listar = () => ({ perto: perto(),
     campanhas: todos("SELECT * FROM campanhas WHERE situacao <> 'apagada' ORDER BY id DESC").map((c) => ({ ...c, texto: descrever(c),
       clientes: um('SELECT COUNT(DISTINCT cliente_id) AS n FROM fidelidade_pedidos WHERE campanha_id = ?', c.id).n,
       premios: um("SELECT COUNT(*) AS n FROM cupons WHERE campanha_id = ? AND situacao <> 'apagado'", c.id).n,
@@ -227,7 +234,7 @@ function criarFidelidade(banco) {
   // Olha o histórico de cada cliente e diz se vale a pena mandar mensagem, e com qual motivo. O primeiro motivo que servir é o que aparece.
   function sugestao(c, cfg) {
     const vezes = Number(cfg.fid_vezes), parado = Math.round((Date.parse(dia()) - Date.parse(c.ultimo.slice(0, 10))) / 864e5);
-    const oferta = (valor) => ({ valor: Number(valor), texto: `${reais(Number(valor))} de desconto` });
+    const oferta = (valor) => ({ valor: Number(valor) });
     const premio = guardados(c.id).find((g) => g.campanha_id);
     if (premio && parado >= 7) return { tipo: 'premio', titulo: 'Tem prêmio guardado', motivo: `Ganhou ${descrever(premio)} e ainda não usou${premio.vale_ate ? `. Vale até ${dataBr(premio.vale_ate)}` : ''}`, premio };
     if (c.pedidos >= vezes && parado >= Number(cfg.fid_dias)) return { tipo: 'sumiu', titulo: 'Sumiu', motivo: `Pediu ${c.pedidos} vezes e não pede há ${plural(parado, 'dia', 'dias')}`, oferta: oferta(cfg.fid_valor_sumido) };
@@ -242,26 +249,30 @@ function criarFidelidade(banco) {
   // Quem já foi chamado (ou recebeu um "agora não") some da lista por 30 dias
   function sugestoes() {
     const cfg = banco.config();
-    return historico("AND (c.oferta_em = '' OR c.oferta_em < ?)", dia(-30)).flatMap((c) => { const s = sugestao(c, cfg); return s ? [{ cliente_id: c.id, nome: c.nome, tipo: s.tipo, titulo: s.titulo, motivo: s.motivo, oferta: s.oferta?.texto || '' }] : []; })
+    return historico("AND (c.oferta_em = '' OR c.oferta_em < ?)", dia(-30)).flatMap((c) => { const s = sugestao(c, cfg); return s ? [{ cliente_id: c.id, nome: c.nome, tipo: s.tipo, titulo: s.titulo, motivo: s.motivo, oferta: s.oferta?.valor || 0 }] : []; })
       .sort((a, b) => ORDEM.indexOf(a.tipo) - ORDEM.indexOf(b.tipo)).slice(0, 100);
   }
   // Prepara a mensagem. Quem envia é a pessoa, no WhatsApp dela: o programa não manda nada sozinho.
-  function chamar(clienteId) {
+  // valor e dias = o desconto e a validade que a pessoa escolheu na tela, só para as ofertas
+  function chamar(clienteId, d = {}) {
     return transacao(() => {
       const cfg = banco.config(), c = historico('AND c.id = ?', clienteId)[0], s = c && sugestao(c, cfg);
       exigir(s, 'Este cliente não está mais na lista. Atualize a tela.', 409);
-      const nome = c.nome.split(/\s+/)[0], rest = cfg.nome_restaurante; let codigo = '', meio;
+      const nome = c.nome.split(/\s+/)[0], rest = cfg.nome_restaurante; let codigo = '', meio = '';
       if (s.premio) { codigo = s.premio.codigo; meio = `Você tem um prêmio guardado: ${descrever(s.premio)}. É só falar que quer usar no próximo pedido${s.premio.vale_ate ? `, até ${dataBr(s.premio.vale_ate)}` : ''}.`; }
       else if (s.tipo === 'falta1') meio = `Falta só 1 pedido para você ganhar ${s.ganha}.`;
       else {
         // Se já existe uma oferta guardada, usa a mesma: tocar duas vezes não cria dois descontos
-        let k = guardados(c.id).find((g) => !g.campanha_id);
-        if (!k) k = um('SELECT * FROM cupons WHERE id = ?', criarPessoal('V', c.id, null, { premio: 'reais', valor: s.oferta.valor }, Number(cfg.fid_validade)));
+        let k = guardados(c.id).find((g) => !g.campanha_id); // ainda sem uso
+        const valor = inteiro(d.valor ?? s.oferta.valor, 'desconto', 1, 10_000_000), dias = inteiro(d.dias ?? Number(cfg.fid_validade), 'validade', 1, 365);
+        const id = k ? k.id : criarPessoal('V', c.id, null, { premio: 'reais', valor }, dias);
+        if (k) executar("UPDATE cupons SET premio = 'reais', valor = ?, produto_id = NULL, vale_ate = ? WHERE id = ?", valor, dia(dias), id);
+        k = um('SELECT * FROM cupons WHERE id = ?', id);
         codigo = k.codigo;
         meio = `${s.tipo === 'sumiu' ? 'Sentimos sua falta!' : 'Obrigado por pedir sempre com a gente!'} Você ganhou ${descrever(k)} no próximo pedido. Use o código ${codigo}${k.vale_ate ? ` até ${dataBr(k.vale_ate)}` : ''}.`;
       }
       executar('UPDATE clientes SET oferta_em = ? WHERE id = ?', dia(), c.id);
-      const mensagem = `Olá, ${nome}! Aqui é do ${rest}. ${meio}\n\nSe não quiser receber ofertas, é só responder NÃO.`;
+      const mensagem = `Olá, ${nome}! Mensagem de ${rest}. ${meio}\n\nSe não quiser receber ofertas, é só responder NÃO.`;
       const fone = c.telefone.length <= 11 ? `55${c.telefone}` : c.telefone;
       return { mensagem, codigo, link: `https://wa.me/${fone}?text=${encodeURIComponent(mensagem)}` };
     });
@@ -280,7 +291,7 @@ function criarFidelidade(banco) {
     executar("UPDATE cupons SET cliente_id = NULL, situacao = 'apagado' WHERE cliente_id = ?", clienteId);
   }
 
-  return { conferir, porNaVenda, daVenda, doCliente, ver, contar, descontar, papel, listar, salvarCampanha, salvarCupom, situacao, sugestoes, chamar, agoraNao, querOfertas, exportar, esquecer };
+  return { ligada, conferir, porNaVenda, daVenda, doCliente, ver, contar, descontar, papel, listar, salvarCampanha, salvarCupom, situacao, sugestoes, chamar, agoraNao, querOfertas, exportar, esquecer };
 }
 
 module.exports = { criarFidelidade };

@@ -6,7 +6,7 @@
 //   3. entrega ao servidor o que só o Windows sabe fazer: imprimir, guardar
 //      senhas, escolher pasta, liberar a rede e atualizar.
 // =====================================================================
-const { app, BrowserWindow, Menu, Tray, dialog, nativeImage, powerMonitor, powerSaveBlocker, safeStorage, session } = require('electron');
+const { app, BrowserWindow, Menu, Tray, dialog, nativeImage, powerMonitor, powerSaveBlocker, safeStorage, session, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { criarServidor } = require('../servidor/servidor');
@@ -103,7 +103,8 @@ function criarJanela() {
   paginas.on('will-navigate', soNosso);
   paginas.on('will-redirect', soNosso);
   paginas.on('will-attach-webview', (evento) => evento.preventDefault());
-  paginas.setWindowOpenHandler(() => ({ action: 'deny' }));
+  // Só a conversa do WhatsApp (Fidelidade > Quem chamar) sai daqui, e abre no navegador do Windows
+  paginas.setWindowOpenHandler(({ url }) => { if (/^https:\/\/wa\.me\/\d{10,15}\?text=/.test(url)) shell.openExternal(url).catch(() => {}); return { action: 'deny' }; });
   paginas.on('render-process-gone', () => { if (!saindo) janela.reload(); }); // se a tela travar, abre de novo
   if (!app.isPackaged) paginas.on('before-input-event', (_, tecla) => { if (tecla.type === 'keyDown' && tecla.key === 'F12') paginas.toggleDevTools(); });
 

@@ -15,6 +15,7 @@ import { FecharCaixa } from '/paginas/fechar-caixa.js';
 import { Delivery } from '/paginas/delivery.js';
 import { Entregas } from '/paginas/entregas.js';
 import { Clientes } from '/paginas/clientes.js';
+import { Fidelidade } from '/paginas/fidelidade.js';
 import { Estoque } from '/paginas/estoque.js';
 import { Relatorios } from '/paginas/relatorios.js';
 import { Ajustes } from '/paginas/ajustes.js';
@@ -26,13 +27,14 @@ const MENU = [
   ['delivery', 'Delivery', 'pedido', 'atendente', Delivery, 'usa_delivery'],
   ['entregas', 'Entregas', 'moto', 'atendente', Entregas],
   ['clientes', 'Clientes', 'clientes', 'atendente', Clientes],
+  ['fidelidade', 'Fidelidade', 'presente', 'gestor', Fidelidade],
   ['fechar', 'Abrir e fechar', 'cadeado', 'atendente', FecharCaixa],
   ['estoque', 'Estoque', 'estoque', 'gestor', Estoque],
   ['relatorios', 'Relatórios', 'grafico', 'gestor', Relatorios],
   ['ajustes', 'Ajustes', 'ajustes', 'gestor', Ajustes],
 ];
 // Tecla de cada tela. F10 é o botão principal (telas/atalhos.js) e F11 é a tela cheia do navegador
-const TECLA = { caixa: 'F1', mesas: 'F2', delivery: 'F3', entregas: 'F4', clientes: 'F5', fechar: 'F6', estoque: 'F7', relatorios: 'F8', ajustes: 'F9', manual: 'F12' };
+const TECLA = { caixa: 'F1', mesas: 'F2', delivery: 'F3', entregas: 'F4', clientes: 'F5', fechar: 'F6', estoque: 'F7', relatorios: 'F8', ajustes: 'F9', fidelidade: 'Alt+F', manual: 'F12' };
 const NA_BARRA = 4; // no celular cabem 4 telas na barra de baixo; o resto fica em "Mais"
 
 // Letra branca ou preta em cima da cor escolhida: a que der mais contraste

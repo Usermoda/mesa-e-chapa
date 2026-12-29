@@ -3,7 +3,7 @@
 // Em tela larga: a lista à esquerda e a ficha à direita. No celular, uma de cada vez.
 // Também guarda a busca e a janela de cadastro, que o Delivery reaproveita.
 // =====================================================================
-import { html, useLayoutEffect, useState, useEffect, useRef, temTeclado, api, useDados, useApp, pode, reais, centavos, dataHora, telefone, semAcento, recado, Acao, Campo, CampoDinheiro, Lista, Confirmar, Janela, Espera } from '/base.js';
+import { html, useLayoutEffect, useState, useEffect, useRef, temTeclado, api, useDados, useApp, pode, reais, centavos, dataHora, telefone, semAcento, recado, Acao, Campo, CampoDinheiro, Lista, Confirmar, SimNao, Janela, Espera } from '/base.js';
 import { Icone } from '/icones.js';
 
 const ESTILO = `
@@ -132,6 +132,7 @@ export function Clientes() {
 function Ficha({ id, voltar }) {
   const { eu } = useApp();
   const { dados: c, erro, recarregar } = useDados('/clientes/' + id);
+  const { dados: fid } = useDados('/fidelidade/cliente/' + id);
   const [edicao, editar] = useState(null);   // o que a pessoa está digitando; null = ainda não mexeu
   const [novoEndereco, mostrarNovo] = useState(false);
   const [apagarEnd, pedirApagarEnd] = useState(null);
@@ -167,6 +168,11 @@ function Ficha({ id, voltar }) {
           <button type="button" class="botao perigo redondo" aria-label=${'Apagar endereço ' + e.apelido} onClick=${() => pedirApagarEnd(e)}><${Icone} nome="lixo" t="1.15" /></button></div>`)}
         <button type="button" class="botao claro" onClick=${() => mostrarNovo(true)}><${Icone} nome="mais" t="1.15" />Colocar outro endereço</button>
       </section>
+      ${fid && html`<section class="cartao coluna"><h3>Fidelidade</h3>
+        ${fid.campanhas.map((x) => html`<p key=${x.id}>Fez <b>${x.feitos} de ${x.precisa}</b> pedidos. ${x.faltam === 1 ? 'Falta 1' : `Faltam ${x.faltam}`} para ganhar ${x.ganha}.</p>`)}
+        ${fid.premios.map((x) => html`<div key=${x.codigo} class="linha"><${Icone} nome="presente" /><span class="cresce"><b>${x.texto}</b><br /><span class="suave">Código ${x.codigo}${x.vale_ate ? `, até ${dataHora(x.vale_ate).slice(0, 10)}` : ''}</span></span></div>`)}
+        <${SimNao} nome="Aceita receber ofertas?" ajuda="Se não, ele nunca aparece em Quem chamar." valor=${!!c.ofertas} mudar=${tentar(async () => { await api(`/clientes/${id}/ofertas`, { quer: !c.ofertas }); await recarregar(); })} />
+      </section>`}
       ${pode(eu, 'gestor') && html`<section class="cartao coluna"><h3>Se o cliente pedir os dados dele</h3>
         <p class="suave">Pela lei (LGPD), o cliente pode pedir uma cópia dos dados ou pedir para apagar. Entregue o arquivo só para ele.</p>
         <${Acao} classe="claro largo" fazer=${baixar}><${Icone} nome="baixar" t="1.15" />Baixar os dados do cliente<//>
