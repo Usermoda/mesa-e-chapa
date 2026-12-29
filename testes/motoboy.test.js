@@ -426,3 +426,26 @@ test('escanear no navegador do Android: oferece o aplicativo antes da foto', asy
   await a.botao('Escanear comandas').click(); await a.botao('Tirar foto da comanda').waitFor(); await foto(a, 'escanear-android'); await a.semRolar();
   await a.pagina.getByRole('link', { name: 'Usar o aplicativo' }).click(); await a.pagina.waitForURL('**/baixar'); assert.deepEqual(a.erros, []);
 });
+
+test('escanear no iPhone: foto grande da comanda inteira, com outro código junto; pela internet, a câmera ao vivo', async (t) => {
+  const a = await iniciar(t); const v = await a.pedido('Rua do Centro', '100');
+  const iphone = (seguro) => a.pagina.addInitScript((s) => { Object.defineProperty(window, 'isSecureContext', { value: s }); Object.defineProperty(navigator, 'standalone', { value: true }); Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148' }); localStorage.setItem('convite-visto', '1'); }, seguro);
+  await iphone(false); await a.pagina.reload(); await a.botao('Escanear comandas').click(); await a.ver(/Aqui o celular só deixa tirar foto/); await foto(a, 'escanear-iphone'); await a.semRolar();
+  assert.equal(await a.pagina.getByText(/câmera do próprio celular/).count(), 0);
+  // 12 megapixels, papel torto na mesa, meio desfocada, com o código do mapa maior que o do pedido
+  const tirar = async (tamanho) => {
+    const jpeg = await a.pagina.evaluate(async ([mapa, pedido, l]) => {
+      const abrir = async (d) => { const i = new Image(); i.src = d; await i.decode(); return i; }, m = await abrir(mapa), p = await abrir(pedido);
+      const q = document.createElement('canvas'); q.width = 3024; q.height = 4032; const x = q.getContext('2d'); x.fillStyle = '#7a6a58'; x.fillRect(0, 0, 3024, 4032); x.filter = 'blur(3px)'; x.translate(1500, 2000); x.rotate(0.12);
+      x.fillStyle = '#eeeae0'; x.fillRect(-900, -1800, 1800, 3600); x.fillStyle = '#222'; for (let y = -1700; y < 200; y += 90) x.fillRect(-800, y, 600 + (y * 7919) % 700, 36);
+      x.drawImage(m, -400, 300, 700, 700); x.drawImage(p, -l / 2, 1100, l, l); return q.toDataURL('image/jpeg', 0.7);
+    }, [...(await Promise.all([papel('https://www.google.com/maps/dir/?api=1&destination=Rua+do+Centro+100+Centro'), papel('MC-PEDIDO:' + v.id)])).map((b) => 'data:image/png;base64,' + b.toString('base64')), tamanho]);
+    await a.pagina.locator('input[type=file]').setInputFiles({ name: 'IMG_0001.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpeg.split(',')[1], 'base64') });
+  };
+  await tirar(500); await a.ver(`Pedido ${v.id} marcado. 1 no total.`); await a.botao('Tirar foto da próxima').waitFor();
+  await a.botao('Fechar').click(); await a.botao('Escanear comandas').click(); await a.botao('Tirar foto da comanda').waitFor();
+  await tirar(260); await a.ver(`Pedido ${v.id} marcado. 1 no total.`); await a.botao('Tirar foto da próxima').waitFor(); // código pequeno: só aparece olhando por pedaços
+  // Restaurante com o uso pela internet ligado: oferece o endereço em que a câmera funciona
+  a.servidor.banco.salvarConfig({ endereco_online: 'https://restaurante.exemplo.com' }); await a.pagina.reload(); await a.botao('Escanear comandas').click();
+  assert.equal(await a.pagina.getByRole('link', { name: 'Abrir pela internet' }).getAttribute('href'), 'https://restaurante.exemplo.com'); await foto(a, 'escanear-iphone-internet'); await a.semRolar(); assert.deepEqual(a.erros, []);
+});

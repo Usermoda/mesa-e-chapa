@@ -360,7 +360,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     }],
 
     // Motoboy
-    ['GET', '/api/motoboy', 0.5, ({ eu }) => { soMotoboy(eu); return entregador.lista(eu); }],
+    ['GET', '/api/motoboy', 0.5, ({ eu }) => { soMotoboy(eu); return { ...entregador.lista(eu), online: banco.config().endereco_online }; }],
     ['POST', '/api/motoboy/sair', 0.5, ({ corpo, eu }) => {
       soMotoboy(eu);
       for (const v of entregador.sair(corpo, eu)) if (v.canal) integracoes.informar(v, 'rua').catch((e) => console.error('Aviso ao aplicativo:', e.message));

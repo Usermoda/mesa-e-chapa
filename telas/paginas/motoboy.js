@@ -210,7 +210,7 @@ export function Motoboy() {
         ${esperando.length > 0 && html`<button type="button" class="botao claro largo" onClick=${() => pegar(true)}>Levar mais pedidos (${esperando.length} esperando)</button>`}</main>
       <footer class="tela-pe mb-pe"><div class="linha"><button type="button" class="botao claro" onClick=${() => terminar({ p: agora, como: 'voltou' })}>Não deu</button>${agora.chegou_em ? html`<button key="e" type="button" class="botao grande" onClick=${() => terminar({ p: agora, como: 'entregue' })}><${Icone} nome="certo" t="1.25" />Entreguei</button>` : html`<button key="c" type="button" class="botao grande" onClick=${() => chegar(agora)}><${Icone} nome="lugar" t="1.25" />Cheguei</button>`}</div></footer>`}
     ${fim && html`<${Terminar} ...${fim} formas=${g.formas} concluir=${concluir} fechar=${() => terminar(null)} />`}
-    ${escaneando && html`<${Escanear} lido=${lido} quantos=${escolhidos.length} fechar=${() => escanear(false)} />`}
+    ${escaneando && html`<${Escanear} lido=${lido} quantos=${escolhidos.length} online=${dados?.online} fechar=${() => escanear(false)} />`}
     ${saindo && html`<${Janela} titulo="Sair da conta?" fechar=${() => porSaindo(false)}><p>${g.minhas.length ? 'Você ainda tem entregas para fazer. Se sair, elas somem deste celular até você entrar de novo no Wi-Fi do restaurante.' : `Você está como ${eu.nome}.`}</p><${Acao} classe="perigo grande largo" fazer=${sairDaConta}>Sair<//><//>`}
   </div>`;
 }

@@ -24,6 +24,7 @@ O código traz só `MC-PEDIDO:` e o número do pedido, sem dados do cliente. A i
 | Aplicativo (APK) | Câmera ao vivo. O Android pede a permissão na primeira vez |
 | Navegador em `https` (pela internet) | Câmera ao vivo |
 | Navegador na rede do restaurante (`http`) | O navegador só libera a câmera ao vivo em `https`. A tela oferece o aplicativo; sem ele, a câmera do próprio celular lê o código e abre o pedido marcado, ou ele tira uma foto |
+| iPhone | Não há aplicativo. Pelo endereço da internet, câmera ao vivo. Na rede do restaurante, foto ou número. O atalho da tela de início e o Safari têm entradas separadas, então a câmera do celular abre fora do atalho |
 
 O aplicativo instalado antes da versão 0.6 não tem a câmera: baixe de novo em **Ajustes > Celulares**.
 
