@@ -5,6 +5,7 @@
 // =====================================================================
 import { html, useLayoutEffect, useState, useEffect, useRef, temTeclado, api, useDados, useApp, pode, reais, centavos, dataHora, telefone, semAcento, recado, Acao, Campo, CampoDinheiro, Lista, Confirmar, Janela, Espera } from '/base.js';
 import { Icone } from '/icones.js';
+import { AcharBairro } from '/paginas/rua.js';
 
 const ESTILO = `
 .clientes { height: 100%; display: grid; grid-template-columns: clamp(17rem, 32vw, 25rem) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
@@ -73,9 +74,16 @@ export function JanelaCadastro({ titulo, pessoa, comEndereco, botao, salvar, fec
   const { dados: bairros, erro, recarregar } = useDados(comEndereco ? '/bairros' : null);
   const [p, mudarP] = useState(pessoa || { nome: '', telefone: '' });
   const [e, mudarE] = useState({ apelido: '', rua: '', numero: '', bairro_id: '', complemento: '', referencia: '' });
-  const [semBairro, mudarSemBairro] = useState(false);
+  const [semBairro, mudarSemBairro] = useState(null); // null = fechado; { nome, cidade } = cadastrar um bairro na hora
+  const aMao = useRef(false), foiAMao = (sim) => { aMao.current = sim; }; // a pessoa escolheu o bairro: o programa não troca mais sozinho
   const campoP = (nome) => (valor) => mudarP((x) => ({ ...x, [nome]: valor }));
   const campo = (nome) => (valor) => mudarE((x) => ({ ...x, [nome]: valor }));
+  // O mapa achou o bairro da rua. Bairro sem cadastro: já abre o cadastro dele, para pôr a taxa
+  const doMapa = (o, sozinho) => {
+    if (sozinho && aMao.current) return;
+    if (!sozinho) { foiAMao(true); campo('rua')(o.rua); }
+    campo('bairro_id')(o?.id || ''); mudarSemBairro((x) => (o && !o.id ? { nome: o.bairro, cidade: o.cidade, doMapa: true } : x?.doMapa || !sozinho ? null : x));
+  };
   const falta = pessoa && !p.nome.trim() ? 'Falta o nome' : pessoa && soTelefone(p.telefone).length < 10 ? 'Falta o telefone com DDD'
     : !comEndereco ? '' : !e.rua.trim() ? 'Falta a rua' : !e.numero.trim() ? 'Falta o número' : !e.bairro_id ? 'Escolha o bairro' : '';
   const gravar = () => salvar({ nome: p.nome, telefone: soTelefone(p.telefone), ...(comEndereco ? { endereco: { ...e, bairro_id: Number(e.bairro_id) } } : {}) });
@@ -87,9 +95,10 @@ export function JanelaCadastro({ titulo, pessoa, comEndereco, botao, salvar, fec
     ${comEndereco && (!bairros ? html`<${Espera} erro=${erro} />` : html`<div class="cadastro-campos">
       <${Campo} nome="Rua" valor=${e.rua} mudar=${campo('rua')} maxlength="120" autocomplete="off" />
       <${Campo} nome="Número" valor=${e.numero} mudar=${campo('numero')} maxlength="20" autocomplete="off" />
-      <${Lista} nome="Bairro" valor=${e.bairro_id} mudar=${campo('bairro_id')} opcoes=${[['', 'Escolha o bairro'], ...bairros.map((b) => [b.id, `${b.nome}: ${reais(b.taxa)}`])]} />
-      <button type="button" class="botao claro" style="align-self:end" aria-expanded=${semBairro} onClick=${() => mudarSemBairro(!semBairro)}>O bairro não está na lista</button></div>
-      ${semBairro && html`<${NovoBairro} bairros=${bairros} pronto=${async (id) => { await recarregar(); campo('bairro_id')(id); mudarSemBairro(false); }} />`}
+      <${Lista} nome="Bairro" valor=${e.bairro_id} mudar=${(v) => { foiAMao(!!v); campo('bairro_id')(v); }} opcoes=${[['', 'Escolha o bairro'], ...bairros.map((b) => [b.id, `${b.rotulo}: ${reais(b.taxa)}`])]} />
+      <button type="button" class="botao claro" style="align-self:end" aria-expanded=${!!semBairro} onClick=${() => mudarSemBairro(semBairro ? null : { nome: '', cidade: '' })}>O bairro não está na lista</button>
+      <${AcharBairro} rua=${e.rua} numero=${e.numero} eEste=${(o) => o.id && String(o.id) === String(e.bairro_id)} escolher=${doMapa} /></div>
+      ${semBairro && html`<${NovoBairro} key=${semBairro.nome + semBairro.cidade} inicial=${semBairro} bairros=${bairros} pronto=${async (id) => { await recarregar(); foiAMao(true); campo('bairro_id')(id); mudarSemBairro(null); }} />`}
       <div class="cadastro-campos">
       <${Campo} nome="Complemento" valor=${e.complemento} mudar=${campo('complemento')} maxlength="80" placeholder="Ex.: apto 2" autocomplete="off" />
       <${Campo} nome="Ponto de referência" valor=${e.referencia} mudar=${campo('referencia')} maxlength="120" placeholder="Ex.: casa azul" autocomplete="off" />
@@ -97,18 +106,20 @@ export function JanelaCadastro({ titulo, pessoa, comEndereco, botao, salvar, fec
 }
 
 // Criar um bairro na hora. Só gestor e admin podem: o atendente vê um aviso.
-function NovoBairro({ bairros, pronto }) {
+function NovoBairro({ inicial, bairros, pronto }) {
   const { eu } = useApp();
-  const [nome, mudarNome] = useState(''); const [taxa, mudarTaxa] = useState('');
-  if (!pode(eu, 'gestor')) return html`<p class="aviso" role="status">Chame o gestor. Só ele pode colocar um bairro novo e a taxa de entrega.</p>`;
+  const [nome, mudarNome] = useState(inicial.nome), [taxa, mudarTaxa] = useState(''), [cidade, mudarCidade] = useState(inicial.cidade);
+  const cidades = [...new Set([...bairros.map((b) => b.cidade), inicial.cidade])].filter(Boolean).sort();
+  if (!pode(eu, 'gestor')) return html`<p class="aviso" role="status">${inicial.nome && `${inicial.nome} ainda não tem taxa. `}Chame o gestor. Só ele pode colocar um bairro novo e a taxa de entrega.</p>`;
   const criar = async () => {
-    const igual = bairros.find((b) => semAcento(b.nome) === semAcento(nome.trim()));
+    const igual = bairros.find((b) => b.cidade === cidade && semAcento(b.nome) === semAcento(nome.trim()));
     if (igual) { recado(`${igual.nome} já está na lista. A taxa é ${reais(igual.taxa)}.`); return pronto(igual.id); }
-    const { id } = await api('/cadastro/bairros', { nome, taxa: centavos(taxa) });
+    const { id } = await api('/cadastro/bairros', { nome, taxa: centavos(taxa), cidade });
     await pronto(id);
   };
   return html`<div class="coluna" role="group" aria-label="Bairro novo" style="background:var(--fundo);border-radius:var(--raio);padding:.9rem">
     <div class="cadastro-campos"><${Campo} nome="Nome do bairro novo" valor=${nome} mudar=${mudarNome} maxlength="80" autocomplete="off" />
+    ${cidades.length > 0 && html`<${Lista} nome="Cidade" valor=${cidade} mudar=${mudarCidade} opcoes=${[['', 'Cidade do restaurante'], ...cidades.map((c) => [c, c])]} />`}
     <${CampoDinheiro} nome="Taxa de entrega" ajuda="Se a entrega é grátis, digite 0" valor=${taxa} mudar=${mudarTaxa} /></div>
     <${Acao} classe="claro" disabled=${!nome.trim() || centavos(taxa) === null} fazer=${criar}>Salvar bairro<//>
   </div>`;

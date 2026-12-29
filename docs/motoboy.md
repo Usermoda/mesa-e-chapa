@@ -5,7 +5,7 @@
 ## Preparar (uma vez)
 
 1. **Ajustes > Usuários > Cadastrar um usuário**, tipo **Motoboy**.
-2. **Ajustes > Mapa das entregas**: preencha o endereço do restaurante, escolha a cidade e toque em **Baixar o mapa desta cidade**. Precisa de internet só nessa hora.
+2. **Ajustes > Mapa das entregas**: preencha o endereço do restaurante, escolha a cidade e toque em **Baixar o mapa desta cidade**. Precisa de internet só nessa hora. Entrega em mais de uma cidade? Baixe o mapa de cada uma. A primeira é a do restaurante.
 
 ## Usar
 
@@ -24,13 +24,18 @@ O código é um link do próprio programa com o número do pedido (`<endereço>/
 | Aplicativo (APK) | Câmera ao vivo. O Android pede a permissão na primeira vez |
 | Navegador em `https` (pela internet) | Câmera ao vivo |
 | Câmera comum do celular | Abre o programa no navegador com o pedido marcado. Se ele ainda não entrou, no Android aparece também **Abrir no aplicativo**. Sem o endereço da internet ligado, só funciona no Wi-Fi do restaurante |
-| Navegador na rede do restaurante (`http`) | Tira uma foto. O navegador só libera a câmera ao vivo em `https` |
+| Navegador na rede do restaurante (`http`) | O navegador só libera a câmera ao vivo em `https`. A tela oferece o aplicativo; sem ele, a câmera do próprio celular lê o código e abre o pedido marcado, ou ele tira uma foto |
+| iPhone | Não há aplicativo. Pelo endereço da internet, câmera ao vivo. Na rede do restaurante, foto ou número. O atalho da tela de início e o Safari têm entradas separadas, então a câmera do celular abre fora do atalho |
 
 O aplicativo instalado antes da versão 0.6 não tem a câmera: baixe de novo em **Ajustes > Celulares**.
 
 ## Bairros e taxas
 
 Em **Ajustes > Bairros e taxas**, **Trazer da cidade** cadastra os bairros da cidade do mapa, todos com a mesma taxa para começar. Depois é só mudar os valores na lista e salvar de uma vez. Os bairros que já existem não mudam. A busca também acha o bairro pelo nome da rua.
+
+**Mais de uma cidade:** na mesma janela, **Outra cidade** baixa mais um mapa. O bairro de outra cidade aparece com o nome dela ("Centro, Canoas") no pedido, no papel e na rota, e tem a própria taxa. A lista de taxas mostra todas as cidades ou só uma. Tirar uma cidade, em **Mapa das entregas**, tira também os bairros dela, menos os que têm cliente cadastrado.
+
+**Bairro pela rua:** ao digitar a rua no endereço do cliente, o bairro e a taxa são preenchidos. Serve escrever sem acento, abreviado, só um pedaço ou com uma letra errada. Se a rua passa por mais de um bairro, o número ajuda; se ainda houver dúvida, a tela mostra as opções em vez de escolher. O bairro que a pessoa escolheu não muda sozinho.
 
 Os nomes vêm do IBGE sem acento. O programa corrige as palavras mais comuns; as outras podem ser corrigidas no lápis. Mapa baixado antes da versão 0.6 precisa ser baixado de novo, e a própria tela oferece.
 
@@ -53,7 +58,7 @@ O navegador só guarda uma página para abrir sem conexão quando o endereço é
 
 ## De onde vem a posição dos endereços
 
-Do [CNEFE](https://ftp.ibge.gov.br/Cadastro_Nacional_de_Enderecos_para_Fins_Estatisticos/Censo_Demografico_2022/Arquivos_CNEFE/), o cadastro de endereços do Censo 2022, do IBGE. O arquivo da cidade fica em `mapa.db`, ao lado do banco, e não entra na cópia de segurança: num computador novo, baixe de novo.
+Do [CNEFE](https://ftp.ibge.gov.br/Cadastro_Nacional_de_Enderecos_para_Fins_Estatisticos/Censo_Demografico_2022/Arquivos_CNEFE/), o cadastro de endereços do Censo 2022, do IBGE. Cada cidade é um arquivo (`mapa.db` e `mapa-<código>.db`), ao lado do banco, e não entra na cópia de segurança: num computador novo, baixe de novo.
 
 - **Nenhum endereço de cliente é enviado para montar a rota.** A conta é feita no computador do restaurante.
 - **O Google Maps e o Waze recebem o endereço quando o motoboy toca no botão.** Só rua, número, bairro e cidade: nunca nome, telefone ou complemento.
