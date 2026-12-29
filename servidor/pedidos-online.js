@@ -23,7 +23,7 @@ function criarContador(relogio = Date.now) {
   };
 }
 
-function criarPedidosOnline(banco, vendas) {
+function criarPedidosOnline(banco, vendas, fidelidade) {
   const { um, todos, executar, transacao } = banco;
   const contar = criarContador();
 
@@ -61,13 +61,39 @@ function criarPedidosOnline(banco, vendas) {
     return {
       nome: c.nome_restaurante, cor: c.cor, whatsapp: c.online_whatsapp, logo: c.logo ? '/api/logo?v=' + hashToken(c.logo).slice(0, 12) : '',
       aberto: e.aberto, pausado: e.ligado && e.no_horario && e.pausado, fecha: e.fecha, abre: e.ligado && !e.no_horario ? e.abre : '', horarios: resumo(lerSemana(c.online_horarios)),
-      prazo: c.online_prazo, prazo_buscar: c.online_prazo_buscar, buscar: c.online_buscar === '1', minimo: Number(c.online_minimo),
+      prazo: c.online_prazo, prazo_buscar: c.online_prazo_buscar, cupons: fidelidade.ligada(), buscar: c.online_buscar === '1', minimo: Number(c.online_minimo),
       bairros: todos('SELECT id, nome, taxa, cidade FROM bairros WHERE ativo = 1 ORDER BY nome COLLATE NOCASE, cidade').map(({ cidade, ...b }) => ({ ...b, nome: comCidade(b.nome, cidade) })),
       formas: todos('SELECT id, nome, tipo FROM formas_pagamento WHERE ativo = 1 ORDER BY id'),
       categorias: todos('SELECT id, nome FROM categorias WHERE ativo = 1 ORDER BY ordem, id'),
       produtos: todos(`SELECT p.id, p.categoria_id, p.nome, p.descricao, p.preco, p.foto ${VISIVEL} ORDER BY p.nome COLLATE NOCASE`),
       opcoes: todos('SELECT id, categoria_id, produto_id, nome, preco FROM opcoes WHERE ativo = 1 ORDER BY preco, id'),
     };
+  }
+
+  // ---------- Cupom e fidelidade ----------
+  const codigoCupom = (c) => (typeof c === 'string' ? c.slice(0, 30) : '');
+  // O telefone digitado não prova quem é. Só confiamos num celular que já recebeu um pedido com aquele telefone.
+  const provado = (aparelho, clienteId) => !!(aparelho && clienteId && um("SELECT 1 FROM pedidos_online o JOIN vendas v ON v.id = o.venda_id WHERE o.aparelho_id = ? AND v.cliente_id = ? AND o.entregue_em IS NOT NULL", aparelho, clienteId));
+  // Para os outros, não contamos se aquele telefone já comprou aqui ou já usou o cupom
+  function semContar(fone, aparelho, fazerIsto) {
+    try { return fazerIsto(); } catch (e) {
+      if (e instanceof Aviso && /^Este (cupom vale só no primeiro|cliente já usou)/.test(e.message)) throw new Aviso(provado(aparelho, doTelefone(fone)?.id) ? e.message : 'Este cupom não vale para este pedido.', 400);
+      throw e;
+    }
+  }
+  // Quanto o cupom desconta, antes de enviar. O pedido confere tudo de novo.
+  function verCupom(d, { aparelho = null } = {}) {
+    const fone = telefone(d.telefone), itens = Array.isArray(d.itens) ? d.itens.slice(0, 40).map((i) => ({ produto_id: inteiro(i?.produto_id, 'produto', 1), preco: inteiro(i?.preco, 'preço') })) : [];
+    exigir(['entrega', 'retirada'].includes(d.tipo), 'Escolha como quer receber o pedido.'); exigir(codigoCupom(d.codigo).trim(), 'Escreva o código do cupom.');
+    const { codigo, nome, texto: frase, desconto } = semContar(fone, aparelho, () => fidelidade.conferir({ codigo: codigoCupom(d.codigo), cliente_id: doTelefone(fone)?.id, telefone: fone, tipo: d.tipo, subtotal: inteiro(d.subtotal, 'subtotal'), taxa: inteiro(d.taxa ?? 0, 'taxa'), itens }));
+    return { codigo, nome, texto: frase, desconto };
+  }
+  // Quantos pedidos faltam e quais prêmios a pessoa tem. null = celular que ainda não provou de quem é
+  function premios(fone, aparelho) {
+    let id; try { id = doTelefone(telefone(fone))?.id; } catch { return { cliente: null }; }
+    if (!fidelidade.ligada() || !provado(aparelho, id)) return { cliente: null };
+    const { feitos, precisa, faltam, ganha, premios: lista } = fidelidade.doCliente(id);
+    return { cliente: { feitos, precisa, faltam, ganha, premios: lista.map(({ codigo, texto: frase, vale_ate, minimo }) => ({ codigo, texto: frase, vale_ate, minimo })) } };
   }
 
   // ---------- Fazer o pedido ----------
@@ -111,8 +137,8 @@ function criarPedidosOnline(banco, vendas) {
 
     const gerente = um("SELECT id FROM funcionarios WHERE papel = 'admin' AND ativo = 1 ORDER BY id LIMIT 1");
     const codigo = crypto.randomBytes(16).toString('base64url');
-    const r = transacao(() => {
-      const v = vendas.novaVenda({ chave, tipo: d.tipo, forma_id: d.forma_id, troco_para: d.troco_para, recado: limpo(d.recado, 'Recado', 200, false), itens }, gerente, { nome, telefone: fone, endereco });
+    const r = semContar(fone, aparelho, () => transacao(() => {
+      const v = vendas.novaVenda({ chave, tipo: d.tipo, forma_id: d.forma_id, troco_para: d.troco_para, recado: limpo(d.recado, 'Recado', 200, false), itens, cupom: codigoCupom(d.cupom) }, gerente, { nome, telefone: fone, endereco, cliente_id: doTelefone(fone)?.id });
       exigir(d.tipo !== 'entrega' || v.subtotal >= Number(cfg.online_minimo), `O pedido mínimo para entrega é ${reais(Number(cfg.online_minimo))}.`);
       // O cliente só paga o valor que ele viu. Se o preço ou a taxa mudou no meio, mostramos o novo antes.
       exigir(v.total === inteiro(d.total, 'total'), `O preço mudou. O total agora é ${reais(v.total)}. Confira e envie de novo.`, 409);
@@ -121,7 +147,7 @@ function criarPedidosOnline(banco, vendas) {
       if (!id) { novo = crypto.randomBytes(32).toString('base64url'); id = executar('INSERT INTO aparelhos_online (token_hash, criado_em, visto_em) VALUES (?,?,?)', hashToken(novo), agora(), agora()).id; }
       executar('INSERT INTO pedidos_online (venda_id, codigo, aparelho_id, endereco) VALUES (?,?,?,?)', v.id, codigo, id, endereco ? JSON.stringify(endereco) : '');
       return { codigo, aparelho: novo, id: v.id };
-    });
+    }));
     if (cfg.online_aceitar === '1') vendas.andarEntrega(r.id, 'cozinha');
     return { codigo: r.codigo, aparelho: r.aparelho };
   }
@@ -143,7 +169,7 @@ function criarPedidosOnline(banco, vendas) {
     return { codigo, numero: v.id, tipo: v.tipo, etapa, motivo: etapa === 'cancelado' ? v.motivo_cancelamento : '',
       horas: { novo: h(v.aberta_em), cozinha: h(o.aceito_em), rua: h(o.saiu_em), entregue: h(o.entregue_em) }, previsao: ['novo', 'cancelado', 'entregue'].includes(etapa) ? '' : previsao(o.aceito_em, v.tipo === 'entrega' ? cfg.online_prazo : cfg.online_prazo_buscar),
       itens: v.itens.filter((i) => !i.cancelado_em).map(({ nome, qtd, preco, detalhes }) => ({ nome, qtd, valor: preco * qtd, detalhes })),
-      taxa: v.taxa_entrega, desconto: v.desconto, total: v.total, falta: v.falta, pagamento: v.pagamento_previsto, troco_para: v.troco_para };
+      taxa: v.taxa_entrega, desconto: v.desconto, cupom: v.cupom && { nome: v.cupom.nome, desconto: v.cupom.desconto }, total: v.total, falta: v.falta, pagamento: v.pagamento_previsto, troco_para: v.troco_para };
   }
   // Aceito às 19:30 com prazo "40 a 60":  "20:10 e 20:30"
   function previsao(aceito, prazo) {
@@ -216,7 +242,7 @@ function criarPedidosOnline(banco, vendas) {
       for (const c of fregueses) {
         const cadastro = um('SELECT criado_em FROM clientes WHERE id = ?', c);
         if (cadastro.criado_em < nascido || um('SELECT 1 FROM vendas WHERE cliente_id = ?', c)) { ficou = true; continue; }
-        executar('DELETE FROM enderecos WHERE cliente_id = ?', c); executar('DELETE FROM clientes WHERE id = ?', c);
+        executar('DELETE FROM enderecos WHERE cliente_id = ?', c); fidelidade.esquecer(c); executar('DELETE FROM clientes WHERE id = ?', c);
       }
       executar('DELETE FROM aparelhos_online WHERE id = ?', id);
       return { ok: true, ficou };
@@ -229,7 +255,7 @@ function criarPedidosOnline(banco, vendas) {
     executar('DELETE FROM aparelhos_online WHERE visto_em < ?', antes(365 * DIA));
   }
 
-  return { estado, pausar, loja, visivel, fazer, aparelho, acompanhar, desistir, paraRestaurante, recusar, esquecer, faxina, contar };
+  return { estado, pausar, loja, visivel, fazer, aparelho, acompanhar, desistir, paraRestaurante, recusar, esquecer, faxina, contar, verCupom, premios };
 }
 
 // ---------- Página reserva ----------

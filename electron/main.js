@@ -103,8 +103,8 @@ function criarJanela() {
   paginas.on('will-navigate', soNosso);
   paginas.on('will-redirect', soNosso);
   paginas.on('will-attach-webview', (evento) => evento.preventDefault());
-  // Única exceção: a conversa do WhatsApp com um cliente, que abre no navegador do Windows
-  paginas.setWindowOpenHandler(({ url }) => { if (/^https:\/\/wa\.me\/\d{10,13}(\?text=[^\s"']*)?$/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  // Só a conversa do WhatsApp com um cliente sai daqui, e abre no navegador do Windows
+  paginas.setWindowOpenHandler(({ url }) => { if (/^https:\/\/wa\.me\/\d{10,15}(\?text=|$)/.test(url)) shell.openExternal(url).catch(() => {}); return { action: 'deny' }; });
   paginas.on('render-process-gone', () => { if (!saindo) janela.reload(); }); // se a tela travar, abre de novo
   if (!app.isPackaged) paginas.on('before-input-event', (_, tecla) => { if (tecla.type === 'keyDown' && tecla.key === 'F12') paginas.toggleDevTools(); });
 

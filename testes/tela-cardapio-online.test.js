@@ -107,6 +107,16 @@ test('endereço: digitou a rua, o bairro vem sozinho, e o que a pessoa escolheu 
   const status = await p.evaluate(async () => { let r; for (let i = 0; i < 95; i++) r = await fetch('/api/rua', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"rua":"centro"}' }); return r.status; }); assert.equal(status, 429);
 });
 
+test('cupom: confere, desconta, e o que não serve não trava o pedido', async (t) => {
+  const a = await iniciar(t, { largura: 320, altura: 568 }), { p } = a; await a.admin('POST', '/fidelidade/cupons', { codigo: 'VOLTA10', premio: 'reais', valor: 1000, minimo: 2500, onde: 'todos' }); await p.reload();
+  await a.colocar('X-Burger'); await a.botao('Ver meu pedido (1)', false).click(); await a.endereco(); await a.botao('Continuar').click();
+  await a.botao('Tem um cupom?').click(); await a.campo('Código do cupom').fill('nada'); await a.botao('Usar').click(); await a.ver('Cupom não encontrado'); await a.campo('Código do cupom').fill('volta10'); await a.botao('Usar').click();
+  await a.ver('R$ 10,00 de desconto'); await a.ver('- R$ 10,00'); await a.semSobra(); await a.foto('cupom');
+  // Troca por um item barato: o cupom deixa de valer e o botão resolve
+  await a.botao('Colocar mais coisas').click(); await a.colocar('Refrigerante lata'); await a.botao('Ver meu pedido (2)', false).click(); await a.botao('Tirar um X-Burger').click(); await a.ver(/a partir de R\$ 25,00/);
+  await a.botao('Tire o cupom para continuar').click(); await a.botao('Tem um cupom?').waitFor(); await a.botao('Pix').click(); await a.botao('Fazer o pedido').click(); await a.ver('Esperando o restaurante aceitar'); assert.deepEqual(a.erros, []);
+});
+
 // ---------- Lado do restaurante ----------
 const rest = async (t, opcoes, tela) => {
   const a = await abrir(opcoes); t.after(a.fechar); a.pagina.setDefaultTimeout(10000); a.servidor.integracoes.informar = async () => {};

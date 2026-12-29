@@ -35,6 +35,8 @@ function criarPublico({ banco, online, avisar, prova, ruaNosBairros }) {
       const f = online.visivel(Number(p[0])) && banco.um('SELECT tipo, imagem FROM produto_fotos WHERE produto_id = ?', Number(p[0])); exigir(f, 'Não encontrado.', 404);
       res.writeHead(200, { 'Content-Type': f.tipo, 'Cache-Control': 'public, max-age=604800' }); res.end(f.imagem);
     }],
+    ['POST', '/api/cupom', ({ req, corpo }) => { online.contar('cupom:' + ipDe(req), 90, 3_600_000, 'Muitas tentativas. Espere um pouco para tentar outro cupom.'); return online.verCupom(corpo, { aparelho: online.aparelho(lerCookie(req)) }); }],
+    ['POST', '/api/premios', ({ req, corpo }) => online.premios(corpo.telefone, online.aparelho(lerCookie(req)))],
     // Digitou a rua: em que bairro ela fica? Vai por POST para o endereço da pessoa não ficar escrito em registros de acesso
     ['POST', '/api/rua', ({ req, corpo }) => {
       const cheio = 'Muitas buscas seguidas. Escolha o bairro na lista.'; online.contar('rua:' + ipDe(req), 90, 60_000, cheio); online.contar('ruas', 300, 60_000, cheio);

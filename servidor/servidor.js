@@ -20,6 +20,7 @@ const { criarIntegracoes } = require('./integracoes');
 const { criarCopia, abrir: abrirCopia } = require('./copia');
 const { cardapioExemplo } = require('./exemplo');
 const { criarEstoque } = require('./estoque');
+const { criarFidelidade } = require('./fidelidade');
 const { criarMapa, nomeDeBairro, distancia } = require('./mapa');
 const { criarEntregador } = require('./rotas-entrega');
 const { criarPedidosOnline, codigoReserva } = require('./pedidos-online');
@@ -75,6 +76,7 @@ const AJUSTES = {
   online_whatsapp: (v) => { const x = v.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, ''); exigir(!x || /^\d{10,11}$/.test(x), 'WhatsApp incompleto. Digite com o DDD.'); return x; },
   fiscal_preparar: liga, fiscal_pedir_cpf: liga, cnpj: t('CNPJ', 20, false), razao_social: t('Razão social', 120, false), inscricao_estadual: t('Inscrição estadual', 20, false),
   regime_tributario: t('Regime tributário', 40, false), endereco_fiscal: t('Endereço', 200, false), municipio_ibge: fiscal('Código IBGE', /^\d{7}$/), uf: fiscal('UF', /^[A-Z]{2}$/),
+  fid_vezes: numero('Pedidos', 2, 1000), fid_dias: numero('Dias sem pedir', 1, 3650), fid_valor: numero('Oferta', 1, 10_000_000), fid_valor_sumido: numero('Oferta', 1, 10_000_000), fid_validade: numero('Validade', 1, 365),
 };
 // "40 a 60" ou "45", em minutos
 function prazo(v, nome) {
@@ -106,10 +108,11 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
   };
   const batida = setInterval(() => { for (const r of ouvintes) r.write(': vivo\n\n'); }, 25_000); batida.unref();
 
-  const impressao = criarImpressao(banco, avisar);
+  const fidelidade = criarFidelidade(banco);
+  const impressao = criarImpressao(banco, avisar, fidelidade);
   const notas = criarFiscal(banco);
   const estoque = criarEstoque(banco);
-  const vendas = criarVendas(banco, impressao, notas, estoque);
+  const vendas = criarVendas(banco, impressao, notas, estoque, fidelidade);
   const mapa = criarMapa(arquivoBanco === ':memory:' ? ':memory:' : path.join(path.dirname(arquivoBanco), 'mapa.db'), sistema.mapa);
   const entregador = criarEntregador(banco, vendas, mapa), { principal } = entregador;
   const daqui = (cidade) => (cidade === principal() ? '' : cidade); // no cadastro, a cidade do restaurante fica vazia
@@ -122,7 +125,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     return (chave, cidade, parecido) => { const la = nossos.filter((b) => b.cidade === cidade), perto = parecido ? la.filter((b) => chave.startsWith(b.chave + ' ')) : [];
       return la.find((b) => b.chave === chave) || (perto.length === 1 ? perto[0] : null); };
   }
-  const online = criarPedidosOnline(banco, vendas), provaPublica = crypto.randomBytes(16).toString('hex');
+  const online = criarPedidosOnline(banco, vendas, fidelidade), provaPublica = crypto.randomBytes(16).toString('hex');
   const publico = criarPublico({ banco, online, avisar: () => avisar('mudou'), prova: provaPublica, ruaNosBairros });
   // Usado aqui dentro (/api/rua) e no cardápio online
   function ruaNosBairros({ rua, numero, daqui: soDaqui = false }) {
@@ -208,7 +211,8 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
 
   function configPublica() {
     const c = banco.config();
-    return Object.fromEntries(['nome_programa', 'nome_restaurante', 'logo', 'cor', 'letra', 'palavra_mesa', 'qtd_mesas', 'usa_mesas', 'usa_balcao', 'usa_delivery', 'servico_pct', 'pedir_inicial', 'fechamento_cego', 'avisar_retirada', 'fiscal_pedir_cpf', 'estoque_bloquear', 'comprovante_auto', 'ver_nota', 'online_som'].map((k) => [k, c[k]]));
+    // fidelidade = existe campanha ou cupom ligado: sem isso, o caixa e o delivery não mostram os botões
+    return Object.fromEntries([['fidelidade', fidelidade.ligada() ? '1' : '0'], ...['nome_programa', 'nome_restaurante', 'logo', 'cor', 'letra', 'palavra_mesa', 'qtd_mesas', 'usa_mesas', 'usa_balcao', 'usa_delivery', 'servico_pct', 'pedir_inicial', 'fechamento_cego', 'avisar_retirada', 'fiscal_pedir_cpf', 'estoque_bloquear', 'comprovante_auto', 'ver_nota', 'online_som'].map((k) => [k, c[k]])]);
   }
 
   // ---------- Primeira configuração ----------
@@ -238,7 +242,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
   // ---------- Clientes ----------
   const soNumeros = (v) => { const x = String(v ?? '').replace(/\D/g, ''); exigir(x.length >= 10 && x.length <= 13, 'Telefone incompleto. Digite com o DDD.'); return x; };
   const cliente = (id) => {
-    const c = banco.um('SELECT id, nome, telefone, criado_em FROM clientes WHERE id = ?', id);
+    const c = banco.um('SELECT id, nome, telefone, criado_em, ofertas FROM clientes WHERE id = ?', id);
     exigir(c, 'Cliente não encontrado.', 404);
     c.enderecos = banco.todos('SELECT e.*, b.nome AS bairro, b.cidade, b.taxa FROM enderecos e JOIN bairros b ON b.id = e.bairro_id WHERE e.cliente_id = ? AND e.ativo = 1 ORDER BY e.id', id).map((e) => ({ ...e, bairro: comCidade(e.bairro, e.cidade) }));
     return c;
@@ -256,6 +260,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
       exigir(!banco.um("SELECT 1 FROM vendas WHERE cliente_id = ? AND status = 'aberta'", id), 'Este cliente tem pedido em andamento.');
       banco.executar("UPDATE vendas SET cliente_id = NULL, endereco = '' WHERE cliente_id = ?", id);
       banco.executar('DELETE FROM enderecos WHERE cliente_id = ?', id);
+      fidelidade.esquecer(id);
       banco.executar('DELETE FROM clientes WHERE id = ?', id);
       banco.executar("DELETE FROM impressoes WHERE status <> 'pendente'");
       vendas.anotar(eu, 'apagou cadastro de cliente');
@@ -339,6 +344,30 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     ['POST', '/api/vendas/:n/itens/:n/cancelar', 2, ({ p, corpo, eu }) => vendas.cancelarItem(p[0], p[1], corpo.motivo, eu)],
     ['POST', '/api/vendas/:n/cancelar', 3, ({ p, corpo, eu }) => vendas.cancelar(p[0], corpo.motivo, eu)],
 
+    // Quem é o cliente da conta e qual cupom usar (contas de mesa e balcão que já estão abertas)
+    ['POST', '/api/vendas/:n/cliente', 2, ({ p, corpo }) => vendas.clienteECupom(p[0], corpo)],
+
+    // Fidelidade e cupons
+    // GET porque a tela pergunta enquanto a pessoa monta o pedido, e nada é gravado. itens = [[produto, preço], ...]
+    ['GET', '/api/fidelidade/ver', 2, ({ busca }) => {
+      const n = (k) => inteiro(Number(busca.get(k) || 0), k); let itens = [];
+      try { itens = JSON.parse(busca.get('itens') || '[]'); } catch { /* fica vazio e cai no aviso de baixo */ }
+      exigir(Array.isArray(itens) && itens.length <= 100 && itens.every((i) => Array.isArray(i)), 'Itens inválidos.');
+      return fidelidade.ver({ codigo: busca.get('codigo') ?? undefined, cliente_id: n('cliente') || null, tipo: busca.get('tipo') || '', subtotal: n('subtotal'), taxa: n('taxa'), itens: itens.map(([produto_id, preco]) => ({ produto_id: inteiro(produto_id, 'produto', 1), preco: inteiro(preco, 'preço') })) });
+    }],
+    ['GET', '/api/fidelidade/cliente/:n', 2, ({ p }) => { cliente(p[0]); return fidelidade.doCliente(p[0]); }],
+    ['GET', '/api/fidelidade', 3, () => fidelidade.listar()],
+    ['POST', '/api/fidelidade/campanhas', 3, ({ corpo }) => fidelidade.salvarCampanha(0, corpo)],
+    ['POST', '/api/fidelidade/campanhas/:n', 3, ({ p, corpo }) => fidelidade.salvarCampanha(p[0], corpo)],
+    ['POST', '/api/fidelidade/campanhas/:n/situacao', 3, ({ p, corpo }) => fidelidade.situacao('campanhas', p[0], corpo.situacao)],
+    ['POST', '/api/fidelidade/cupons', 3, ({ corpo }) => fidelidade.salvarCupom(0, corpo)],
+    ['POST', '/api/fidelidade/cupons/:n', 3, ({ p, corpo }) => fidelidade.salvarCupom(p[0], corpo)],
+    ['POST', '/api/fidelidade/cupons/:n/situacao', 3, ({ p, corpo }) => fidelidade.situacao('cupons', p[0], corpo.situacao)],
+    ['GET', '/api/fidelidade/sugestoes', 3, () => { const c = banco.config(); return { lista: fidelidade.sugestoes(), config: Object.fromEntries(['fid_vezes', 'fid_dias', 'fid_valor', 'fid_valor_sumido', 'fid_validade'].map((k) => [k, Number(c[k])])) }; }],
+    ['POST', '/api/fidelidade/chamar/:n', 3, ({ p, corpo }) => fidelidade.chamar(p[0], corpo)],
+    ['POST', '/api/fidelidade/agora-nao/:n', 3, ({ p }) => fidelidade.agoraNao(p[0])],
+    ['POST', '/api/clientes/:n/ofertas', 2, ({ p, corpo }) => fidelidade.querOfertas(p[0], !!corpo.quer)],
+
     // Delivery
     ['GET', '/api/bairros', 2, () => banco.todos('SELECT id, nome, taxa, cidade FROM bairros WHERE ativo = 1 ORDER BY nome COLLATE NOCASE, cidade').map((b) => ({ ...b, rotulo: comCidade(b.nome, b.cidade) }))],
     // Digitou a rua: em que bairro ela fica? Junto vem a taxa, se o bairro já está cadastrado (id)
@@ -369,7 +398,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     }],
     ['POST', '/api/clientes/:n/enderecos', 2, ({ p, corpo }) => { cliente(p[0]); const endereco_id = salvarEndereco(p[0], corpo); return { ...cliente(p[0]), endereco_id }; }],
     ['DELETE', '/api/clientes/:n/enderecos/:n', 2, ({ p }) => { banco.executar('UPDATE enderecos SET ativo = 0 WHERE id = ? AND cliente_id = ?', p[1], p[0]); return cliente(p[0]); }],
-    ['GET', '/api/clientes/:n/exportar', 3, ({ p }) => ({ ...cliente(p[0]), pedidos: banco.todos('SELECT id, tipo, status, total, endereco, aberta_em FROM vendas WHERE cliente_id = ? ORDER BY id', p[0]) })],
+    ['GET', '/api/clientes/:n/exportar', 3, ({ p }) => ({ ...cliente(p[0]), fidelidade: fidelidade.exportar(p[0]), pedidos: banco.todos('SELECT id, tipo, status, total, endereco, aberta_em FROM vendas WHERE cliente_id = ? ORDER BY id', p[0]) })],
     ['DELETE', '/api/clientes/:n', 3, ({ p, eu }) => { apagarCliente(p[0], eu); return { ok: true }; }],
     ['GET', '/api/entregas', 2, () => vendas.entregas().map((v) => ({ ...v, motoboy: entregador.deQuem(v.id), online: online.paraRestaurante(v) }))],
     ['POST', '/api/entregas/:n/recusar', 2, ({ p, corpo, eu }) => { online.recusar(p[0], corpo.motivo, eu); return { ok: true }; }],
@@ -653,7 +682,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
         const p = m.slice(1).map((x) => (/^\d+$/.test(x) ? Number(x) : x));
         const dados = await r.fn({ corpo, p, eu, req, res, busca: url.searchParams });
         if (!res.writableEnded) responder(200, dados ?? null); // a foto já respondeu sozinha
-        if (req.method !== 'GET') { ultimoUso = Date.now(); avisar(url.pathname === '/api/ajustes' ? 'inicio' : 'mudou'); }
+        if (req.method !== 'GET') { ultimoUso = Date.now(); avisar(url.pathname === '/api/ajustes' || url.pathname.startsWith('/api/fidelidade/') ? 'inicio' : 'mudou'); }
         return;
       }
       throw new Aviso('Não encontrado.', 404);

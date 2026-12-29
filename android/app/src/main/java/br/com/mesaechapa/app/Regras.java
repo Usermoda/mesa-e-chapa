@@ -55,9 +55,9 @@ final class Regras {
         return url != null && origem != null && (url.equals(origem) || url.startsWith(origem + "/"));
     }
 
-    /** Endereços que podem sair da tela para outro aplicativo: rota no Google Maps, Waze, WhatsApp e ligar para o cliente. */
+    /** Endereços que podem sair da tela para outro aplicativo: rota no Google Maps, Waze, conversa no WhatsApp e ligar para o cliente. */
     static boolean abreFora(String url) {
-        return url != null && (url.startsWith("https://www.google.com/maps/dir/?") || url.startsWith("https://waze.com/ul?") || url.matches("https://wa\\.me/\\d{10,13}(\\?text=\\S*)?") || url.matches("tel:\\+?\\d{3,20}"));
+        return url != null && (url.startsWith("https://www.google.com/maps/dir/?") || url.startsWith("https://waze.com/ul?") || url.matches("https://wa\\.me/\\d{10,15}(\\?text=.*)?") || url.matches("tel:\\+?\\d{3,20}"));
     }
 
     /** Nome do arquivo, dentro do aplicativo, que a janela da câmera está pedindo. Devolve null se não for um dos arquivos do leitor. */

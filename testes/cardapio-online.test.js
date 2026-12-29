@@ -207,3 +207,30 @@ test('página reserva: aparece só com o computador desligado e só para quem ab
     globalThis.fetch = async () => { throw new Error('caiu'); }; r = await w.fetch(pagina); assert.equal(r.status, 503); assert.equal((await w.fetch(dados)).status, 503);
   } finally { globalThis.fetch = antes; }
 });
+
+test('cupom e fidelidade: desconto certo, uma vez por cliente, sem contar quem já é cliente', async () => {
+  const m = await montar({ ajustes: { online_minimo: 0 } }), eu = m.celular(), outro = m.celular(); let sub = m.prod('X-Burger').preco, taxa = m.pedido().total - sub;
+  await m.admin('POST', '/fidelidade/cupons', { codigo: 'VOLTA10', premio: 'pct', valor: 10, onde: 'todos', um_por_cliente: true });
+  await m.admin('POST', '/fidelidade/campanhas', { pedidos: 2, premio: 'reais', valor: 500, onde: 'todos' });
+  const ver = (quem, muda, status) => quem('POST', '/cupom', { codigo: 'volta 10', telefone: '(51) 90000-0000', tipo: 'entrega', subtotal: sub, taxa, itens: [], ...muda }, status);
+  assert.equal((await eu('GET', '/loja')).cupons, true); const c = await ver(eu); assert.deepEqual(Object.keys(c).sort(), ['codigo', 'desconto', 'nome', 'texto']); assert.equal(c.desconto, Math.round(sub / 10));
+  assert.match((await ver(eu, { codigo: 'NADA' }, 400)).erro, /não encontrado/);
+  const total = sub + taxa - c.desconto; await eu('POST', '/pedidos', m.pedido({ cupom: 'VOLTA10' }), 409); // total sem o desconto
+  const p = m.pedido({ cupom: 'VOLTA10', total }), a = await eu('POST', '/pedidos', p); assert.deepEqual(a.cupom, { nome: 'Cupom VOLTA10', desconto: c.desconto });
+  assert.equal((await eu('POST', '/pedidos', p)).numero, a.numero); // repetiu o envio: o mesmo pedido, não "já usado"
+  // Outro pedido antes de o primeiro ser aceito também não pode usar, e ninguém descobre o motivo
+  assert.equal((await ver(outro, {}, 400)).erro, 'Este cupom não vale para este pedido.'); assert.equal((await outro('POST', '/pedidos', m.pedido({ cupom: 'VOLTA10', total }), 400)).erro, 'Este cupom não vale para este pedido.');
+  // Recusado: o cupom volta a valer
+  await m.vendedor('POST', `/entregas/${a.numero}/recusar`, { motivo: 'Muitos pedidos agora' }); await ver(outro);
+  const forma = m.loja.formas[0].id, entregar = async (x) => { await m.vendedor('POST', `/entregas/${x.numero}`, { para: 'cozinha' }); await m.vendedor('POST', `/entregas/${x.numero}`, { para: 'rua' }); await m.vendedor('POST', `/vendas/${x.numero}/pagar`, { chave: chave(), forma_id: forma, recebido: x.total }); await m.vendedor('POST', `/entregas/${x.numero}`, { para: 'entregue' }); };
+  await m.admin('POST', '/caixa/abrir', { valor: 0 });
+  const b = await eu('POST', '/pedidos', m.pedido({ cupom: 'VOLTA10', total })); assert.equal((await eu('POST', '/premios', { telefone: '51900000000' })).cliente, null); await entregar(b);
+  assert.match((await ver(eu, {}, 400)).erro, /já usou/); assert.equal((await ver(outro, {}, 400)).erro, 'Este cupom não vale para este pedido.');
+  const f = (await eu('POST', '/premios', { telefone: '51900000000' })).cliente; assert.deepEqual([f.feitos, f.precisa, f.premios.length], [1, 2, 0]);
+  assert.equal((await outro('POST', '/premios', { telefone: '51900000000' })).cliente, null); assert.equal((await eu('POST', '/premios', { telefone: '51911112222' })).cliente, null);
+  await entregar(await eu('POST', '/pedidos', m.pedido())); const [premio] = (await eu('POST', '/premios', { telefone: '51900000000' })).cliente.premios; assert.match(premio.texto, /R\$ 5,00/);
+  assert.equal((await ver(eu, { codigo: premio.codigo, telefone: '51911112222' }, 400)).erro, 'Cupom não encontrado. Confira o código.');
+  const d = await eu('POST', '/pedidos', m.pedido({ cupom: premio.codigo, total: sub + taxa - 500 })); assert.equal(d.cupom.nome, 'Prêmio fidelidade'); await entregar(d);
+  await eu('POST', '/esquecer', {}); assert.deepEqual(await m.admin('GET', '/clientes?q='), []); // apaga também a fidelidade da pessoa
+  await m.s.fechar();
+});

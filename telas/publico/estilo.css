@@ -21,6 +21,7 @@
 .loja-opcao { display: flex; align-items: center; gap: .75rem; min-height: 48px; border-top: 1px solid var(--fio); cursor: pointer; } .loja-opcao input { width: 1.5rem; height: 1.5rem; margin: 0; flex: none; accent-color: var(--cor); }
 .loja-dois { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; } .loja-dois .escolha { justify-content: center; gap: .5rem; line-height: 1.15; min-height: 48px; overflow-wrap: anywhere; }
 .loja-rua { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr); gap: .6rem; }
+.loja-cupom { display: flex; gap: .6rem; align-items: flex-end; } .loja-cupom .campo { flex: 1; } .loja-cupom input { text-transform: uppercase; font-weight: 700; }
 .loja-endereco { text-align: left; font-weight: 450; padding: .6rem .9rem; overflow-wrap: anywhere; line-height: 1.3; }
 .loja-itens { display: flex; flex-direction: column; } .loja-item { display: flex; gap: .7rem; align-items: center; padding: .7rem 0; border-bottom: 1px solid var(--fio); overflow-wrap: anywhere; } .loja-item:first-child { padding-top: 0; } .loja-itens > .botao { margin-top: .8rem; } .loja-item .botao.redondo { width: 2.5rem; min-height: 2.5rem; font-size: 1.3rem; }
 .loja-linha { display: flex; justify-content: space-between; align-items: baseline; gap: .8rem; } .loja-linha > :first-child { overflow-wrap: anywhere; min-width: 0; } .loja-soma { border-top: 1px solid var(--fio); padding-top: .5rem; }

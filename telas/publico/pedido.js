@@ -74,21 +74,51 @@ export function Onde() {
     <div class="tela-pe coluna">${erro && html`<p class="aviso erro" role="alert">${erro}</p>`}<button type="button" class="botao grande largo" onClick=${continuar}>Continuar</button></div></div>`;
 }
 
+// ---------- Cupom de desconto e prêmio da fidelidade ----------
+// A conta do desconto é feita no restaurante. Aqui só mostramos a resposta dele.
+function useCupom({ loja, dados, conta }) {
+  const [codigo, guardarCodigo] = useState(() => lerGuardado('cupom', '')), [r, mudar] = useState(null), [cliente, porCliente] = useState(null);
+  const mudarCodigo = (c) => { guardarCodigo(c); guardar('cupom', c, false); };
+  const pergunta = (c) => ({ codigo: c, telefone: dados.telefone, tipo: dados.tipo, subtotal: conta.subtotal, taxa: conta.taxa, itens: conta.itens.filter((i) => i.produto).map((i) => ({ produto_id: i.produto.id, preco: i.valor / i.qtd })) });
+  const pronto = loja.cupons && conta.sei_onde && conta.subtotal > 0, chave = pronto && codigo ? JSON.stringify(pergunta(codigo)) : '';
+  // O pedido mudou: confere o cupom de novo
+  useEffect(() => {
+    if (!chave || r?.chave === chave) return;
+    let vivo = true; const espera = setTimeout(() => pedir('/cupom', JSON.parse(chave)).then((x) => vivo && mudar({ ...x, chave }), (e) => vivo && mudar({ erro: e.message, chave })), 300);
+    return () => { vivo = false; clearTimeout(espera); };
+  }, [chave]);
+  useEffect(() => { if (pronto) pedir('/premios', { telefone: dados.telefone }).then((x) => porCliente(x.cliente), () => {}); }, [pronto, dados.telefone]);
+  const atual = chave && r?.chave === chave ? r : null;
+  return { pronto, cliente, codigo: chave ? codigo : '', atual, conferindo: !!chave && !atual, desconto: atual?.desconto || 0, tirar: () => mudarCodigo(''),
+    usar: async (c) => { const p = pergunta(c), x = await pedir('/cupom', p); mudar({ ...x, chave: JSON.stringify({ ...p, codigo: x.codigo }) }); mudarCodigo(x.codigo); } };
+}
+function Cupom({ c }) {
+  const [aberto, abrir] = useState(false), [texto, mudar] = useState(''), [erro, porErro] = useState('');
+  if (!c.pronto) return null;
+  if (c.codigo) return html`<div class=${'aviso linha' + (c.atual?.erro ? ' erro' : '')} role="status"><${Icone} nome="presente" /><span class="cresce">${c.atual?.erro || (c.atual ? html`<b>${c.atual.nome}</b><br />${c.atual.texto}` : 'Conferindo o cupom...')}</span><button type="button" class="botao claro" aria-label="Tirar o cupom" onClick=${c.tirar}>Tirar</button></div>`;
+  const conferir = async (e) => { porErro(''); try { await c.usar(e); mudar(''); abrir(false); } catch (x) { porErro(x.message); } }, f = c.cliente;
+  return html`<div class="coluna" style="gap:.6rem">${f?.premios.map((p) => html`<div key=${p.codigo} class="aviso linha"><${Icone} nome="presente" /><span class="cresce"><b>Você tem ${p.texto}</b>${p.minimo > 0 && html`<br />Em pedidos a partir de ${reais(p.minimo)}`}</span><${Acao} aria-label=${`Usar: ${p.texto}`} fazer=${() => conferir(p.codigo)}>Usar<//></div>`)}
+    ${f?.precisa > 0 && !f.premios.length && html`<p class="suave">Você fez <b>${f.feitos} de ${f.precisa}</b> pedidos. ${f.faltam === 1 ? 'Falta 1' : `Faltam ${f.faltam}`} para ganhar ${f.ganha}.</p>`}
+    ${aberto ? html`<div class="loja-cupom"><${Campo} nome="Código do cupom" maxlength="30" autocomplete="off" autocapitalize="characters" valor=${texto} mudar=${(v) => { mudar(v); porErro(''); }} /><${Acao} disabled=${!texto.trim()} fazer=${() => conferir(texto)}>Usar<//></div>` : html`<button type="button" class="botao claro largo" onClick=${() => abrir(true)}><${Icone} nome="desconto" t="1.1" />Tem um cupom?</button>`}
+    ${erro && html`<p class="aviso erro" role="alert">${erro}</p>`}</div>`;
+}
+
 // ---------- Conferir, escolher o pagamento e enviar ----------
 export function Conferir({ conta }) {
   const { loja, sacola, mudarSacola, dados, pedidos, mudarPedidos, recarregar, ir } = usePagina();
   const [formaId, mudarForma] = useState(() => lerGuardado('forma', null)), [troco, mudarTroco] = useState(''), [obs, mudarObs] = useState(''), [erro, porErro] = useState(''), meio = useRef();
+  const cupom = useCupom({ loja, dados, conta }), total = conta.total - cupom.desconto;
   const forma = loja.formas.find((f) => f.id === formaId), dinheiro = forma?.tipo === 'dinheiro', para = dinheiro && troco.trim() ? centavos(troco) : 0;
-  const erroTroco = para === null ? 'Escreva o valor assim: 50,00' : para && para < conta.total ? `Precisa ser ${reais(conta.total)} ou mais.` : '';
+  const erroTroco = para === null ? 'Escreva o valor assim: 50,00' : para && para < total ? `Precisa ser ${reais(total)} ou mais.` : '';
   if (!sacola.length) return html`<div class="tela"><${Topo} titulo="Seu pedido" volta="" /><div class="vazio"><${Icone} nome="sacola" t="3" /><p>Seu pedido está vazio.</p><button type="button" class="botao" onClick=${() => ir('')}>Ver o cardápio</button></div></div>`;
-  const falta = conta.acabou.length ? 'Tire do pedido o que acabou' : !conta.sei_onde ? 'Dizer onde entregar' : conta.falta_minimo ? `Faltam ${reais(conta.falta_minimo)} para o mínimo` : !forma ? 'Escolha como vai pagar' : erroTroco ? 'Corrija o troco' : '';
-  const irAoQueFalta = () => { if (!conta.sei_onde) ir('onde'); else if (conta.falta_minimo && !conta.acabou.length) ir(''); else meio.current.querySelector(conta.acabou.length ? '.etiqueta.vermelha' : '.loja-formas').scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+  const falta = conta.acabou.length ? 'Tire do pedido o que acabou' : !conta.sei_onde ? 'Dizer onde entregar' : conta.falta_minimo ? `Faltam ${reais(conta.falta_minimo)} para o mínimo` : cupom.atual?.erro ? 'Tire o cupom para continuar' : !forma ? 'Escolha como vai pagar' : erroTroco ? 'Corrija o troco' : '';
+  const irAoQueFalta = () => { if (!conta.sei_onde) ir('onde'); else if (conta.falta_minimo && !conta.acabou.length) ir(''); else if (cupom.atual?.erro && !conta.acabou.length) cupom.tirar(); else meio.current.querySelector(conta.acabou.length ? '.etiqueta.vermelha' : '.loja-formas').scrollIntoView({ block: 'center', behavior: 'smooth' }); };
   const mudarQtd = (i, qtd) => mudarSacola(sacola.map((x, k) => (k === i ? { ...x, qtd } : x)).filter((x) => x.qtd > 0));
 
   const enviar = async () => {
     porErro('');
     const { bairro_id, rua, numero, complemento, referencia } = conta.endereco || {};
-    const pedido = { tipo: dados.tipo, nome: dados.nome, telefone: dados.telefone, endereco: conta.endereco ? { bairro_id, rua, numero, complemento, referencia } : null, forma_id: forma.id, troco_para: para, recado: obs.trim(), total: conta.total,
+    const pedido = { tipo: dados.tipo, nome: dados.nome, telefone: dados.telefone, endereco: conta.endereco ? { bairro_id, rua, numero, complemento, referencia } : null, forma_id: forma.id, troco_para: para, recado: obs.trim(), cupom: cupom.codigo, total,
       itens: conta.itens.map((i) => ({ produto_id: i.produto.id, qtd: i.qtd, opcoes: i.opcoes, obs: i.obs })) };
     // Mesmo pedido, mesma chave, até se a página for fechada no meio: tentar de novo não faz dois pedidos
     const conteudo = JSON.stringify(pedido); let envio = lerGuardado('envio', null);
@@ -97,7 +127,7 @@ export function Conferir({ conta }) {
       const p = await pedir('/pedidos', { chave: envio.chave, ...pedido });
       guardar('forma', forma.id); guardar('envio', null, false);
       mudarPedidos([{ codigo: p.codigo, numero: p.numero, em: new Date().toISOString(), total: p.total, andando: true }, ...pedidos.filter((x) => x.codigo !== p.codigo)].slice(0, 20));
-      mudarSacola([]); ir('pedido/' + p.codigo);
+      cupom.tirar(); mudarSacola([]); ir('pedido/' + p.codigo);
     } catch (e) {
       porErro(e.message);
       if (e.status === 409) await recarregar().catch(() => {}); // preço, estoque ou horário mudou: mostra o de agora
@@ -113,13 +143,14 @@ export function Conferir({ conta }) {
         <button type="button" class="botao claro largo" onClick=${() => ir('')}><${Icone} nome="mais" t="1.1" />Colocar mais coisas</button></div>
       <div class="cartao linha"><${Icone} nome=${dados.tipo === 'entrega' ? 'lugar' : 'sacola'} /><span class="cresce" style="overflow-wrap:anywhere">${!conta.sei_onde ? html`<b>Onde entregar?</b>` : dados.tipo === 'entrega' ? html`<b>${conta.endereco.rua}, ${conta.endereco.numero}</b><br /><span class="suave">${[conta.endereco.complemento, conta.bairro.nome, conta.endereco.referencia].filter(Boolean).join(', ')}</span>` : html`<b>Você vem buscar</b><br /><span class="suave">Em ${loja.prazo_buscar} min depois de aceito</span>`}<br />${dados.nome && html`<span class="suave">${dados.nome} <span class="valor">${telefone(dados.telefone.replace(/\D/g, ''))}</span></span>`}</span>
         <button type="button" class="botao claro" onClick=${() => ir('onde')}>Mudar</button></div>
+      <${Cupom} c=${cupom} />
       <div class="coluna loja-formas"><h2>Como vai pagar ${dados.tipo === 'entrega' ? 'na entrega' : 'ao buscar'}?</h2>
         <div class="loja-dois" role="group" aria-label="Como vai pagar">${loja.formas.map((f) => html`<button key=${f.id} type="button" class="escolha linha" aria-pressed=${f.id === formaId} onClick=${() => mudarForma(f.id)}><${Icone} nome=${{ dinheiro: 'dinheiro', pix: 'pix' }[f.tipo] || 'cartao'} t="1.2" />${f.nome}</button>`)}</div>
         ${dinheiro && html`<${CampoDinheiro} nome="Troco para quanto?" ajuda="Deixe vazio se não precisa de troco" valor=${troco} mudar=${mudarTroco} aria-invalid=${!!erroTroco} />${erroTroco && html`<p class="aviso erro" role="alert">${erroTroco}</p>`}`}</div>
       <${Campo} nome="Recado para o restaurante" valor=${obs} mudar=${mudarObs} maxlength="200" placeholder="Só se precisar" autocomplete="off" /></div>
     <div class="tela-pe coluna" style="gap:.5rem">${erro && html`<p class="aviso erro" role="alert">${erro}</p>`}
-      <div class="suave"><${Linha} nome="Itens" valor=${conta.subtotal} />${dados.tipo === 'entrega' && conta.bairro && html`<${Linha} nome="Entrega" valor=${conta.taxa} />`}</div>
-      <div class="loja-linha"><b>Total</b><span class="total">${reais(conta.total)}</span></div>
+      <div class="suave"><${Linha} nome="Itens" valor=${conta.subtotal} />${dados.tipo === 'entrega' && conta.bairro && html`<${Linha} nome="Entrega" valor=${conta.taxa} />`}${cupom.desconto > 0 && html`<${Linha} nome=${cupom.atual.nome} valor=${'- ' + reais(cupom.desconto)} />`}</div>
+      <div class="loja-linha"><b>Total</b><span class="total">${reais(total)}</span></div>
       ${!loja.aberto ? html`<p class="aviso">${loja.pausado ? 'O restaurante parou de receber pedidos por enquanto.' : `Estamos fechados. ${loja.abre ? `Abrimos ${loja.abre}. ` : ''}`} Seu pedido fica guardado aqui.</p><${WhatsApp} />`
-        : falta ? html`<button type="button" class="botao grande largo" onClick=${irAoQueFalta}>${falta}</button>` : html`<${Acao} classe="grande largo" fazer=${enviar}>Fazer o pedido<//>`}</div></div>`;
+        : falta ? html`<button type="button" class="botao grande largo" onClick=${irAoQueFalta}>${falta}</button>` : html`<${Acao} classe="grande largo" disabled=${cupom.conferindo} fazer=${enviar}>Fazer o pedido<//>`}</div></div>`;
 }

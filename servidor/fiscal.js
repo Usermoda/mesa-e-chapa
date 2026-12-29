@@ -28,11 +28,12 @@ function criarFiscal(banco) {
       WHERE p.venda_id = ? AND p.estornado_em IS NULL`, vendaId).map((p) => ({ ...p, tpag: TPAG[p.tipo] }));
     if (v.pago_online) pagamentos.push({ tipo: 'outro', nome: v.canal, valor: v.pago_online, troco: 0, tpag: '99' });
     const produtos = itens.reduce((s, i) => s + i.preco * i.qtd, 0);
+    const desconto = v.desconto + v.cupom_valor;
     const dados = {
       modelo: '65', emitente: { cnpj: c.cnpj, razao_social: c.razao_social, nome_fantasia: c.nome_restaurante, inscricao_estadual: c.inscricao_estadual,
         regime_tributario: c.regime_tributario, endereco: c.endereco_fiscal, municipio_ibge: c.municipio_ibge, uf: c.uf },
       cpf_consumidor: v.cpf_nota, venda: v.id, data: v.encerrada_em, presenca: v.tipo === 'entrega' ? '4' : '1',
-      itens, pagamentos, valores: { produtos, desconto: v.desconto, outras_despesas: v.total + v.desconto - produtos - v.taxa_entrega, frete: v.taxa_entrega, total: v.total },
+      itens, pagamentos, valores: { produtos, desconto, outras_despesas: v.total + desconto - produtos - v.taxa_entrega, frete: v.taxa_entrega, total: v.total },
     };
     return { dados, falta: faltando(dados) };
   }
