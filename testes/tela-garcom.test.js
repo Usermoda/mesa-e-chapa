@@ -171,3 +171,39 @@ test('caixa usa as mesas dentro do menu: pedido ao lado, e o menu não apaga sem
   assert.equal((await a.admin('GET', '/mesas/4')).itens.length, 3);
   assert.deepEqual(a.erros, []); await a.fechar();
 });
+
+test('a ligação com o caixa parou: a mesa mostra o que foi pedido, e não a escolha dos produtos', async () => {
+  const a = await celular(), p = a.pagina;
+  await p.addInitScript(() => { window.EventSource = class { constructor() { setTimeout(() => this.onopen?.(), 10); } addEventListener() {} close() {} }; }); await p.reload();
+  await botao(a, /^1 Livre/).click(); assert.equal(await botao(a, /^Já pedido/).count(), 0);
+  await colocar(a, 'X-Burger'); await botao(a, /^Conferir pedido/).click(); await botao(a, 'Enviar para a cozinha').click(); await p.getByText('Pedido enviado!').waitFor();
+  await cabe(p, botao(a, 'Ver o que já foi pedido')); await foto(a, 'enviado-lista'); await botao(a, 'Voltar para o começo').click();
+  await botao(a, /^1 Ocupada R\$ 28,00/).click(); await p.getByText('1x X-Burger').waitFor(); await p.getByText(/^Pedido das \d\d:\d\d$/).waitFor(); await foto(a, 'ja-pedido-mesa');
+  // No cardápio, a lista também está à mão
+  await botao(a, 'Fazer mais um pedido').click(); await botao(a, 'Já pedido (1)').click(); await p.getByRole('dialog').getByText('1x X-Burger').waitFor(); await cabe(p); await foto(a, 'ja-pedido');
+  await p.getByRole('dialog').getByRole('button', { name: 'Fechar' }).click();
+  // Outro garçom pediu na mesa que este celular ainda mostra como livre
+  await botao(a, 'Voltar').click(); await botao(a, 'Voltar').click(); await botao(a, /^2 Livre/).waitFor();
+  await a.admin('POST', '/mesas/2/pedido', { chave: 'outro-garcom-1', itens: [{ produto_id: 1, qtd: 3 }] });
+  await botao(a, /^2 Livre/).click(); await botao(a, 'Já pedido (3)').waitFor();
+  // Voltou para o programa: a lista de mesas se atualiza
+  await p.evaluate(() => { location.hash = 'mesas'; }); await a.admin('POST', '/mesas/3/pedido', { chave: 'outro-garcom-2', itens: [{ produto_id: 1, qtd: 1 }] });
+  await p.evaluate(() => window.dispatchEvent(new Event('pageshow'))); await botao(a, /^3 Ocupada/).waitFor();
+  assert.deepEqual(a.erros, []); await a.fechar();
+});
+
+test('o celular recarregou o programa: o pedido que faltava enviar continua, e não sai repetido', async () => {
+  const a = await celular(), p = a.pagina;
+  await botao(a, /^1 Livre/).click(); await colocar(a, 'X-Burger'); await botao(a, /^Conferir pedido/).click(); await p.getByLabel('Recado para a cozinha').fill('Sem pressa');
+  await p.reload(); await p.getByText('Confira o pedido').waitFor(); assert.equal(await p.getByLabel('Recado para a cozinha').inputValue(), 'Sem pressa');
+  // Abriu de novo pelo ícone, no começo do programa
+  await p.goto('about:blank'); await p.goto(a.url); await botao(a, 'Conferir pedido (1 item)').click();
+  // O caixa recebeu, mas a resposta se perdeu e o programa recarregou: enviar de novo não repete
+  await p.route('**/api/mesas/1/pedido', async (r) => { await r.fetch(); await r.abort(); }); await botao(a, 'Enviar para a cozinha').click(); await p.getByText(/O pedido continua aqui/).waitFor();
+  await p.unroute('**/api/mesas/1/pedido'); await p.reload(); await botao(a, /^Enviar/).click(); await p.getByText('Pedido enviado!').waitFor();
+  assert.deepEqual((await a.admin('GET', '/mesas/1')).itens.map((i) => i.qtd), [1]);
+  await p.reload(); await p.getByText('Pedido enviado!').waitFor(); assert.equal(await p.evaluate(() => localStorage.getItem('pedido-da-mesa')), null);
+  // Quem escolhe apagar não vê o pedido voltar
+  await p.evaluate(() => { location.hash = 'mesas/2/cardapio'; }); await colocar(a, 'X-Bacon'); await botao(a, 'Voltar').click(); await botao(a, 'Apagar e sair').click(); await botao(a, /^2 Livre/).waitFor(); await p.reload(); await botao(a, /^2 Livre/).waitFor();
+  await a.fechar();
+});

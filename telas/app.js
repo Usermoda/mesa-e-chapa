@@ -74,10 +74,21 @@ function Principal() {
   const idEu = inicio?.eu && !inicio.eu.trocar_pin ? inicio.eu.id : 0;
   useEffect(() => {
     if (!idEu) return;
-    const e = new EventSource('/api/eventos'); let caiu = false;
-    const avisar = (m) => { if (m?.data === 'inicio') recarregarTudo(); window.dispatchEvent(new Event('mudou')); };
-    e.onmessage = avisar; e.onopen = () => { mudarRede(false); if (caiu) { caiu = false; avisar(); recarregarTudo(); } }; e.onerror = () => { caiu = true; mudarRede(true); };
-    return () => { e.close(); mudarRede(false); };
+    let e, caiu = false, ouviu = 0;
+    const avisar = (m) => { ouviu = Date.now(); if (m?.data === 'inicio') recarregarTudo(); window.dispatchEvent(new Event('mudou')); };
+    const ligar = () => {
+      e?.close(); ouviu = Date.now(); e = new EventSource('/api/eventos');
+      e.onmessage = avisar; e.addEventListener('vivo', () => { ouviu = Date.now(); });
+      // Ao abrir, busca de novo: o que mudou entre ler a tela e abrir a ligação não teria aviso
+      e.onopen = () => { mudarRede(false); avisar(); if (caiu) { caiu = false; recarregarTudo(); } }; e.onerror = () => { caiu = true; mudarRede(true); };
+    };
+    // O servidor dá sinal a cada 15 segundos. Celular que dormiu, ou uma rede ruim, pode parar a ligação sem avisar:
+    // sem sinal, ou ao voltar para o programa, a tela busca tudo de novo e a ligação recomeça.
+    const conferir = () => { if (!document.hidden && Date.now() - ouviu > 20_000) { ligar(); avisar(); } };
+    const voltou = () => { if (document.hidden) return; if (Date.now() - ouviu > 16_000) ligar(); avisar(); };
+    ligar(); const relogio = setInterval(conferir, 5000);
+    document.addEventListener('visibilitychange', voltou); window.addEventListener('pageshow', voltou);
+    return () => { clearInterval(relogio); document.removeEventListener('visibilitychange', voltou); window.removeEventListener('pageshow', voltou); e.close(); mudarRede(false); };
   }, [idEu]);
 
   useEffect(() => {

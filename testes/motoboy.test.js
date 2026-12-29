@@ -451,8 +451,7 @@ test('escanear no navegador do Android: oferece o aplicativo antes da foto', asy
 test('escanear no iPhone: foto grande da comanda inteira, com outro código junto; pela internet, a câmera ao vivo', async (t) => {
   const a = await iniciar(t); const v = await a.pedido('Rua do Centro', '100');
   const iphone = (seguro) => a.pagina.addInitScript((s) => { Object.defineProperty(window, 'isSecureContext', { value: s }); Object.defineProperty(navigator, 'standalone', { value: true }); Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148' }); localStorage.setItem('convite-visto', '1'); }, seguro);
-  await iphone(false); await a.pagina.reload(); await a.botao('Escanear comandas').click(); await a.ver(/Aqui o celular só deixa tirar foto/); await foto(a, 'escanear-iphone'); await a.semRolar();
-  assert.equal(await a.pagina.getByText(/câmera do próprio celular/).count(), 0);
+  await iphone(false); await a.pagina.reload(); await a.botao('Escanear comandas').click(); await a.ver('Por que foto?'); await a.ver(/o pedido abre já marcado, no Safari/); await foto(a, 'escanear-iphone'); await a.semRolar();
   // 12 megapixels, papel torto na mesa, meio desfocada, com o código do mapa maior que o do pedido
   const tirar = async (tamanho) => {
     const jpeg = await a.pagina.evaluate(async ([mapa, pedido, l]) => {

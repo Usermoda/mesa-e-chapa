@@ -17,7 +17,7 @@ export function pedidoDoCodigo(texto) { const m = /^(?:MC-PEDIDO:|https?:\/\/[^\
 export function Escanear({ lido, quantos, online, fechar }) {
   const noAplicativo = !!window.CameraAndroid, antigo = !noAplicativo && (!!window.TelasAndroid || /; wv\)/.test(navigator.userAgent)), // aplicativo de antes da 0.6, sem a câmera
     android = /Android/i.test(navigator.userAgent), aoVivo = !noAplicativo && !antigo && temCamera();
-  const atalho = navigator.standalone === true; // atalho na tela de início do iPhone: a câmera comum abriria o Safari, que é outra entrada
+  const atalho = navigator.standalone === true; // atalho na tela de início do iPhone: a câmera comum abre o Safari, que tem outra entrada
   const [aviso, avisar] = useState(null), [lendo, porLendo] = useState(false), [semCamera, porErro] = useState(''), [numero, digitar] = useState('');
   const video = useRef(), foto = useRef(), atual = useRef(lido); atual.current = lido;
   const ler = async (texto) => { const r = await atual.current(texto); avisar(r); if (r.ok) navigator.vibrate?.(80); return r; };
@@ -53,8 +53,8 @@ export function Escanear({ lido, quantos, online, fechar }) {
     ${!noAplicativo && !antigo && (!aoVivo || semCamera) && html`
       ${android && !aoVivo && html`<div class="aviso certo coluna"><div><b>Escaneie direto pelo aplicativo.</b> Aqui no navegador, o celular não deixa abrir a câmera ao vivo.</div><a class="botao grande largo" href="/baixar"><${Icone} nome="celular" t="1.2" />Usar o aplicativo</a></div>`}
       ${!android && !aoVivo && (online ? html`<div class="aviso certo coluna"><div><b>A câmera ao vivo funciona pelo endereço da internet.</b> Abra, entre com seu usuário e coloque esse na tela de início, no lugar deste.</div><a class="botao claro largo" href=${online} target="_blank" rel="noopener">Abrir pela internet</a></div>`
-        : html`<p>Aqui o celular só deixa tirar foto. Fotografe o código do fim da comanda, uma de cada vez.</p>`)}
-      ${!atalho && html`<p>${android ? 'Ou feche' : 'Se preferir, feche'} aqui e aponte a câmera do próprio celular para o código da comanda: o pedido abre já marcado.</p>`}<input ref=${foto} type="file" accept="image/*" capture="environment" hidden onChange=${daFoto} />
+        : html`<p><b>Por que foto?</b> Na rede do restaurante, este celular não deixa o programa abrir a câmera ao vivo.</p>`)}
+      <p>${android ? 'Ou aponte' : html`<b>Para escanear direto,</b> aponte`} a câmera do próprio celular para o código da comanda: o pedido abre já marcado${atalho && ', no Safari. Entre lá uma vez e siga a rota por ele'}.</p><input ref=${foto} type="file" accept="image/*" capture="environment" hidden onChange=${daFoto} />
       <button type="button" class=${`botao largo ${android ? 'claro' : 'grande'}`} disabled=${lendo} onClick=${() => foto.current.click()}><${Icone} nome="camera" t="1.2" />${lendo ? 'Lendo a foto...' : aviso?.ok ? 'Tirar foto da próxima' : 'Tirar foto da comanda'}</button>`}
     <form class="linha" style="align-items:flex-end" onSubmit=${(e) => { e.preventDefault(); if (numero) doNumero(); }}><div class="cresce"><${Campo} nome="Ou digite o número do pedido" inputmode="numeric" maxlength="9" autocomplete="off" valor=${numero} mudar=${(v) => digitar(v.replace(/\D/g, ''))} /></div>
       <${Acao} classe="claro" disabled=${!numero} fazer=${doNumero}>Marcar<//></form><//>`;
