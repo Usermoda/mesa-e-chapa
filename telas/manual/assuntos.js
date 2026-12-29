@@ -17,7 +17,7 @@ export const GRUPOS = ['Comece por aqui', 'Todo dia', 'No celular', 'Para quem c
 export const ASSUNTOS = [
   {
     id: 'video', grupo: 'Comece por aqui', nome: 'Ver o vídeo', icone: 'video', papel: 'atendente',
-    resumo: 'Conheça o programa em menos de 2 minutos.',
+    resumo: 'Conheça o programa em pouco mais de 2 minutos.',
     busca: 'demonstração filme assistir baixar conhecer',
     partes: [{ titulo: 'O programa em funcionamento', video: true, passos: [] }],
   },
@@ -185,9 +185,9 @@ export const ASSUNTOS = [
       passos: [
         'O computador toca um som, e o pedido aparece na coluna **Novos**.',
         'O aviso aparece em qualquer tela e toca até alguém responder. Toque em **Aceitar pedido**: a comanda sai na cozinha.',
-        'O cliente que aceitou os avisos recebe cada mudança no celular. Para os outros, toque em **Avisar no WhatsApp**: a mensagem já vem pronta.',
         'Ficou com dúvida? Toque em **WhatsApp** para falar com o cliente.',
         'Não dá para fazer? Toque em **Recusar** e escolha o motivo. O cliente vê o motivo na hora.',
+        'O cliente que aceitou os avisos recebe cada mudança no celular. Para os outros, toque em **Avisar no WhatsApp**: a mensagem já vem pronta.',
         'Quer que a comanda saia sem ninguém tocar? Ligue **Aceitar sozinho** em **Ajustes > Cardápio online**. Para o iFood e a 99, fica em **Ajustes > Aplicativos**.',
       ],
       dica: 'Muito movimento? Toque em **Pausar**, no alto da tela. O cardápio volta sozinho na próxima abertura.',
