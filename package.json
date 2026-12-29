@@ -1,6 +1,6 @@
 {
   "name": "mesa-e-chapa",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Sistema simples para restaurante: garçom no celular, caixa e delivery",
   "main": "electron/main.js",
   "private": true,
