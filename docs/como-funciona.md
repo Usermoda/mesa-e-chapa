@@ -41,3 +41,8 @@ Tudo passa por `telas/atalhos.js`. Para dar um atalho a um botão, basta escreve
 ## Mesas juntas
 
 A conta fica em uma mesa só (`vendas.mesa`). As outras ficam em `mesas_juntas`, ligadas à mesma venda, e pedir em qualquer uma cai nessa conta. Quando a conta é paga ou cancelada, elas ficam livres sozinhas, porque só vale a ligação com venda aberta.
+
+## Telas sempre atualizadas
+O servidor avisa todas as telas quando algo muda (`/api/eventos`) e manda um sinal a cada 15 segundos. Celular que dormiu ou perdeu a rede pode ficar sem o aviso; por isso, em `telas/app.js`, a tela busca tudo de novo quando o sinal some por 20 segundos ou quando a pessoa volta para o programa.
+
+O pedido da mesa que ainda não foi enviado fica guardado no aparelho por 2 horas. Se o celular recarregar o programa, ele volta, e enviar de novo não repete o pedido.
