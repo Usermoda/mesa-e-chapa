@@ -22,11 +22,11 @@ async function prepararFoto(arquivo) {
 }
 
 // imagem: null = não mexeu na foto; '' = tirou a foto; texto = foto nova.  Só vai para o banco ao tocar em Salvar.
-export function CampoFoto({ produto, categoria, imagem, mudar }) {
+export function CampoFoto({ produto, imagem, mudar }) {
   const arquivo = useRef(), tem = imagem === null ? !!produto.foto : !!imagem;
   const escolher = async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { mudar(await prepararFoto(f)); } catch (x) { recado(x.message, true); } };
   return html`<div class="linha quebra" role="group" aria-label="Foto do produto">
-    <div class="foto-caixa" style="width:9rem;height:6.75rem">${imagem ? html`<img class="foto" src=${imagem} alt="Prévia da foto nova" />` : html`<${Foto} produto=${imagem === '' ? { ...produto, foto: '' } : produto} categoria=${categoria} />`}</div>
+    <div class="foto-caixa" style="width:9rem;height:6.75rem">${imagem ? html`<img class="foto" src=${imagem} alt="Prévia da foto nova" />` : html`<${Foto} produto=${imagem === '' ? { ...produto, foto: '' } : produto} />`}</div>
     <div class="coluna cresce" style="flex-basis:10rem;gap:.5rem">
       ${window.ImpressoraAndroid ? html`<p class="suave">Para colocar uma foto, abra o sistema no computador ou no navegador do celular.</p>` : html`
         <input ref=${arquivo} type="file" accept="image/jpeg,image/png,image/webp" hidden aria-label="Arquivo da foto" onChange=${escolher} />

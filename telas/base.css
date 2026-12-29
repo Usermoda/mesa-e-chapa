@@ -142,6 +142,6 @@ dialog[open] { display: flex; flex-direction: column; }
 @media (max-width: 30rem) { .faixa-nova small { display: none; } }
 .sem-rede { flex: none; background: var(--vermelho); color: #FFF; text-align: center; font-weight: 700; padding: .5rem; }
 @media (prefers-reduced-motion: no-preference) { .botao, .escolha, .lado button { transition: background-color .12s, border-color .12s, filter .12s; } dialog[open] { animation: surge .16s ease-out; } @keyframes surge { from { opacity: 0; transform: translateY(8px); } } }
-/* Foto do produto (telas/comida.js). Sem foto, um desenho sobre um fundo suave */
-.foto { display: block; width: 100%; height: 100%; object-fit: cover; } .foto.desenho { object-fit: contain; padding: 9%; background: var(--cor-clara); }
+/* Foto do produto (telas/comida.js). Sem foto, um ícone discreto sobre um fundo suave */
+.foto { display: block; width: 100%; height: 100%; object-fit: cover; } .foto.sem-foto { display: grid; place-items: center; background: #EEF1F0; color: #8A9792; }
 .foto-caixa { width: 3.2rem; height: 3.2rem; border-radius: 10px; overflow: hidden; flex: none; background: var(--cor-clara); }
