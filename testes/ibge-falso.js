@@ -23,11 +23,16 @@ function zip(nome, dados) {
   return Buffer.concat([local, n, c, indice, n, fim]);
 }
 const arquivo = zip(CIDADE + '.csv', csv);
+// Outra cidade, ao lado: também tem um Centro, e uma rua com o mesmo nome
+const VIZINHA = '4388888_VIZINHA'; linhas.length = 0;
+for (let n = 10; n <= 200; n += 10) { por('CENTRO', 'RUA', '', 'DO CENTRO', n + 1000, -30.2, -51 + n / 1e5); por('CENTRO', 'AVENIDA', '', 'SO DA VIZINHA', n, -30.21, -51 + n / 1e5); por('JARDIM TESTE', 'RUA', '', 'DAS PALMEIRAS', n, -30.25, -51 + n / 1e5); }
+const daVizinha = zip(VIZINHA + '.csv', Buffer.from([CABECALHO, ...linhas].join('\r\n') + '\r\n'));
 // chamadas = lista onde ficam os endereços pedidos; falhar() = true simula a internet fora
 const ibgeFalso = ({ chamadas = [], falhar = () => false } = {}) => async (url) => {
   chamadas.push(url); if (falhar()) throw new Error('sem internet');
-  if (url.endsWith('/43_RS/')) return new Response(`<a href="?C=N;O=D">Name</a> <a href="${CIDADE}.zip">${CIDADE.slice(0, 15)}..&gt;</a> <a href="4300001_SANTA_BARBARA_D%27OESTE.zip">x</a> <a href="4317509_SANTO_%c3%82NGELO.zip">x</a>`);
+  if (url.endsWith('/43_RS/')) return new Response(`<a href="?C=N;O=D">Name</a> <a href="${CIDADE}.zip">${CIDADE.slice(0, 15)}..&gt;</a> <a href="${VIZINHA}.zip">x</a> <a href="4300001_SANTA_BARBARA_D%27OESTE.zip">x</a> <a href="4317509_SANTO_%c3%82NGELO.zip">x</a>`);
+  if (url.endsWith(`/43_RS/${VIZINHA}.zip`)) return new Response(daVizinha);
   if (url.endsWith(`/43_RS/${CIDADE}.zip`)) return new Response(arquivo, { headers: { 'content-length': String(arquivo.length) } });
   return new Response('', { status: 404 });
 };
-module.exports = { ibgeFalso, CIDADE };
+module.exports = { ibgeFalso, CIDADE, VIZINHA };

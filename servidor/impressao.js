@@ -12,7 +12,7 @@ const path = require('node:path');
 const QRCode = require('qrcode');
 const Papel = require('../telas/papel.js');
 const { agora } = require('./banco');
-const { reais, exigir } = require('./util');
+const { reais, exigir, semCidade } = require('./util');
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -170,7 +170,7 @@ function criarImpressao(banco, avisar) {
   // Código que abre a rota no celular. Leva só o endereço: nada de nome, telefone ou complemento
   function codigoMapa(rua, v, cfg) {
     if (!rua) return null;
-    const busca = [rua, v.bairro, [cfg.mapa_cidade, cfg.mapa_uf].filter(Boolean).join(' - ')].filter(Boolean).join(', ');
+    const busca = [rua, semCidade(v.bairro, v.cidade), v.cidade || [cfg.mapa_cidade, cfg.mapa_uf].filter(Boolean).join(' - ')].filter(Boolean).join(', ');
     // Sem acentos o código fica menor e mais fácil de ler
     return qrCode(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(semAcentos(busca)).replace(/%20/g, '+')}`, 'L');
   }
