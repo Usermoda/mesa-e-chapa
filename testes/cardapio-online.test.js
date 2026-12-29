@@ -182,9 +182,22 @@ test('separação: na porta do cliente não existe caixa, ajustes, login nem arq
   assert.equal((await cru('/api/pedidos/' + 'A'.repeat(22))).status, 404); assert.equal((await cru('/api/loja', { cab: { 'cf-connecting-ip': '203.0.113.1' } })).status, 403);
   // As rotas do cliente também não existem na porta de dentro
   assert.equal((await fetch(`http://localhost:${m.porta}/api/loja`)).status, 404);
-  assert.equal(m.s.publico.servidor.address().address, '127.0.0.1'); // ninguém do Wi-Fi chega direto
   // Nome do restaurante com código dentro não vira código na página
   await m.admin('POST', '/ajustes', { nome_restaurante: '<script>alert(1)</script>$&' }); const pag = await cru('/'); assert.doesNotMatch(pag.texto, /<script>alert/); assert.match(pag.texto, /\$&#38;/);
+  await m.s.fechar();
+});
+
+// O endereço deste computador na rede. Sem rede não há como conferir
+const NA_REDE = Object.values(require('node:os').networkInterfaces()).flat().find((i) => i.family === 'IPv4' && !i.internal)?.address;
+test('pelo Wi-Fi: abre o cardápio, não abre o sistema, e os limites são por aparelho', { skip: !NA_REDE && 'sem rede' }, async () => {
+  const m = await montar(), base = `http://${NA_REDE}:${m.portaCliente}`, json = { 'Content-Type': 'application/json' };
+  assert.ok((await m.admin('GET', '/cardapio-online')).rede.includes(base));
+  assert.equal((await fetch(base + '/')).status, 200); assert.equal((await (await fetch(base + '/api/loja')).json()).produtos.length, m.loja.produtos.length);
+  for (const c of ['/app.js', '/api/inicio', '/api/vendas/abertas', '/api/ajustes', '/paginas/caixa.js']) assert.equal((await fetch(base + c)).status, 404, c);
+  const pedir = (i, cab = {}) => fetch(base + '/api/pedidos', { method: 'POST', headers: { ...json, ...cab }, body: JSON.stringify(m.pedido({ telefone: '519222222' + String(10 + i) })) }).then((r) => r.status);
+  assert.equal(await pedir(0, { 'cf-connecting-ip': '203.0.113.7' }), 403); // fingir que vem do Cloudflare não funciona
+  for (let i = 0; i < 20; i++) assert.equal(await pedir(i), 200);
+  assert.equal(await pedir(30), 429);
   await m.s.fechar();
 });
 
