@@ -23,7 +23,10 @@ test.before(async () => {
 });
 test.after(() => tela?.kill());
 
-const portaLivre = () => new Promise((ok) => { const s = net.createServer().listen(0, () => { const { port } = s.address(); s.close(() => ok(port)); }); });
+// O programa usa a porta e a seguinte (cardápio online). Sorteamos o par numa faixa baixa, longe das portas que o
+// sistema distribui sozinho: no Windows, a seguinte ia para o depurador do próprio Electron.
+const livre = (porta) => new Promise((ok) => { const s = net.createServer().once('error', () => ok(false)).listen(porta, '0.0.0.0', () => s.close(() => ok(true))); });
+const portaLivre = async () => { for (;;) { const p = 20000 + Math.floor(Math.random() * 10000); if (await livre(p) && await livre(p + 1)) return p; } };
 const argumentos = (dados) => [RAIZ, `--user-data-dir=${dados}`, ...(windows ? [] : ['--no-sandbox'])];
 const pastaNova = (t) => { const p = fs.mkdtempSync(path.join(os.tmpdir(), 'mesa-')); t.after(() => { try { fs.rmSync(p, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch { /* sobra só uma pasta temporária */ } }); return p; };
 

@@ -199,10 +199,12 @@ for (const [largura, altura] of [[320, 568], [390, 760]]) test(`avisos: pede dep
   assert.equal(a.servidor.banco.um('SELECT COUNT(*) AS n FROM avisos_celular WHERE venda_id = ?', v.id).n, 1);
   // O aviso chega no celular (como o correio faria) e o toque abre o pedido
   await contexto.grantPermissions(['notifications'], { origin: a.loja }); const cdp = await contexto.newCDPSession(p), registro = new Promise((ok) => cdp.on('ServiceWorker.workerRegistrationUpdated', (e) => e.registrations[0] && ok(e.registrations[0].registrationId))); await cdp.send('ServiceWorker.enable');
+  // Guardamos o que a página mandou mostrar: na máquina de testes não há central de avisos, e o sistema pode fechar o aviso na hora
+  const sw = contexto.serviceWorkers()[0]; await sw.evaluate(() => { self.mostrou = []; const mostrar = self.registration.showNotification.bind(self.registration); self.registration.showNotification = (titulo, o) => { self.mostrou.push({ titulo, body: o.body, data: o.data, tag: o.tag }); return mostrar(titulo, o); }; });
   await p.goto(a.loja + '/#meus'); await cdp.send('ServiceWorker.deliverPushMessage', { origin: a.loja, registrationId: await registro, data: JSON.stringify({ titulo: `Pedido ${v.id} saiu para entrega`, texto: 'Já está a caminho.', codigo, etapa: 'rua' }) });
-  await p.waitForFunction(async () => (await (await navigator.serviceWorker.ready).getNotifications()).length === 1);
-  assert.deepEqual(await p.evaluate(async () => { const [n] = await (await navigator.serviceWorker.ready).getNotifications(); return [n.title, n.body, n.data.codigo]; }), [`Pedido ${v.id} saiu para entrega`, 'Já está a caminho.', codigo]);
-  const sw = contexto.serviceWorkers()[0]; await sw.evaluate(async () => { const [n] = await self.registration.getNotifications(), e = new Event('notificationclick'); e.notification = n; e.waitUntil = () => {}; self.dispatchEvent(e); });
+  let mostrou = []; for (let i = 0; i < 100 && !mostrou.length; i++) { await p.waitForTimeout(50); mostrou = await sw.evaluate(() => self.mostrou); }
+  assert.deepEqual(mostrou, [{ titulo: `Pedido ${v.id} saiu para entrega`, body: 'Já está a caminho.', data: { codigo }, tag: 'pedido-' + codigo }]);
+  await sw.evaluate(() => { const e = new Event('notificationclick'); e.notification = { data: self.mostrou[0].data, close() {} }; e.waitUntil = (x) => x.catch(() => {}); self.dispatchEvent(e); });
   await p.waitForFunction((c) => location.hash === '#pedido/' + c, codigo); await a.ver('Esperando o restaurante aceitar');
   // Atalho da tela de início: abre direto no pedido; o endereço da ficha leva o código
   const ficha = await p.evaluate(async () => (await fetch(document.querySelector('link[rel=manifest]').href)).json()); assert.deepEqual([ficha.start_url, ficha.display], ['/?pedido=' + codigo, 'standalone']);
