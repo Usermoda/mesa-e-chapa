@@ -185,6 +185,8 @@ const MIGRACOES = [
     forma_id INTEGER REFERENCES formas_pagamento(id), motivo TEXT NOT NULL DEFAULT '');
   CREATE INDEX entregas_do_motoboy ON entregas_motoboy (funcionario_id, resultado);
   `,
+  // Versão 0.4: a hora em que o motoboy chegou no cliente
+  'ALTER TABLE entregas_motoboy ADD COLUMN chegou_em TEXT',
   // Versão 0.5: entrar com usuário e senha. Ninguém perde o acesso: o usuário sai do nome da pessoa,
   // a senha antiga ainda serve para entrar e, logo depois, cada um cria a senha nova.
   (db) => {

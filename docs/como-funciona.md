@@ -18,6 +18,8 @@ O programa do Windows (Electron) liga um servidor na porta 8090. A janela do com
 - **Modelos de impressão:** as partes de cada papel, os tamanhos e a quebra de linha ficam em `telas/papel.js`. O servidor imprime e a tela mostra a prévia com esse mesmo arquivo, então os dois ficam iguais. O que a pessoa mudou fica na tabela `config` (`modelo_balcao`, `modelo_cozinha`, `modelo_motoboy`); vazio é o modelo padrão.
 - **Estoque:** cada produto escolhe se controla. A venda baixa e o cancelamento devolve.
 - **Motoboy:** a rota fica guardada no celular e o que ele marca na rua chega quando volta o Wi-Fi. Veja [motoboy.md](motoboy.md).
+- **Acesso:** usuário, hash da senha (scrypt), limite de tentativas e o que chega pela internet ficam em `servidor/acesso.js`. A coluna `pin_hash` guarda o hash, no formato novo ou no antigo.
+- **Internet:** o túnel do Cloudflare entrega tudo como se viesse deste computador. Use sempre `local(req)` e `daInternet(req)`, nunca só o endereço IP. Veja [internet.md](internet.md).
 - **Mudar o banco:** acrescente um item no fim de `MIGRACOES`, em `servidor/banco.js`. Nunca mude os antigos depois de publicar.
 - **Nome e cor do programa:** `marca.json`. O nome também aparece em `package.json` e em `android/`.
 
