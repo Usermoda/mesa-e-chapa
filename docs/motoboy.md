@@ -41,7 +41,7 @@ Em **Ajustes > Bairros e taxas**, **Trazer da cidade** cadastra os bairros da ci
 - A conta é feita no computador do restaurante, com o mapa do IBGE. O endereço do cliente não é enviado a nenhum serviço.
 - Se só o bairro for achado, vale a distância até o meio dele. Se nada for achado, vale a taxa do bairro. A venda nunca trava.
 - O valor cobrado fica gravado no pedido: mudar as faixas depois não muda pedidos antigos.
-- O filtro **Distância** da lista usa as mesmas faixas e mede até o meio de cada bairro. **Mudar vários** muda de uma vez os bairros que estão na lista.
+- Na lista, **De (km)** e **Até (km)** mostram só os bairros naquela distância, medida até o meio de cada um. **Pôr taxa** muda de uma vez todos os que aparecem: "até 2,5 km, R$ 5,00". Sem filtro, o mesmo botão se chama **Mudar vários**.
 
 **Bairro pela rua:** ao digitar a rua no endereço do cliente, o bairro e a taxa são preenchidos. Serve escrever sem acento, abreviado, só um pedaço ou com uma letra errada. Se a rua passa por mais de um bairro, o número ajuda; se ainda houver dúvida, a tela mostra as opções em vez de escolher. O bairro que a pessoa escolheu não muda sozinho.
 
