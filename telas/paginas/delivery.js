@@ -3,7 +3,7 @@
 // Em tela larga: à esquerda a pessoa escolhe (cliente ou produtos); à direita fica o
 // pedido inteiro, com o total e o botão sempre à vista. No celular é um passo de cada vez.
 // =====================================================================
-import { html, useState, useEffect, useRef, useGuardado, esquecer, temTeclado, api, novaChave, useDados, useApp, reais, centavos, telefone, recado, Acao, Campo, CampoDinheiro, Espera } from '/base.js';
+import { html, useState, useEffect, useLayoutEffect, useRef, useGuardado, esquecer, temTeclado, api, novaChave, useDados, useApp, reais, centavos, telefone, recado, Acao, Campo, CampoDinheiro, Espera } from '/base.js';
 import { Icone } from '/icones.js';
 import { VerNota } from '/paginas/papel-na-tela.js';
 import { useCarrinho, EscolherItens, ConferirItens } from '/paginas/cardapio.js';
@@ -64,8 +64,11 @@ function Pedido({ cardapio, pronto, limpar }) {
   const [troco, mudarTroco] = useGuardado('delivery/troco', '');
   const [recadoCozinha, mudarRecado] = useGuardado('delivery/recadoCozinha', '');
   const [chamado, chamar] = useState('');           // parte que o botão principal mostrou que falta
+  const [tocada, tocarForma] = useState(null);      // forma de pagamento que acabou de ser tocada
   const envio = useRef({ conteudo: '', chave: '' });
   const partes = useRef({});                        // lugar de cada parte na tela, para rolar até ela
+  // Escolheu Dinheiro: o cursor vai para o troco assim que o campo aparece, antes de a pessoa digitar outra coisa
+  useLayoutEffect(() => { if (!tocada) return; const lugar = partes.current.pagamento; lugar?.scrollIntoView({ block: 'nearest' }); if (tocada.dinheiro) lugar?.querySelector('input')?.focus(); }, [tocada]);
 
   // ---------- 1. Quem pede e onde entrega ----------
   const { dados: cliente, erro: erroCliente, recarregar } = useDados(clienteId ? '/clientes/' + clienteId : null);
@@ -149,7 +152,7 @@ function Pedido({ cardapio, pronto, limpar }) {
               <div style="padding-top:.6rem"><${Campo} nome="Recado para a cozinha" valor=${recadoCozinha} mudar=${mudarRecado} maxlength="200" placeholder="Só se precisar" autocomplete="off" /></div>`
             : html`<p class="suave" style="text-align:center;padding:.8rem 0">Nenhum item ainda.</p>`}</div>
           <div class=${'coluna delivery-bloco' + (falta?.[0] === 'pagamento' && chamado === 'pagamento' ? ' falta' : '')} ref=${(x) => { partes.current.pagamento = x; }}><h3>Como vai pagar?</h3>
-            <div class="delivery-opcoes" role="group" aria-label="Como vai pagar">${cardapio.formas.map((f, i) => html`<button key=${f.id} type="button" class="escolha" data-tecla=${i < 9 ? String(i + 1) : undefined} aria-pressed=${f.id === formaId} onClick=${() => { mudarForma(f.id); setTimeout(() => { const lugar = partes.current.pagamento; lugar?.scrollIntoView({ block: 'nearest' }); if (f.tipo === 'dinheiro') lugar?.querySelector('input')?.focus(); }, 50); }}><${Icone} nome=${{ dinheiro: 'dinheiro', pix: 'pix' }[f.tipo] || 'cartao'} t="1.2" />${f.nome}</button>`)}</div>
+            <div class="delivery-opcoes" role="group" aria-label="Como vai pagar">${cardapio.formas.map((f, i) => html`<button key=${f.id} type="button" class="escolha" data-tecla=${i < 9 ? String(i + 1) : undefined} aria-pressed=${f.id === formaId} onClick=${() => { mudarForma(f.id); tocarForma({ dinheiro: f.tipo === 'dinheiro' }); }}><${Icone} nome=${{ dinheiro: 'dinheiro', pix: 'pix' }[f.tipo] || 'cartao'} t="1.2" />${f.nome}</button>`)}</div>
             ${forma?.tipo === 'dinheiro' && html`<${CampoDinheiro} nome="Troco para quanto?" ajuda="Deixe vazio se não precisa de troco" valor=${troco} mudar=${mudarTroco} aria-invalid=${!!erroTroco} />${erroTroco && html`<p class="aviso erro" role="alert">${erroTroco}</p>`}`}</div>`}
       </div>
       <div class="tela-pe">
