@@ -10,6 +10,8 @@ function criarVendas(banco, impressao, fiscal, estoque) {
   const anotar = (eu, acao, detalhe = '') => executar('INSERT INTO registro (em, funcionario_id, acao, detalhe) VALUES (?,?,?,?)', agora(), eu.id, acao, detalhe);
   const ligado = (chave, nome) => exigir(banco.config()[chave] === '1', `${nome} está desligado em Ajustes.`);
 
+  const juntasDe = (id) => todos('SELECT mesa FROM mesas_juntas WHERE venda_id = ? ORDER BY mesa', id).map((j) => j.mesa);
+
   // ---------- Ler uma venda já com as contas feitas ----------
   function ler(id) {
     const v = um('SELECT * FROM vendas WHERE id = ?', id);
@@ -17,6 +19,7 @@ function criarVendas(banco, impressao, fiscal, estoque) {
     v.itens = todos('SELECT id, produto_id, nome, preco, qtd, detalhes, cancelado_em, motivo FROM venda_itens WHERE venda_id = ? ORDER BY id', id);
     v.pagamentos = todos(`SELECT p.id, p.valor, p.troco, p.em, f.nome AS forma, f.tipo FROM pagamentos p JOIN formas_pagamento f ON f.id = p.forma_id
       WHERE p.venda_id = ? AND p.estornado_em IS NULL ORDER BY p.id`, id);
+    v.juntas = v.mesa ? juntasDe(id) : []; // outras mesas que usam esta mesma conta
     v.recado = todos("SELECT recado FROM envios WHERE venda_id = ? AND recado <> '' ORDER BY id", id).map((e) => e.recado).join('. ');
     v.cliente = v.cliente_id ? um('SELECT id, nome, telefone FROM clientes WHERE id = ?', v.cliente_id)
       : v.cliente_nome ? { nome: v.cliente_nome, telefone: v.cliente_telefone } : null;
@@ -30,7 +33,8 @@ function criarVendas(banco, impressao, fiscal, estoque) {
     return v;
   }
   const aberta = (id) => { const v = ler(id); exigir(v.status === 'aberta', 'Esta conta já foi encerrada.', 409); return v; };
-  const daMesa = (n) => um("SELECT id FROM vendas WHERE tipo = 'mesa' AND mesa = ? AND status = 'aberta'", n)?.id;
+  // A conta aberta de uma mesa. Mesa juntada com outra usa a conta da outra
+  const daMesa = (n) => um(`SELECT id FROM vendas WHERE tipo = 'mesa' AND status = 'aberta' AND (mesa = ? OR id = (SELECT venda_id FROM mesas_juntas WHERE mesa = ?))`, n, n)?.id;
   const mesaValida = (n) => { inteiro(n, 'mesa', 1, 999); exigir(n <= Number(banco.config().qtd_mesas) || daMesa(n), 'Esta mesa não existe.', 404); return n; };
 
   // ---------- Colocar itens numa venda ----------
@@ -208,12 +212,45 @@ function criarVendas(banco, impressao, fiscal, estoque) {
       const origem = daMesa(de), destino = daMesa(para);
       exigir(origem, 'Esta mesa não tem conta aberta.');
       if (!destino) { executar('UPDATE vendas SET mesa = ? WHERE id = ?', para, origem); return ler(origem); }
-      const a = ler(origem), b = ler(destino);
-      for (const t of ['envios', 'venda_itens', 'pagamentos']) executar(`UPDATE ${t} SET venda_id = ? WHERE venda_id = ?`, destino, origem);
-      executar('UPDATE vendas SET desconto = ?, quer_conta = 0 WHERE id = ?', a.desconto + b.desconto, destino);
-      executar("UPDATE vendas SET status = 'cancelada', encerrada_em = ?, motivo_cancelamento = ? WHERE id = ?", agora(), `Conta juntada na mesa ${para}`, origem);
+      exigir(origem !== destino, 'Estas mesas já estão juntas.');
+      unir(origem, destino);
       return ler(destino);
     });
+  }
+
+  // Passa tudo de uma conta para a outra. A conta de origem deixa de existir
+  function unir(origem, destino) {
+    const a = ler(origem), b = ler(destino);
+    for (const t of ['envios', 'venda_itens', 'pagamentos']) executar(`UPDATE ${t} SET venda_id = ? WHERE venda_id = ?`, destino, origem);
+    executar('UPDATE vendas SET desconto = ?, quer_conta = 0 WHERE id = ?', a.desconto + b.desconto, destino);
+    executar("UPDATE vendas SET status = 'cancelada', encerrada_em = ?, motivo_cancelamento = ? WHERE id = ?", agora(), `Conta juntada na mesa ${b.mesa}`, origem);
+    executar('UPDATE mesas_juntas SET venda_id = ? WHERE venda_id = ?', destino, origem);
+  }
+
+  // Junta outras mesas nesta, livres ou ocupadas. Fica uma conta só, e pedir em qualquer uma delas cai nessa conta.
+  function juntarMesas(n, outras) {
+    mesaValida(n);
+    exigir(Array.isArray(outras) && outras.length > 0 && outras.length <= 50, 'Escolha as mesas para juntar.');
+    return transacao(() => {
+      const id = daMesa(n); exigir(id, 'Faça o primeiro pedido antes de juntar mesas.');
+      for (const outra of new Set(outras)) {
+        mesaValida(outra);
+        const dela = daMesa(outra);
+        exigir(outra !== ler(id).mesa && dela !== id, `A mesa ${outra} já está nesta conta.`);
+        if (dela) { const mesaDela = ler(dela).mesa; unir(dela, id); if (mesaDela !== outra) marcarJunta(mesaDela, id); }
+        marcarJunta(outra, id);
+      }
+      executar('UPDATE vendas SET quer_conta = 0 WHERE id = ?', id);
+      return ler(id);
+    });
+  }
+  const marcarJunta = (mesa, id) => executar('INSERT INTO mesas_juntas (mesa, venda_id) VALUES (?,?) ON CONFLICT(mesa) DO UPDATE SET venda_id = excluded.venda_id', mesa, id);
+
+  // A mesa volta a ficar livre. A conta continua inteira na mesa principal
+  function separarMesa(n) {
+    const id = daMesa(n);
+    exigir(id && executar('DELETE FROM mesas_juntas WHERE mesa = ? AND venda_id = ?', n, id).linhas, 'Esta mesa não está junta com outra.');
+    return ler(id);
   }
 
   // Cancela a venda inteira. Se já foi paga, devolve o dinheiro (só com o mesmo caixa aberto).
@@ -331,8 +368,11 @@ function criarVendas(banco, impressao, fiscal, estoque) {
   // ---------- Listas para as telas ----------
   const mesas = () => {
     const abertas = new Map(todos("SELECT id, mesa FROM vendas WHERE status = 'aberta' AND tipo = 'mesa'").map((v) => [v.mesa, ler(v.id)]));
-    const maior = Math.max(Number(banco.config().qtd_mesas), ...abertas.keys());
-    return Array.from({ length: maior }, (_, i) => { const v = abertas.get(i + 1); return { mesa: i + 1, venda_id: v?.id ?? null, total: v?.falta ?? 0, quer_conta: !!v?.quer_conta }; });
+    const juntas = new Map([...abertas.values()].flatMap((v) => v.juntas.map((m) => [m, v])));
+    const maior = Math.max(Number(banco.config().qtd_mesas), ...abertas.keys(), ...juntas.keys());
+    // junta_com = a mesa que tem a conta, quando esta está encostada em outra
+    return Array.from({ length: maior }, (_, i) => { const n = i + 1, v = abertas.get(n) || juntas.get(n);
+      return { mesa: n, venda_id: v?.id ?? null, total: v?.falta ?? 0, quer_conta: !!v?.quer_conta, junta_com: v && v.mesa !== n ? v.mesa : null, juntas: v?.mesa === n ? v.juntas : [] }; });
   };
   const abertas = () => todos("SELECT id FROM vendas WHERE status = 'aberta' AND entrega_status IS NULL ORDER BY quer_conta DESC, mesa, id").map((v) => ler(v.id));
   const entregas = () => todos(`SELECT id FROM vendas WHERE entrega_status IS NOT NULL AND (status = 'aberta' OR (status = 'paga' AND encerrada_em >= ?)) ORDER BY id DESC`,
@@ -353,7 +393,7 @@ function criarVendas(banco, impressao, fiscal, estoque) {
     };
   }
 
-  return { ler, daMesa, mesaValida, pedirNaMesa, novaVenda, pagar, cancelarItem, desconto, servico, trocarMesa, cancelar, andarEntrega, receberExterno, canceladoNoCanal,
+  return { ler, daMesa, mesaValida, pedirNaMesa, novaVenda, pagar, cancelarItem, desconto, servico, trocarMesa, juntarMesas, separarMesa, cancelar, andarEntrega, receberExterno, canceladoNoCanal,
     caixaAberto, abrirCaixa, movimentar, fecharCaixa, mesas, abertas, entregas, relatorio, anotar,
     querConta: (mesa) => { const id = daMesa(mesaValida(mesa)); exigir(id, 'Esta mesa não tem conta aberta.'); executar('UPDATE vendas SET quer_conta = 1 WHERE id = ?', id); return ler(id); } };
 }

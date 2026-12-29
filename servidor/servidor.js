@@ -287,6 +287,8 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     ['POST', '/api/mesas/:n/pedido', 1, ({ p, corpo, eu }) => vendas.pedirNaMesa(p[0], corpo, eu)],
     ['POST', '/api/mesas/:n/conta', 1, ({ p }) => { const v = vendas.querConta(p[0]); impressao.conta(v); return v; }],
     ['POST', '/api/mesas/:n/trocar', 1, ({ p, corpo }) => vendas.trocarMesa(p[0], inteiro(corpo.para, 'mesa', 1, 999))],
+    ['POST', '/api/mesas/:n/juntar', 1, ({ p, corpo }) => vendas.juntarMesas(p[0], corpo.mesas)],
+    ['POST', '/api/mesas/:n/separar', 1, ({ p }) => vendas.separarMesa(p[0])],
 
     // Vendas e pagamentos
     ['GET', '/api/vendas/abertas', 2, () => vendas.abertas()],

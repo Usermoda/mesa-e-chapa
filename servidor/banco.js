@@ -197,6 +197,8 @@ const MIGRACOES = [
     }
     db.exec('CREATE UNIQUE INDEX usuario_unico ON funcionarios (usuario) WHERE ativo = 1');
   },
+  // Versão 0.6: mesas encostadas uma na outra, com uma conta só. Quando a conta é paga, elas ficam livres sozinhas
+  'CREATE TABLE mesas_juntas (mesa INTEGER PRIMARY KEY, venda_id INTEGER NOT NULL REFERENCES vendas(id))',
 ];
 
 // Valores usados enquanto a pessoa não personaliza
