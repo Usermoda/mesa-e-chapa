@@ -118,6 +118,6 @@ test('Windows: gaveta com impressora inexistente falha com o motivo', { skip: !w
 
 test('regra do firewall: só a nossa porta, só rede privada, e nada além de números', () => {
   const { comandoRegra } = require('../electron/firewall');
-  assert.match(comandoRegra(8090), /-Protocol TCP -LocalPort 8090 -Profile Private$/);
+  assert.match(comandoRegra(8090), /-Protocol TCP -LocalPort 8090,8091 -Profile Private$/);
   for (const ruim of ['8090', '8090; calc', 0, 70_000, NaN]) assert.throws(() => comandoRegra(ruim), /Porta inválida/);
 });

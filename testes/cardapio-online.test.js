@@ -120,6 +120,25 @@ test('recusar: o cliente vê o motivo, a cozinha não recebe nada e o estoque vo
   await m.s.fechar();
 });
 
+test('motoboy finaliza: para o cliente já é entregue, antes de o caixa receber; sem conexão, vale a hora da entrega', async () => {
+  const m = await montar(), eu = m.celular(), moto = m.pessoa(m.porta);
+  const { usuario, senha } = await m.admin('POST', '/usuarios', { nome: 'Moto Teste', papel: 'motoboy' });
+  await moto('POST', '/entrar', { usuario, senha }); await moto('POST', '/minha-senha', { senha: 'panela azul 33' });
+  const { codigo, numero } = await eu('POST', '/pedidos', m.pedido()), ver = () => eu('GET', '/pedidos/' + codigo);
+  await m.vendedor('POST', `/entregas/${numero}`, { para: 'cozinha' }); m.s.banco.executar("UPDATE vendas SET aberta_em = datetime('now', 'localtime', '-1 hour')");
+  // Saiu, foi e entregou sem internet. Tudo chega junto, 20 minutos depois.
+  const ha = (min) => m.s.banco.um("SELECT datetime('now', 'localtime', ?) AS h", `-${min} minutes`).h, em = ha(20);
+  await moto('POST', '/motoboy/sair', { pedidos: [numero], em: ha(30), enviado_em: ha(0) }); assert.equal((await ver()).etapa, 'rua');
+  await moto('POST', `/motoboy/${numero}`, { resultado: 'chegou', em: ha(21), enviado_em: ha(0) }); assert.equal((await ver()).etapa, 'rua');
+  await moto('POST', `/motoboy/${numero}`, { resultado: 'entregue', em, enviado_em: ha(0) });
+  let a = await ver(); assert.equal(a.etapa, 'entregue'); assert.ok(Math.abs(new Date('2026-01-01T' + a.horas.entregue) - new Date('2026-01-01T' + em.slice(11, 16))) <= 60000 || em.slice(11, 13) === '23');
+  assert.ok(a.falta > 0); assert.equal((await m.vendedor('GET', '/entregas'))[0].entrega_status, 'rua'); // no caixa ele ainda espera o dinheiro
+  assert.match((await eu('POST', '/esquecer', {}, 409)).erro, /ainda está fechando a conta/);
+  const hora = a.horas.entregue; await m.vendedor('POST', '/caixa/abrir', { valor: 0 }); await m.vendedor('POST', `/vendas/${numero}/pagar`, { chave: chave(), forma_id: m.loja.formas[0].id, recebido: 10000 });
+  a = await ver(); assert.deepEqual([a.etapa, a.horas.entregue, a.falta], ['entregue', hora, 0]); // o acerto no caixa não muda a hora
+  await m.s.fechar();
+});
+
 test('aceitar sozinho manda direto para a cozinha; retirada não cobra taxa', async () => {
   const m = await montar({ ajustes: { online_aceitar: '1' } }), eu = m.celular();
   const a = await eu('POST', '/pedidos', m.pedido({ tipo: 'retirada', endereco: null, total: 2800 }));
@@ -163,9 +182,22 @@ test('separação: na porta do cliente não existe caixa, ajustes, login nem arq
   assert.equal((await cru('/api/pedidos/' + 'A'.repeat(22))).status, 404); assert.equal((await cru('/api/loja', { cab: { 'cf-connecting-ip': '203.0.113.1' } })).status, 403);
   // As rotas do cliente também não existem na porta de dentro
   assert.equal((await fetch(`http://localhost:${m.porta}/api/loja`)).status, 404);
-  assert.equal(m.s.publico.servidor.address().address, '127.0.0.1'); // ninguém do Wi-Fi chega direto
   // Nome do restaurante com código dentro não vira código na página
   await m.admin('POST', '/ajustes', { nome_restaurante: '<script>alert(1)</script>$&' }); const pag = await cru('/'); assert.doesNotMatch(pag.texto, /<script>alert/); assert.match(pag.texto, /\$&#38;/);
+  await m.s.fechar();
+});
+
+// O endereço deste computador na rede. Sem rede não há como conferir
+const NA_REDE = Object.values(require('node:os').networkInterfaces()).flat().find((i) => i.family === 'IPv4' && !i.internal)?.address;
+test('pelo Wi-Fi: abre o cardápio, não abre o sistema, e os limites são por aparelho', { skip: !NA_REDE && 'sem rede' }, async () => {
+  const m = await montar(), base = `http://${NA_REDE}:${m.portaCliente}`, json = { 'Content-Type': 'application/json' };
+  assert.ok((await m.admin('GET', '/cardapio-online')).rede.includes(base));
+  assert.equal((await fetch(base + '/')).status, 200); assert.equal((await (await fetch(base + '/api/loja')).json()).produtos.length, m.loja.produtos.length);
+  for (const c of ['/app.js', '/api/inicio', '/api/vendas/abertas', '/api/ajustes', '/paginas/caixa.js']) assert.equal((await fetch(base + c)).status, 404, c);
+  const pedir = (i, cab = {}) => fetch(base + '/api/pedidos', { method: 'POST', headers: { ...json, ...cab }, body: JSON.stringify(m.pedido({ telefone: '519222222' + String(10 + i) })) }).then((r) => r.status);
+  assert.equal(await pedir(0, { 'cf-connecting-ip': '203.0.113.7' }), 403); // fingir que vem do Cloudflare não funciona
+  for (let i = 0; i < 20; i++) assert.equal(await pedir(i), 200);
+  assert.equal(await pedir(30), 429);
   await m.s.fechar();
 });
 

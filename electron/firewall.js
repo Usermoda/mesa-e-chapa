@@ -1,7 +1,8 @@
 // =====================================================================
 // FIREWALL
 // O Windows bloqueia quem tenta entrar no computador pela rede. Aqui
-// pedimos licença para os celulares, só na nossa porta e só em rede
+// pedimos licença para os celulares, só nas nossas portas (a do
+// sistema e a seguinte, do cardápio online) e só em rede
 // "Privada". O Windows mostra a pergunta "Deseja permitir?" ao usuário.
 // =====================================================================
 const { powershell, codificar } = require('./powershell');
@@ -10,10 +11,10 @@ const { Aviso } = require('../servidor/util');
 // Se alguém clicou em "Cancelar" na primeira pergunta do Windows, ele criou um
 // bloqueio com o nome do programa. Apagamos os antigos e criamos o certo.
 function comandoRegra(porta) {
-  if (!Number.isInteger(porta) || porta < 1 || porta > 65_535) throw new Error('Porta inválida.');
+  if (!Number.isInteger(porta) || porta < 1 || porta > 65_534) throw new Error('Porta inválida.');
   return `$ErrorActionPreference='Stop'
 Get-NetFirewallRule -DisplayName 'Mesa e Chapa*' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
-New-NetFirewallRule -DisplayName 'Mesa e Chapa (celulares)' -Direction Inbound -Action Allow -Protocol TCP -LocalPort ${porta} -Profile Private`;
+New-NetFirewallRule -DisplayName 'Mesa e Chapa (celulares)' -Direction Inbound -Action Allow -Protocol TCP -LocalPort ${porta},${porta + 1} -Profile Private`;
 }
 
 async function liberarFirewall(porta) {

@@ -76,6 +76,7 @@ const AJUSTES = {
   online_ligado: liga, online_aceitar: liga, online_som: liga, online_buscar: liga, online_minimo: numero('Pedido mínimo', 0, 100_000_000), online_horarios: conferirSemana,
   online_prazo: (v) => prazo(v, 'Prazo da entrega'), online_prazo_buscar: (v) => prazo(v, 'Prazo para buscar'),
   online_whatsapp: (v) => { const p = Formatos.problema('telefone', v); exigir(!p, `WhatsApp: ${p}.`); return Formatos.limpar('telefone', v); },
+  online_chamada: t('Chamada do cartaz', 60, false), online_mensagem: (v) => { const x = v.replace(/[^\P{Cc}\n]/gu, '').trim(); exigir(x.length <= 600, 'Mensagem para o WhatsApp: use até 600 letras.'); return x; },
   fiscal_preparar: liga, fiscal_pedir_cpf: liga, cnpj: (v) => { const p = Formatos.problema('cnpj', v); exigir(!p, `${p}.`); return Formatos.mascara('cnpj', Formatos.limpar('cnpj', v)); }, razao_social: t('Razão social', 120, false), inscricao_estadual: t('Inscrição estadual', 20, false),
   regime_tributario: t('Regime tributário', 40, false), endereco_fiscal: t('Endereço', 200, false), municipio_ibge: fiscal('Código IBGE', /^\d{7}$/), uf: fiscal('UF', /^[A-Z]{2}$/),
   fid_vezes: numero('Pedidos', 2, 1000), fid_dias: numero('Dias sem pedir', 1, 3650), fid_valor: numero('Oferta', 1, 10_000_000), fid_valor_sumido: numero('Oferta', 1, 10_000_000), fid_validade: numero('Validade', 1, 365),
@@ -289,6 +290,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
   const enderecosRede = () => Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === 'IPv4' && !i.internal && !i.address.startsWith('169.254.'))
     .map((i) => i.address).sort((a, b) => Number(b.startsWith('192.168.')) - Number(a.startsWith('192.168.')));
 
+  const enderecosClientes = () => { const p = publico.porta(); return p ? enderecosRede().map((ip) => `http://${ip}:${p}`) : []; }; // o cardápio online no Wi-Fi
   const enderecosCelular = () => { const p = servidor.address()?.port; return p ? enderecosRede().map((ip) => `http://${ip}:${p}`) : []; };
 
   // =================================================================
@@ -625,11 +627,12 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     }],
     // Cardápio online: situação, pausa e o endereço que os clientes usam
     ['GET', '/api/cardapio-online', 2, async () => {
-      const c = banco.config(), { ligado, pausado, aberto, fecha, abre } = online.estado(c), endereco = c.online_endereco;
-      return { ligado, pausado, aberto, fecha, abre, endereco, porta: publico.porta(), problema: publico.problema(), horarios: resumo(lerSemana(c.online_horarios)), qr: endereco ? await QRCode.toDataURL(endereco, { width: 480, margin: 2 }) : '' };
+      const c = banco.config(), { ligado, pausado, aberto, fecha, abre } = online.estado(c), endereco = c.online_endereco, rede = enderecosClientes();
+      return { rede, qr_rede: rede[0] ? await QRCode.toDataURL(rede[0], { width: 320, margin: 2 }) : '', ligado, pausado, aberto, fecha, abre, endereco, porta: publico.porta(), problema: publico.problema(), horarios: resumo(lerSemana(c.online_horarios)), qr: endereco ? await QRCode.toDataURL(endereco, { width: 480, margin: 2 }) : '',
+        qr_cartaz: endereco ? 'data:image/svg+xml;base64,' + Buffer.from(await QRCode.toString(endereco, { type: 'svg', margin: 0 })).toString('base64') : '' }; // desenho que não perde a qualidade em folha grande
     }],
     ['POST', '/api/cardapio-online/pausar', 2, ({ corpo, eu }) => { online.pausar(!!corpo.pausar); vendas.anotar(eu, corpo.pausar ? 'pausou o cardápio online' : 'voltou a receber pedidos online'); return { ok: true }; }],
-    ['POST', '/api/cardapio-online/imprimir', 3, () => { const e = banco.config().online_endereco; exigir(e, 'Ligue o endereço primeiro.'); impressao.cartaz(e); return { ok: true }; }],
+    ['POST', '/api/cardapio-online/imprimir', 3, ({ corpo }) => { const e = banco.config().online_endereco; exigir(e, 'Ligue o endereço primeiro.'); impressao.cartaz(e, texto(corpo.chamada, 'Chamada do cartaz', 60, false)); return { ok: true }; }],
     ['GET', '/api/cardapio-online/reserva', 3, () => { const c = banco.config(); return { codigo: codigoReserva({ nome: c.nome_restaurante, cor: c.cor, whatsapp: c.online_whatsapp, horarios: resumo(lerSemana(c.online_horarios)) }) }; }],
     ['POST', '/api/cardapio-online/endereco', 4, async ({ corpo, eu }) => {
       const endereco = Acesso.enderecoOnline(corpo.endereco), veio = await provaDe(endereco);

@@ -219,8 +219,8 @@ function criarImpressao(banco, avisar, enderecoCelular, fidelidade) {
   const contaEscPos = (v, largura) => paraEscPos(linhasConta(v), { largura, semAcento: banco.config().rede_sem_acento === '1' });
 
   // Papel para deixar no balcão: o QR Code que abre o cardápio online
-  const cartaz = (endereco) => { const cfg = banco.config(); enfileirar('Código do cardápio online', cfg.impressora_caixa, [
-    { t: cfg.nome_restaurante, centro: true, negrito: true, grande: true }, { t: 'Peça pelo celular', centro: true, negrito: true, grande: true }, { t: ' ' },
+  const cartaz = (endereco, chamada) => { const cfg = banco.config(); enfileirar('Código do cardápio online', cfg.impressora_caixa, [
+    { t: cfg.nome_restaurante, centro: true, negrito: true, grande: true }, { t: chamada || 'Peça pelo celular', centro: true, negrito: true, grande: true }, { t: ' ' },
     { desenho: qrCode(endereco, 'M'), mm: 40, pos: 'c' }, { t: endereco.replace('https://', ''), centro: true }], cfg.largura_papel); };
 
   const teste = (impressora, largura) => enfileirar('Teste de impressão', impressora, [

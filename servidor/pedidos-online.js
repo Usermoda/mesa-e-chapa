@@ -169,11 +169,13 @@ function criarPedidosOnline(banco, vendas, fidelidade, taxas, chegou = () => {})
   // ---------- Acompanhar ----------
   // Quem tem o endereço da página vê o pedido. Por isso ela não traz nome, telefone nem endereço.
   const achar = (codigo) => { const o = um('SELECT * FROM pedidos_online WHERE codigo = ?', codigo); exigir(o, 'Não encontramos este pedido.', 404); return o; };
+  // O motoboy confirmou a entrega. No restaurante o pedido continua aberto até o caixa receber o dinheiro, mas para o cliente já acabou.
+  const entregueEm = (vendaId) => um("SELECT resultado_em FROM entregas_motoboy WHERE venda_id = ? AND resultado = 'entregue'", vendaId)?.resultado_em;
   function acompanhar(codigo) {
-    const o = achar(codigo), v = vendas.ler(o.venda_id), cfg = banco.config();
-    const etapa = v.status === 'cancelada' ? 'cancelado' : v.entrega_status, h = (x) => (x || '').slice(11, 16);
+    const o = achar(codigo), v = vendas.ler(o.venda_id), cfg = banco.config(), naPorta = entregueEm(v.id);
+    const etapa = v.status === 'cancelada' ? 'cancelado' : naPorta ? 'entregue' : v.entrega_status, h = (x) => (x || '').slice(11, 16);
     return { codigo, numero: v.id, tipo: v.tipo, etapa, motivo: etapa === 'cancelado' ? v.motivo_cancelamento : '',
-      horas: { novo: h(v.aberta_em), cozinha: h(o.aceito_em), rua: h(o.saiu_em), entregue: h(o.entregue_em) }, previsao: ['novo', 'cancelado', 'entregue'].includes(etapa) ? '' : previsao(o.aceito_em, v.tipo === 'entrega' ? cfg.online_prazo : cfg.online_prazo_buscar),
+      horas: { novo: h(v.aberta_em), cozinha: h(o.aceito_em), rua: h(o.saiu_em), entregue: h(naPorta || o.entregue_em) }, previsao: ['novo', 'cancelado', 'entregue'].includes(etapa) ? '' : previsao(o.aceito_em, v.tipo === 'entrega' ? cfg.online_prazo : cfg.online_prazo_buscar),
       itens: v.itens.filter((i) => !i.cancelado_em).map(({ nome, qtd, preco, detalhes }) => ({ nome, qtd, valor: preco * qtd, detalhes })),
       taxa: v.taxa_entrega, desconto: v.desconto, cupom: v.cupom && { nome: v.cupom.nome, desconto: v.cupom.desconto }, total: v.total, falta: v.falta, pagamento: v.pagamento_previsto, troco_para: v.troco_para };
   }
@@ -238,7 +240,9 @@ function criarPedidosOnline(banco, vendas, fidelidade, taxas, chegou = () => {})
   function esquecer(id) {
     return transacao(() => {
       const minhas = todos('SELECT v.id, v.status, v.cliente_id FROM vendas v JOIN pedidos_online o ON o.venda_id = v.id WHERE o.aparelho_id = ?', id);
-      exigir(!minhas.some((v) => v.status === 'aberta'), 'Você tem um pedido em andamento. Apague depois que ele chegar.', 409);
+      const abertas = minhas.filter((v) => v.status === 'aberta');
+      exigir(!abertas.length || !abertas.every((v) => entregueEm(v.id)), 'O restaurante ainda está fechando a conta do seu último pedido. Tente de novo mais tarde.', 409);
+      exigir(!abertas.length, 'Você tem um pedido em andamento. Apague depois que ele chegar.', 409);
       const nascido = um('SELECT criado_em FROM aparelhos_online WHERE id = ?', id).criado_em;
       const limpar = "UPDATE vendas SET cliente_id = NULL, cliente_nome = '', cliente_telefone = '', endereco = '' WHERE id = ?";
       let ficou = false;

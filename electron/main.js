@@ -105,7 +105,7 @@ function criarJanela() {
   paginas.on('will-redirect', soNosso);
   paginas.on('will-attach-webview', (evento) => evento.preventDefault());
   // Só a conversa do WhatsApp com um cliente sai daqui, e abre no navegador do Windows
-  paginas.setWindowOpenHandler(({ url }) => { if (/^https:\/\/wa\.me\/\d{10,15}(\?text=|$)/.test(url)) shell.openExternal(url).catch(() => {}); return { action: 'deny' }; });
+  paginas.setWindowOpenHandler(({ url }) => { if (/^https:\/\/wa\.me\/(\d{10,15}(\?text=|$)|\?text=)/.test(url)) shell.openExternal(url).catch(() => {}); return { action: 'deny' }; });
   paginas.on('render-process-gone', () => { if (!saindo) janela.reload(); }); // se a tela travar, abre de novo
   if (!app.isPackaged) paginas.on('before-input-event', (_, tecla) => { if (tecla.type === 'keyDown' && tecla.key === 'F12') paginas.toggleDevTools(); });
 

@@ -315,7 +315,15 @@ export const ASSUNTOS = [
         'Digite aqui o endereço que você criou.',
         'Toque em **Testar e ligar**. O programa confere se está tudo certo.',
       ],
-      dica: 'Só o Admin faz esta parte. Depois, toque em **Imprimir o código** para colocar no balcão e nas embalagens. O computador precisa ficar ligado para receber pedidos.',
+      dica: 'Só o Admin faz esta parte. O computador precisa ficar ligado para receber pedidos. O endereço do Wi-Fi, logo abaixo, serve para testar no celular.',
+    }, {
+      titulo: 'Divulgar para os clientes',
+      passos: [
+        'Em **Divulgar o cardápio**, escreva uma chamada curta e toque em **Cartaz em folha A4**, ou em **Na impressora do caixa** para um papel pequeno.',
+        'Confira a mensagem para o WhatsApp. O link entra sozinho no fim.',
+        'Toque em **Abrir no WhatsApp** e escolha para quem mandar.',
+      ],
+      dica: 'Esta parte só aparece depois que o endereço dos clientes está ligado.',
     }],
   },
   {

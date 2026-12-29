@@ -3,13 +3,13 @@
 // É separado do servidor principal de propósito. Aqui só existem as páginas do
 // cliente: caixa, relatórios, ajustes e entrada com senha NÃO existem nesta porta,
 // então um endereço divulgado no Instagram não leva ninguém para dentro do sistema.
-// Só atende este computador: quem traz os clientes é o túnel do Cloudflare.
+// Os clientes chegam pelo túnel do Cloudflare ou pelo Wi-Fi do restaurante.
 // =====================================================================
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const { Aviso, exigir, lerCorpo } = require('./util');
-const { daInternet } = require('./acesso');
+const { daInternet, nesteComputador } = require('./acesso');
 
 const TELAS = path.join(__dirname, '..', 'telas');
 const TIPOS = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.png': 'image/png', '.webp': 'image/webp', '.html': 'text/html; charset=utf-8' };
@@ -19,8 +19,9 @@ const PASTAS = /^\/(?:publico|icones)\/[a-z0-9-]+\.(?:js|css|png|webp)$/i;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 function criarPublico({ banco, online, avisar, prova, ruaNosBairros }) {
-  // Quem é o visitante: o endereço de internet que o Cloudflare informa
-  const ipDe = (req) => String(req.headers['cf-connecting-ip'] || '').slice(0, 45);
+  // Quem é o visitante: pelo túnel, o endereço de internet que o Cloudflare informa; pelo Wi-Fi, o do próprio aparelho.
+  // O que vem do Wi-Fi não pode dizer que é do Cloudflare: senão alguém trocaria de endereço para fugir dos limites.
+  const ipDe = (req) => (nesteComputador(req) ? String(req.headers['cf-connecting-ip'] || '').slice(0, 45) : req.socket.remoteAddress);
   const lerCookie = (req) => /(?:^|;\s*)aparelho=([\w-]{43})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
   const porCookie = (req, res, token, dias = 365) => res.setHeader('Set-Cookie', `aparelho=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${dias * 86400}${daInternet(req) ? '; Secure' : ''}`);
 
@@ -85,7 +86,10 @@ function criarPublico({ banco, online, avisar, prova, ruaNosBairros }) {
     try {
       const url = new URL('http://local' + (req.url.startsWith('/') ? req.url : '/')), metodo = req.method === 'HEAD' ? 'GET' : req.method, caminho = url.pathname;
       if (caminho === '/api/prova' && metodo === 'GET') return responder(200, { prova });
-      if (daInternet(req)) {
+      if (!nesteComputador(req)) {
+        exigir(!req.headers['cf-connecting-ip'], `O túnel precisa ficar neste computador e apontar para http://localhost:${servidor.address().port}.`, 403);
+        online.contar('visita:' + ipDe(req), 600, 60_000, 'Muitos acessos seguidos. Espere um minuto.');
+      } else if (daInternet(req)) {
         res.setHeader('Strict-Transport-Security', 'max-age=31536000');
         exigir(banco.config().online_endereco, 'O cardápio online está desligado.', 403);
         online.contar('visita:' + ipDe(req), 600, 60_000, 'Muitos acessos seguidos. Espere um minuto.');
@@ -120,7 +124,7 @@ function criarPublico({ banco, online, avisar, prova, ruaNosBairros }) {
     // Se a porta estiver ocupada por outro programa, o restaurante continua funcionando: só o cardápio online fica parado
     ouvir: (porta) => new Promise((ok) => {
       servidor.once('error', (e) => { problema = e.code === 'EADDRINUSE' ? `Outro programa está usando a porta ${porta}. Reinicie o computador.` : e.message; console.error('Cardápio online:', e.message); ok(0); });
-      servidor.listen(porta, '127.0.0.1', () => { problema = ''; ok(servidor.address().port); });
+      servidor.listen(porta, '0.0.0.0', () => { problema = ''; ok(servidor.address().port); });
     }),
     fechar: () => new Promise((ok) => { if (!servidor.listening) return ok(); servidor.close(() => ok()); servidor.closeAllConnections(); }),
   };

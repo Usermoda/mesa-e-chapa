@@ -20,13 +20,26 @@ Precisa do túnel do Cloudflare já criado: veja [usar pela internet](internet.m
 3. Em **Service URL**, coloque `http://localhost:8091`.
 4. No programa, como Admin, digite o endereço em **Ajustes > Cardápio online** e toque em **Testar e ligar**. Se ele levar para as telas internas, o programa avisa e não liga.
 
-Depois é só copiar o endereço para o WhatsApp e o Instagram, ou imprimir o código para o balcão e as embalagens.
+## Divulgar
+Com o endereço ligado, **Ajustes > Cardápio online > Divulgar o cardápio** tem:
+- **Cartaz em folha A4:** nome do restaurante, uma chamada curta que você escreve e o código. Imprime pelo computador.
+- **Na impressora do caixa:** o mesmo código em papel pequeno, para o balcão e as embalagens.
+- **Mensagem para o WhatsApp:** um texto pronto, que você pode mudar. O link entra sozinho no fim. Dá para copiar ou abrir direto no WhatsApp.
+
+## Os dois endereços
+| Endereço | Para que serve |
+|---|---|
+| Pela internet, `https://cardapio.seurestaurante.com.br` | É o que você divulga. Abre em qualquer lugar |
+| Pelo Wi-Fi, `http://IP-do-computador:8091` | Testar no celular e atender quem está na loja. Fora do restaurante não abre |
+
+Pelo Wi-Fi também só existe a página do cliente: caixa, ajustes e login não abrem nela. Se o celular não abrir, em **Abrir no celular** toque em **Liberar no Windows**. Quem já tinha liberado os celulares numa versão antiga precisa liberar de novo, por causa da porta nova. O endereço do Wi-Fi não tem o cadeado (https), então use o da internet para divulgar.
 
 ## No dia a dia
 | Situação | O que acontece |
 |---|---|
 | Chega um pedido | O computador toca até alguém aceitar. Nada sai na cozinha antes disso |
 | Aceitar | Imprime na cozinha, cadastra o cliente com o endereço e avisa na página dele |
+| O motoboy confirma a entrega | O cliente já vê **Entregue**. No caixa, o pedido continua aberto até receber o dinheiro |
 | Recusar | O cliente vê o motivo. O estoque e o cupom voltam |
 | Pausar | O cliente vê o cardápio, mas não pede. Volta sozinho na próxima abertura |
 | Fora do horário | O cliente vê quando abre e pode deixar o pedido montado |
