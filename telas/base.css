@@ -116,6 +116,9 @@ dialog[open] { display: flex; flex-direction: column; }
 /* O recado aparece em cima: embaixo ficam os botões principais */
 .recado { position: fixed; inset: .8rem auto auto 50%; margin: 0; border: 0; transform: translateX(-50%); z-index: 99; width: max-content; max-width: calc(100vw - 2rem); background: var(--texto); color: #FFF; padding: .85rem 1.3rem; border-radius: var(--raio); font-weight: 650; box-shadow: 0 8px 30px rgba(10, 20, 15, .3); } .recado.erro { background: var(--vermelho); }
 .com-aviso { height: 100%; display: flex; flex-direction: column; } .com-aviso > :last-child { flex: 1; min-height: 0; }
+/* Faixa fina que avisa da versão nova, sem cobrir nada da tela */
+.faixa-nova { flex: none; display: flex; align-items: center; justify-content: center; gap: .6rem; padding: .3rem .75rem; background: #FFF4D6; color: #4A3500; font-weight: 650; border-bottom: 1px solid #EBD28C; } .faixa-nova small { font-weight: 450; } .faixa-nova .botao { min-height: 2.2rem; padding: .2rem .9rem; font-size: .95rem; }
+@media (max-width: 30rem) { .faixa-nova small { display: none; } }
 .sem-rede { flex: none; background: var(--vermelho); color: #FFF; text-align: center; font-weight: 700; padding: .5rem; }
 @media (prefers-reduced-motion: no-preference) { .botao, .escolha, .lado button { transition: background-color .12s, border-color .12s, filter .12s; } dialog[open] { animation: surge .16s ease-out; } @keyframes surge { from { opacity: 0; transform: translateY(8px); } } }
 /* Foto do produto (telas/comida.js). Sem foto, um desenho sobre um fundo suave */
