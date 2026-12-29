@@ -45,7 +45,7 @@ function situacao(semana, agora = new Date()) {
 
 // Para mostrar na página, juntando os dias iguais:  [{ dias: 'Terça a quinta', horas: '18:00 às 23:00' }]
 function resumo(semana) {
-  const horas = (d) => semana[d].map(([a, b]) => `${a} às ${b}`).join(' e ') || 'Fechado', grupos = [];
+  const horas = (d) => semana[d].map(([a, b]) => (a === b ? 'O dia todo' : `${a} às ${b}`)).join(' e ') || 'Fechado', grupos = [];
   for (const d of [1, 2, 3, 4, 5, 6, 0]) { // começa na segunda
     const ultimo = grupos.at(-1);
     if (ultimo && ultimo.horas === horas(d)) ultimo.lista.push(d); else grupos.push({ horas: horas(d), lista: [d] });

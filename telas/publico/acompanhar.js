@@ -32,7 +32,7 @@ export function Acompanhar({ numero: codigo }) {
       ${p.etapa !== 'cancelado' && html`<ol class="cartao loja-passos">${ordem.map((e, i) => { const feito = i < agora || p.etapa === 'entregue', atual = i === agora && !feito; return html`<li key=${e} class=${feito ? 'feito' : atual ? 'atual' : ''} aria-current=${atual ? 'step' : undefined}><span class="loja-passo">${(feito || atual) && html`<${Icone} nome=${feito ? 'certo' : icones[e]} t="1" />`}</span><span class="cresce">${nomes[e]}</span><span class="suave">${p.horas[e]}</span></li>`; })}</ol>`}
       <div class="cartao coluna" style="gap:.4rem">${p.itens.map((i, k) => html`<${Linha} key=${k} nome=${`${i.qtd} ${i.nome}${i.detalhes ? `, ${i.detalhes}` : ''}`} valor=${i.valor} />`)}
         ${p.taxa > 0 && html`<${Linha} nome="Entrega" valor=${p.taxa} />`}${p.desconto > 0 && html`<${Linha} nome="Desconto" valor=${'- ' + reais(p.desconto)} />`}
-        <${Linha} nome="Total" valor=${p.total} classe="forte loja-soma" /><span class="suave">${p.falta ? `Pagar ${retirada ? 'ao buscar' : 'na entrega'}: ${p.pagamento}${p.troco_para ? `, troco para ${reais(p.troco_para)}` : ''}` : 'Já está pago'}</span></div></div>
+        <${Linha} nome="Total" valor=${p.total} classe="forte loja-soma" /><span class="suave">${p.falta ? `Pagar ${retirada ? 'ao buscar' : 'na entrega'}: ${p.pagamento}${p.troco_para ? `, troco para ${reais(p.troco_para).replace(' ', '\u00a0')}` : ''}` : 'Já está pago'}</span></div></div>
     <div class="tela-pe coluna" style="gap:.5rem"><${WhatsApp} />${p.etapa === 'novo' && html`<button type="button" class="botao perigo largo" onClick=${() => perguntar(true)}>Cancelar o pedido</button>`}</div>
     ${pergunta && html`<${Confirmar} titulo="Cancelar o pedido?" texto="O restaurante ainda não aceitou, então não há nada para pagar." botao="Cancelar o pedido" fechar=${() => perguntar(false)} fazer=${desistir} />`}</div>`;
 }
@@ -40,8 +40,8 @@ export function Acompanhar({ numero: codigo }) {
 // ---------- Meus pedidos e meus dados ----------
 export function MeusPedidos() {
   const { pedidos, dados, mudarDados, limparDados, loja, ir } = usePagina();
-  const [pergunta, perguntar] = useState(false), [ficou, mudarFicou] = useState(false);
-  const apagar = async () => { const r = await pedir('/esquecer', {}); apagarTudo(); limparDados(); mudarFicou(r.ficou); recado('Dados apagados'); };
+  const [pergunta, perguntar] = useState(false), [ficou, mudarFicou] = useState(false), [erro, porErro] = useState('');
+  const apagar = async () => { porErro(''); let r; try { r = await pedir('/esquecer', {}); } catch (e) { return porErro(e.message); } apagarTudo(); limparDados(); mudarFicou(r.ficou); recado('Dados apagados'); };
   const dia = (x) => new Date(x).toLocaleDateString('pt-BR'), vazio = !pedidos.length && !dados.nome && !dados.enderecos.length;
   return html`<div class="tela"><${Topo} titulo="Meus pedidos" volta="" /><div class="tela-meio coluna" style="gap:.9rem">
     ${!pedidos.length && html`<p class="suave">Nenhum pedido feito neste celular ainda.</p>`}
@@ -49,7 +49,7 @@ export function MeusPedidos() {
     ${dados.enderecos.length > 0 && html`<h2>Endereços guardados</h2>${dados.enderecos.map((e, i) => html`<div key=${i} class="cartao linha"><span class="cresce" style="overflow-wrap:anywhere"><b>${e.rua}, ${e.numero}</b><br /><span class="suave">${loja.bairros.find((b) => b.id === e.bairro_id)?.nome || 'Bairro sem entrega'}</span></span><button type="button" class="botao claro" aria-label=${`Apagar ${e.rua}, ${e.numero}`} onClick=${() => mudarDados({ enderecos: dados.enderecos.filter((_, k) => k !== i), atual: 0 })}><${Icone} nome="lixo" t="1.1" /></button></div>`)}`}
     ${ficou && html`<p class="aviso">Apagamos os dados deste celular. O restaurante já tinha um cadastro com o seu telefone. Para apagar esse também, fale com ele.</p>`}
     <p><a href="#privacidade">Como usamos seus dados</a></p></div>
-    ${!vazio && html`<div class="tela-pe"><button type="button" class="botao perigo largo" onClick=${() => perguntar(true)}>Apagar meus dados</button></div>`}
+    ${!vazio && html`<div class="tela-pe coluna">${erro && html`<p class="aviso erro" role="alert">${erro}</p>`}<button type="button" class="botao perigo largo" onClick=${() => perguntar(true)}>Apagar meus dados</button></div>`}
     ${pergunta && html`<${Confirmar} titulo="Apagar meus dados?" texto="Nome, telefone, endereços e a lista de pedidos saem deste celular. No restaurante, seus pedidos ficam sem o seu nome e sem o endereço." botao="Apagar" fechar=${() => perguntar(false)} fazer=${apagar} />`}</div>`;
 }
 

@@ -1,14 +1,20 @@
 // =====================================================================
 // CARDÁPIO DO CLIENTE: a lista de produtos e a tela de um produto
 // =====================================================================
-import { html, useState, useRef, reais, recado, semAcento, Quantidade } from '/base.js';
+import { html, useState, useRef, useEffect, reais, semAcento, Quantidade } from '/base.js';
 import { Icone } from '/icones.js';
 import { Foto } from '/comida.js';
-import { usePagina, opcoesDe, Topo } from '/publico/base.js';
+import { pedir, usePagina, opcoesDe, Topo } from '/publico/base.js';
 
 export function Cardapio({ conta }) {
-  const { loja, ir, pedidos } = usePagina();
+  const { loja, ir, pedidos, mudarPedidos } = usePagina();
   const [busca, mudarBusca] = useState(''), [atual, mudarAtual] = useState(null), meio = useRef();
+  // O último pedido ainda está andando? Confere ao abrir, porque ele pode ter chegado com a página fechada
+  useEffect(() => {
+    const p = pedidos[0]; if (!p?.andando) return;
+    const parou = () => mudarPedidos(pedidos.map((x) => (x === p ? { ...x, andando: false } : x)));
+    pedir('/pedidos/' + p.codigo).then((r) => { if (['entregue', 'cancelado'].includes(r.etapa)) parou(); }, (e) => { if (e.status === 404) parou(); });
+  }, []);
   const procura = semAcento(busca.trim());
   const partes = loja.categorias.map((c) => ({ ...c, produtos: loja.produtos.filter((p) => p.categoria_id === c.id && (!procura || semAcento(`${p.nome} ${p.descricao}`).includes(procura))) })).filter((c) => c.produtos.length);
   const escolhida = partes.some((c) => c.id === atual) ? atual : partes[0]?.id;
@@ -47,12 +53,12 @@ export function Produto({ numero, linha }) {
     const resto = antes ? sacola.filter((x) => x !== antes) : sacola, igual = resto.find((x) => iguais(x, nova));
     // Item igual só aumenta a quantidade. Ao mudar um item, ele continua no mesmo lugar da lista
     mudarSacola(igual ? resto.map((x) => (x === igual ? { ...x, qtd: Math.min(50, x.qtd + qtd) } : x)) : antes ? sacola.map((x) => (x === antes ? nova : x)) : [...sacola, nova]);
-    recado(antes ? 'Pronto' : `${p.nome} no pedido`); ir(volta);
+    ir(volta);
   };
   return html`<div class="tela"><${Topo} titulo=${p.nome} volta=${volta} />
     <div class="tela-meio coluna" style="gap:1rem"><div class=${'loja-foto-grande' + (p.foto ? '' : ' sem')}><${Foto} produto=${p} categoria=${loja.categorias.find((c) => c.id === p.categoria_id)?.nome} /></div>
       <div><div class="total">${reais(p.preco)}</div>${p.descricao && html`<p class="suave">${p.descricao}</p>`}</div>
-      ${lista.length > 0 && html`<div class="cartao" role="group" aria-label="Quer mudar algo?"><h2 style="margin-bottom:.4rem">Quer mudar algo?</h2>${lista.map((o) => html`<label key=${o.id} class="loja-opcao"><input type="checkbox" checked=${opcoes.includes(o.id)} onChange=${(e) => mudarOpcoes(e.target.checked ? [...opcoes, o.id] : opcoes.filter((x) => x !== o.id))} /><span class="cresce">${o.nome}</span><span class="suave valor">${o.preco ? '+ ' + reais(o.preco) : 'Grátis'}</span></label>`)}</div>`}
+      ${lista.length > 0 && html`<div class="cartao" role="group" aria-label="Quer mudar algo?"><h2 style="margin-bottom:.4rem">Quer mudar algo?</h2>${lista.map((o) => html`<label key=${o.id} class="loja-opcao"><input type="checkbox" checked=${opcoes.includes(o.id)} onChange=${(e) => mudarOpcoes(e.target.checked ? [...opcoes, o.id] : opcoes.filter((x) => x !== o.id))} /><span class="cresce">${o.nome}</span><span class="suave valor">${o.preco ? '+ ' + reais(o.preco) : ''}</span></label>`)}</div>`}
       <label class="campo">Algum recado?<input value=${obs} maxlength="80" placeholder="Exemplo: carne bem passada" autocomplete="off" onInput=${(e) => mudarObs(e.target.value)} /></label></div>
     <div class="tela-pe linha"><${Quantidade} valor=${qtd} nome=${p.nome} max=${50} mudar=${(n) => mudarQtd(Math.max(1, n))} /><button type="button" class="botao grande cresce loja-total" onClick=${colocar}><span>${antes ? 'Pronto' : 'Colocar'}</span><span class="valor">${reais((p.preco + extra) * qtd)}</span></button></div></div>`;
 }
