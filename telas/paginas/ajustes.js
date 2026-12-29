@@ -77,7 +77,7 @@ const ESTILO = `
 @media (max-width: 860px) {
   .aj { grid-template-columns: minmax(0, 1fr); } .aj.com-assunto > .aj-menu, .aj.sem-assunto > .aj-corpo { display: none; }
   .aj-menu { border-right: 0; } .aj-assunto { min-height: 3.1rem; } .aj-assunto .aj-seta { display: block; } .aj.sem-assunto .aj-assunto[aria-current] { background: none; color: inherit; font-weight: 600; }
-  .aj-voltar { display: inline-flex; } .aj-corpo > .tela-topo > .botao { flex: 0 1 auto; } .aj-pe .botao { flex: 1; } .aj-barra { padding: 0 .9rem .6rem; } .aj-barra .abas { width: 100%; } .aj-barra .abas button { flex: 1 1 auto; justify-content: center; padding: .3rem .5rem; }
+  .aj-voltar { display: inline-flex; } .aj-corpo > .tela-topo > .botao { flex: 0 1 auto; } .aj-topo-botoes { width: 100%; gap: .5rem; } .aj-topo-botoes .botao { flex: 1 1 0; padding: .3rem .5rem; } .aj-corpo > .tela-topo { flex-wrap: wrap; } .aj-pe .botao { flex: 1; } .aj-barra { padding: 0 .9rem .6rem; } .aj-barra .abas { width: 100%; } .aj-barra .abas button { flex: 1 1 auto; justify-content: center; padding: .3rem .5rem; }
 }`;
 
 // O que a pessoa mudou e ainda não salvou. Fica aqui fora para não se perder ao trocar de tela.

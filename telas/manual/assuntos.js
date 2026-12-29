@@ -295,7 +295,7 @@ export const ASSUNTOS = [
   {
     id: 'cardapio', grupo: 'Para quem cuida', nome: 'Mudar o cardápio', icone: 'cardapio', papel: 'gestor', tela: 'ajustes/cardapio',
     resumo: 'Produtos, preços, fotos e as escolhas do cliente, como "Sem cebola".',
-    busca: 'produto preço foto categoria opção em falta bebida destacar esquecer',
+    busca: 'produto preço foto categoria opção em falta bebida destacar esquecer copiar importar ifood 99 planilha excel',
     partes: [{
       titulo: 'Criar ou mudar um produto', foto: 'cardapio',
       passos: [
@@ -311,6 +311,15 @@ export const ASSUNTOS = [
         'Em **Destacar na entrega?**, escolha **Sim**. As de bebida já vêm ligadas.',
         'Os itens dela saem numa faixa preta na comanda, na tela **Entregas** e no celular do motoboy.',
       ],
+    }, {
+      titulo: 'Copiar o cardápio do iFood, da 99 ou de uma planilha',
+      passos: [
+        'Em **Produtos**, toque em **Copiar cardápio** e escolha de onde ele vem.',
+        'Para o iFood e a 99, o Admin preenche antes os dados de acesso em Ajustes, **Aplicativos**. A planilha não precisa de nada.',
+        'Confira a lista. O que é novo já vem marcado. O que já existe vem desmarcado, para não trocar o seu preço sem querer.',
+        'Toque em Copiar. As fotos chegam logo depois.',
+      ],
+      dica: 'Pizza não é copiada, porque tem tamanho e sabor. Os preços são os do aplicativo: confira antes de vender no balcão.',
     }],
   },
   {
