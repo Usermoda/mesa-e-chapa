@@ -1,64 +1,98 @@
 // =====================================================================
-// DELIVERY: 1. quem pede   2. o que vai pedir   3. confere e envia
+// DELIVERY: 1. quem pede   2. o que vai pedir   3. confere, escolhe o pagamento e envia
+// Em tela larga: à esquerda a pessoa escolhe (cliente ou produtos); à direita fica o
+// pedido inteiro, com o total e o botão sempre à vista. No celular é um passo de cada vez.
 // =====================================================================
 import { html, useState, useEffect, useRef, api, novaChave, useDados, useApp, reais, centavos, telefone, recado, Acao, Campo, CampoDinheiro, Espera } from '/base.js';
+import { Icone } from '/icones.js';
 import { useCarrinho, EscolherItens, ConferirItens } from '/paginas/cardapio.js';
-import { FormEndereco, enderecoEmLinha, soTelefone } from '/paginas/clientes.js';
+import { useBuscaClientes, CampoBusca, ListaClientes, JanelaCadastro, enderecoEmLinha, pareceTelefone, soTelefone } from '/paginas/clientes.js';
 
 const ESTILO = `
-.delivery-colunas { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; }
-.delivery-colunas > section { flex: 1 1 18rem; min-width: 0; }
-.delivery-colunas > .delivery-itens { flex-grow: 2; }
-.delivery-opcoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr)); gap: .5rem; }
-.delivery-endereco { text-align: left; line-height: 1.3; padding: .7rem 1rem; overflow-wrap: anywhere; } .delivery-endereco span { font-weight: 400; }
-.delivery-achou { background: #D5EEE1; border-radius: var(--raio); padding: .8rem 1rem; overflow-wrap: anywhere; }
-.delivery-confere .cartao { padding: 0 0 .8rem; border-radius: 0; border-bottom: 1px solid #D5DBD8; }
-.delivery-taxa { background: #E3ECF8; border-radius: var(--raio); padding: .8rem 1rem; }
-@media (max-width: 700px) { .delivery-colunas > section { flex-basis: 100%; } }`;
+.delivery { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) clamp(20rem, 33vw, 27rem); grid-template-rows: auto minmax(0, 1fr); }
+.delivery-passos { grid-column: 1; } .delivery-escolher { grid-column: 1; min-height: 0; } .delivery-produtos { overflow: hidden; padding-bottom: 0; }
+.delivery-pedido { grid-column: 2; grid-row: 1 / 3; background: #FFF; border-left: 1px solid var(--fio); min-height: 0; }
+.delivery-pedido > .tela-topo { border-bottom: 1px solid var(--fio); min-height: 4.2rem; flex-wrap: nowrap; } .delivery-pedido > .tela-meio { padding-top: .8rem; } .delivery-pedido > .tela-pe { box-shadow: 0 -6px 18px rgba(16, 32, 24, .05); }
+.delivery-bloco { padding-bottom: .9rem; margin-bottom: .9rem; border-bottom: 1px solid var(--fio); } .delivery-bloco:last-child { border-bottom: 0; margin-bottom: 0; }
+.delivery-bloco.falta { outline: 3px solid var(--amarelo); outline-offset: 5px; border-radius: 6px; border-color: transparent; }
+.delivery-opcoes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; } .delivery-opcoes .escolha { min-height: 48px; padding: .35rem .4rem; overflow-wrap: anywhere; display: flex; align-items: center; justify-content: center; gap: .45rem; line-height: 1.15; }
+.delivery-quem { background: var(--fundo); border-radius: 14px; padding: .3rem .8rem; } .delivery-quem > div { display: flex; align-items: center; gap: .7rem; padding: .5rem 0; overflow-wrap: anywhere; line-height: 1.25; } .delivery-quem > div + div { border-top: 1px solid var(--linha); }
+.delivery-quem .botao { min-height: 2.6rem; padding: .3rem .8rem; }
+.delivery-endereco { text-align: left; line-height: 1.3; padding: .6rem .9rem; overflow-wrap: anywhere; } .delivery-endereco span { font-weight: 450; }
+.delivery-taxa { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; color: var(--suave); font-size: .95rem; }
+.delivery-total { display: flex; justify-content: space-between; align-items: baseline; gap: .8rem; margin: .1rem 0 .6rem; } .delivery-total .valor { font-size: 2.1rem; line-height: 1; font-weight: 780; letter-spacing: -.03em; }
+@media (max-height: 620px) { .delivery-total { margin-bottom: .4rem; } .delivery-total .valor { font-size: 1.7rem; } .delivery .tela-topo { padding: .55rem 1rem .5rem; min-height: 0; } .delivery .tela-pe { padding: .55rem 1rem; } .delivery .tela-pe .grande { min-height: 48px; } }
+@media (max-width: 760px) { .delivery { grid-template-columns: minmax(0, 1fr); } .delivery-pedido { grid-column: 1; grid-row: 2; border-left: 0; }
+  .delivery-passos h1 { display: none; } .delivery-passos .abas { display: flex; width: 100%; } .delivery-passos .abas button { flex: 1 1 auto; justify-content: center; padding: .3rem .4rem; } }`;
+
+// Diz se a tela é de celular (a mesma medida usada no estilo acima)
+function useTelaPequena() {
+  const [regra] = useState(() => matchMedia('(max-width: 760px)'));
+  const [sim, mudar] = useState(regra.matches);
+  useEffect(() => { const ver = () => mudar(regra.matches); regra.addEventListener('change', ver); return () => regra.removeEventListener('change', ver); }, []);
+  return sim;
+}
 
 export function Delivery() {
   const { ir } = useApp();
   const { dados: cardapio, erro } = useDados('/cardapio');
   const [enviado, mudarEnviado] = useState(null); // a venda que acabou de ser enviada
+  const [vez, mudarVez] = useState(0);            // muda o número para começar um pedido limpo
   if (!cardapio) return html`<${Espera} erro=${erro} />`;
-  if (enviado) return html`<div class="cartao coluna centro" style="max-width:30rem;margin:0 auto;gap:1.2rem" role="status">
-    <h1 style="font-size:1.9rem">Pedido enviado!</h1><p style="font-size:1.15rem">Pedido ${enviado.id}. A cozinha já recebeu.</p><p class="total">${reais(enviado.total)}</p>
+  if (enviado) return html`<div class="tela"><div class="tela-meio" style="display:grid;padding-top:1.2rem"><div class="cartao coluna" style="width:min(30rem,100%);margin:auto;padding:1.6rem;gap:1rem;text-align:center;align-items:center" role="status">
+    <span style="display:grid;place-items:center;width:4rem;height:4rem;border-radius:50%;background:var(--cor-clara);color:var(--cor-escura)"><${Icone} nome="certo" t="2.2" /></span>
+    <h1>Pedido enviado!</h1><p>Pedido ${enviado.id}. A cozinha já recebeu.</p><p class="total">${reais(enviado.total)}</p>
     <button type="button" class="botao grande largo" onClick=${() => mudarEnviado(null)}>Fazer outro pedido</button>
-    <button type="button" class="botao claro grande largo" onClick=${() => ir('entregas')}>Ver as entregas</button></div>`;
-  return html`<${Pedido} cardapio=${cardapio} pronto=${mudarEnviado} />`;
+    <button type="button" class="botao claro grande largo" onClick=${() => ir('entregas')}><${Icone} nome="moto" />Ver as entregas</button></div></div></div>`;
+  return html`<${Pedido} key=${vez} cardapio=${cardapio} pronto=${mudarEnviado} limpar=${() => mudarVez(vez + 1)} />`;
 }
 
-function Pedido({ cardapio, pronto }) {
-  const carrinho = useCarrinho();
+function Pedido({ cardapio, pronto, limpar }) {
+  const pequena = useTelaPequena();
+  const carrinho = useCarrinho(), busca = useBuscaClientes();
+  const [passo, mudarPasso] = useState('cliente');  // 'cliente' | 'itens' | 'conferir' (este só no celular)
+  const [trocando, trocar] = useState(false);       // tocou em "Trocar": mostra a lista de novo
+  const [clienteId, mudarCliente] = useState(null);
   const [tipo, mudarTipo] = useState('entrega');
-  const [fone, mudarFone] = useState('');
-  const [procurar, mudarProcurar] = useState(''); // telefone completo, pronto para procurar
-  const [endId, mudarEndId] = useState(null);     // endereço escolhido, ou 'novo'
+  const [endId, mudarEndId] = useState(null);       // endereço escolhido
+  const [outroEnd, verEnderecos] = useState(false); // mostra os endereços do cliente para trocar
+  const [janela, abrir] = useState('');             // 'cliente' | 'endereco'
   const [formaId, mudarForma] = useState(null);
   const [troco, mudarTroco] = useState('');
   const [recadoCozinha, mudarRecado] = useState('');
+  const [chamado, chamar] = useState('');           // parte que o botão principal mostrou que falta
   const envio = useRef({ conteudo: '', chave: '' });
+  const partes = useRef({});                        // lugar de cada parte na tela, para rolar até ela
 
-  // ---------- 1. Procura o cliente quando o telefone está completo ----------
-  // Celular tem 11 números (o terceiro é 9) e telefone fixo tem 10
-  const num = soTelefone(fone), completo = num.length === 11 || (num.length === 10 && num[2] !== '9');
-  useEffect(() => { mudarEndId(null); if (!completo) { mudarProcurar(''); return; } const t = setTimeout(() => mudarProcurar(num), 300); return () => clearTimeout(t); }, [num]);
-  const { dados: achado, erro: erroCliente, recarregar } = useDados(completo && procurar === num ? '/clientes?telefone=1&q=' + num : null);
-  const cliente = achado || null, novo = achado === null;
-
-  // Se só existe um endereço, ele já vem escolhido
+  // ---------- 1. Quem pede e onde entrega ----------
+  const { dados: cliente, erro: erroCliente, recarregar } = useDados(clienteId ? '/clientes/' + clienteId : null);
   const enderecos = cliente?.enderecos || [];
-  const endereco = tipo === 'entrega' ? enderecos.find((e) => e.id === endId) || (endId === null && enderecos.length === 1 ? enderecos[0] : null) : null;
-  const pedirEndereco = cliente && tipo === 'entrega' && (endId === 'novo' || !enderecos.length);
-
-  const salvarEndereco = async (e) => { const c = await api(`/clientes/${cliente.id}/enderecos`, e); await recarregar(); mudarEndId(c.endereco_id); };
+  // Se só existe um endereço, ele já vem escolhido
+  const endereco = tipo === 'entrega' ? enderecos.find((e) => e.id === endId) || (enderecos.length === 1 ? enderecos[0] : null) : null;
+  const escolherCliente = (id, enderecoId = null) => {
+    if (id !== clienteId) { mudarCliente(id); mudarEndId(enderecoId); }
+    trocar(false); verEnderecos(false); abrir('');
+    if (!pequena) mudarPasso('itens'); // no celular, primeiro mostra o cliente e o endereço
+  };
+  const salvarCliente = async (d) => { const c = await api('/clientes', d); escolherCliente(c.id); };
+  const salvarEndereco = async (d) => { const c = await api(`/clientes/${clienteId}/enderecos`, d.endereco); await recarregar(); mudarEndId(c.endereco_id); verEnderecos(false); abrir(''); };
+  const verLista = () => { mudarPasso('cliente'); trocar(true); };
 
   // ---------- 3. Contas e envio ----------
   const taxa = endereco?.taxa ?? 0, total = carrinho.total + taxa;
   const forma = cardapio.formas.find((f) => f.id === formaId);
   const trocoPara = forma?.tipo === 'dinheiro' && troco.trim() ? centavos(troco) : 0;
   const erroTroco = trocoPara === null ? 'Digite o valor assim: 100,00' : trocoPara && trocoPara < total ? `Precisa ser ${reais(total)} ou mais.` : '';
-  const falta = !cliente ? 'Falta o cliente' : tipo === 'entrega' && !endereco ? 'Falta o endereço' : !carrinho.quantidade ? 'Escolha os itens' : !forma ? 'Escolha o pagamento' : erroTroco ? 'Confira o troco' : '';
+  // A primeira coisa que falta. O botão principal diz o que é e leva até lá.
+  const falta = !clienteId || erroCliente ? ['cliente', 'Escolher o cliente'] : !cliente ? ['espera', 'Aguarde...'] : tipo === 'entrega' && !endereco ? ['endereco', enderecos.length ? 'Escolher o endereço' : 'Colocar o endereço']
+    : !carrinho.quantidade ? ['itens', 'Escolher os itens'] : !forma ? ['pagamento', 'Escolher o pagamento'] : erroTroco ? ['pagamento', 'Corrigir o troco'] : null;
+  const irAoQueFalta = () => {
+    const [parte] = falta; chamar(parte);
+    if (parte === 'cliente') { verLista(); setTimeout(() => partes.current.tela?.querySelector('.procurar input')?.focus(), 50); }
+    else if (parte === 'itens') mudarPasso('itens');
+    else if (parte === 'endereco' && !enderecos.length) abrir('endereco');
+    else partes.current[parte === 'endereco' ? 'quem' : parte]?.scrollIntoView({ block: 'nearest' });
+  };
 
   const enviar = async () => {
     const pedido = { tipo, cliente_id: cliente.id, ...(endereco ? { endereco_id: endereco.id } : {}), forma_id: forma.id, troco_para: trocoPara, recado: recadoCozinha, itens: carrinho.paraEnviar() };
@@ -67,41 +101,63 @@ function Pedido({ cardapio, pronto }) {
     if (envio.current.conteudo !== conteudo) envio.current = { conteudo, chave: novaChave() };
     const venda = await api('/vendas', { chave: envio.current.chave, ...pedido });
     recado('Pedido enviado.'); // toma o lugar de um aviso de erro que ainda esteja na tela
-    pronto(venda);
+    limpar(); pronto(venda);
   };
 
-  return html`<div class="delivery-colunas"><style>${ESTILO}</style>
-    <section class="cartao coluna"><h1>1. Quem está pedindo?</h1>
-      <${Campo} nome="Telefone com DDD" type="tel" valor=${fone} mudar=${mudarFone} placeholder="51 90000-0000" autocomplete="off" />
-      <div class="delivery-opcoes" role="group" aria-label="Entrega ou retirada">${[['entrega', 'Entregar'], ['retirada', 'Vem buscar']].map(([v, t]) => html`<button type="button" class="escolha" aria-pressed=${tipo === v} onClick=${() => mudarTipo(v)}>${t}</button>`)}</div>
-      ${erroCliente && html`<p class="aviso erro" role="alert">${erroCliente}</p><${Acao} classe="claro" fazer=${recarregar}>Procurar de novo<//>`}
-      ${completo && achado === undefined && !erroCliente && html`<p class="suave" role="status">Procurando...</p>`}
-      ${cliente && html`<div class="delivery-achou" role="status"><div class="forte" style="font-size:1.2rem">${cliente.nome}</div>${telefone(cliente.telefone)}</div>`}
-      ${cliente && tipo === 'entrega' && enderecos.length > 0 && html`<h2>Entregar onde?</h2>
-        ${enderecos.map((e) => html`<button key=${e.id} type="button" class="escolha delivery-endereco" aria-pressed=${endereco?.id === e.id} onClick=${() => mudarEndId(e.id)}>${e.apelido}<br /><span>${enderecoEmLinha(e)}</span></button>`)}
-        <button type="button" class="escolha delivery-endereco" aria-pressed=${endId === 'novo'} onClick=${() => mudarEndId('novo')}>Outro endereço</button>`}
-      ${pedirEndereco && html`<${FormEndereco} key=${'endereco' + cliente.id} salvar=${salvarEndereco} />`}
-      ${novo && html`<${ClienteNovo} key=${num} numero=${num} tipo=${tipo} salvo=${recarregar} />`}
-    </section>
-    <section class="coluna delivery-itens"><h2 style="font-size:1.6rem">2. O que vai pedir?</h2><${EscolherItens} cardapio=${cardapio} carrinho=${carrinho} /></section>
-    <section class="cartao coluna"><h2 style="font-size:1.6rem">3. Confira e envie</h2>
-      ${carrinho.quantidade ? html`<div class="delivery-confere"><${ConferirItens} cardapio=${cardapio} carrinho=${carrinho} /></div>` : html`<p class="suave">Nenhum item ainda.</p>`}
-      <${Campo} nome="Recado para a cozinha" valor=${recadoCozinha} mudar=${mudarRecado} maxlength="200" placeholder="Se precisar" autocomplete="off" />
-      <div class="delivery-taxa linha entre"><span><b>${tipo === 'entrega' ? 'Taxa de entrega' : 'Vem buscar'}</b><br />${tipo === 'entrega' ? endereco?.bairro || 'Falta o endereço' : 'Sem taxa'}</span><b class="valor" style="font-size:1.2rem">${tipo === 'entrega' && !endereco ? '--' : reais(taxa)}</b></div>
-      <h3>Como vai pagar?</h3>
-      <div class="delivery-opcoes" role="group" aria-label="Como vai pagar">${cardapio.formas.map((f) => html`<button key=${f.id} type="button" class="escolha" aria-pressed=${f.id === formaId} onClick=${() => mudarForma(f.id)}>${f.nome}</button>`)}</div>
-      ${forma?.tipo === 'dinheiro' && html`<${CampoDinheiro} nome="Troco para quanto?" ajuda="Deixe vazio se não precisa de troco" valor=${troco} mudar=${mudarTroco} aria-invalid=${!!erroTroco} />${erroTroco && html`<p class="aviso erro" role="alert">${erroTroco}</p>`}`}
-      <div class="linha entre quebra" style="gap:0 .8rem;border-top:2px solid #C9D2CD;padding-top:.8rem"><span class="forte" style="font-size:1.2rem">Total</span><span class="total valor" style="font-size:2rem">${reais(total)}</span></div>
-      <${Acao} classe="grande largo" disabled=${!!falta} fazer=${enviar}>${falta || 'Enviar para a cozinha'}<//>
-    </section></div>`;
-}
+  // ---------- O que aparece agora ----------
+  const naLista = passo === 'cliente' && (!pequena || !clienteId || trocando);
+  const naEsquerda = !pequena || naLista || passo === 'itens', naDireita = !pequena || !naEsquerda;
+  const soQuem = pequena && passo === 'cliente'; // primeiro passo do celular, com o cliente já escolhido
+  const pendente = soQuem && falta?.[0] === 'pagamento' ? null : falta; // o pagamento só aparece no passo Conferir
+  const abas = [['cliente', 'Cliente'], ['itens', 'Itens'], ...(pequena ? [['conferir', 'Conferir']] : [])];
+  const abaAtual = !pequena && passo === 'conferir' ? 'itens' : passo;
+  const botaoNovo = html`<button type="button" class=${'botao ' + (busca.ninguem ? '' : 'claro') + (pequena ? ' grande largo' : '')} onClick=${() => abrir('cliente')}><${Icone} nome="novo-cliente" t="1.15" />Cliente novo</button>`;
+  // Quem procurou um telefone ou um nome sem cadastro não precisa digitar de novo
+  const digitado = busca.texto.trim(), pessoa = !busca.ninguem ? { nome: '', telefone: '' } : pareceTelefone(digitado) ? { nome: '', telefone: telefone(soTelefone(digitado)) } : { nome: digitado, telefone: '' };
 
-// Telefone que ainda não tem cadastro: nome e, se for entrega, o endereço
-function ClienteNovo({ numero, tipo, salvo }) {
-  const [nome, mudarNome] = useState('');
-  const salvar = async (endereco) => { await api('/clientes', { nome, telefone: numero, ...(endereco ? { endereco } : {}) }); await salvo(); };
-  const campoNome = html`<${Campo} nome="Nome do cliente" valor=${nome} mudar=${mudarNome} maxlength="80" autocomplete="off" />`;
-  return html`<p class="aviso" role="status">Cliente novo. Preencha uma vez e fica salvo.</p>
-    ${tipo === 'entrega' ? html`<${FormEndereco} antes=${campoNome} impede=${nome.trim() ? '' : 'Falta o nome'} botao="Salvar cliente" salvar=${salvar} />`
-      : html`${campoNome}<${Acao} classe="grande largo" disabled=${!nome.trim()} fazer=${() => salvar()}>${nome.trim() ? 'Salvar cliente' : 'Falta o nome'}<//>`}`;
+  const quem = html`<div class=${'coluna delivery-bloco' + (falta?.[0] === 'endereco' && chamado === 'endereco' ? ' falta' : '')} ref=${(x) => { partes.current.quem = x; }}>
+    <div class="delivery-opcoes" role="group" aria-label="Entrega ou retirada">${[['entrega', 'Entregar', 'moto'], ['retirada', 'Vem buscar', 'sacola']].map(([v, t, i]) => html`<button key=${v} type="button" class="escolha" aria-pressed=${tipo === v} onClick=${() => mudarTipo(v)}><${Icone} nome=${i} t="1.2" />${t}</button>`)}</div>
+    <div class="delivery-quem">
+      <div><${Icone} nome="pessoa" />${cliente ? html`<span class="cresce"><b>${cliente.nome}</b><br /><span class="valor">${telefone(cliente.telefone)}</span></span>` : html`<span class="cresce suave">${erroCliente || (clienteId ? 'Carregando...' : 'Nenhum cliente escolhido')}</span>`}
+        ${clienteId && html`<button type="button" class="botao claro" aria-label="Trocar o cliente" onClick=${verLista}>Trocar</button>`}</div>
+      ${endereco && html`<div><${Icone} nome="lugar" /><span class="cresce"><b>${endereco.apelido}</b><br />${enderecoEmLinha(endereco)}${endereco.referencia && html`<br /><span class="suave">${endereco.referencia}</span>`}</span>
+        ${!outroEnd && html`<button type="button" class="botao claro" aria-label="Mudar o endereço" onClick=${() => verEnderecos(true)}>Mudar</button>`}</div>`}
+    </div>
+    ${cliente && tipo === 'entrega' && (!endereco || outroEnd) && html`<h3>${enderecos.length ? 'Entregar onde?' : 'Falta o endereço da entrega'}</h3>
+      ${enderecos.map((e) => html`<button key=${e.id} type="button" class="escolha delivery-endereco" aria-pressed=${endereco?.id === e.id} onClick=${() => { mudarEndId(e.id); verEnderecos(false); }}>${e.apelido}<br /><span>${enderecoEmLinha(e)}</span></button>`)}
+      <button type="button" class="botao claro" onClick=${() => abrir('endereco')}><${Icone} nome="mais" t="1.15" />Endereço novo</button>`}
+  </div>`;
+
+  return html`<div class="delivery" ref=${(x) => { partes.current.tela = x; }}><style>${ESTILO}</style>
+    <div class="tela-topo delivery-passos"><h1>Delivery</h1><div class="abas" role="group" aria-label="Passos do pedido">${abas.map(([id, nome]) => html`<button key=${id} type="button" aria-pressed=${id === abaAtual} onClick=${() => { mudarPasso(id); trocar(false); }}>${nome}${id === 'itens' && carrinho.quantidade > 0 && html`<span class="bolha">${carrinho.quantidade}</span>`}</button>`)}</div></div>
+
+    ${naEsquerda && (naLista ? html`<section class="tela delivery-escolher" key="lista" aria-label="Escolher o cliente">
+        <div class="tela-topo" style="padding-top:0"><h2 style="flex:1 0 100%">Quem está pedindo?</h2><${CampoBusca} busca=${busca} />${!pequena && botaoNovo}</div>
+        <div class="tela-meio"><${ListaClientes} busca=${busca} escolhido=${clienteId} escolher=${escolherCliente} /></div>
+        ${pequena && html`<div class="tela-pe">${botaoNovo}</div>`}</section>`
+      : html`<section class="tela delivery-escolher" key="itens" aria-label="Escolher os itens">
+        <div class="tela-meio delivery-produtos"><${EscolherItens} cardapio=${cardapio} carrinho=${carrinho} /></div>
+        ${pequena && html`<div class="tela-pe"><button type="button" class="botao grande largo" disabled=${!carrinho.quantidade} onClick=${() => mudarPasso('conferir')}>${carrinho.quantidade ? html`Conferir o pedido<span class="valor">${reais(carrinho.total)}</span>` : 'Toque nos produtos'}</button></div>`}</section>`)}
+
+    ${naDireita && html`<section class="tela delivery-pedido" key="pedido" aria-label="Pedido">
+      ${!pequena && html`<div class="tela-topo"><h2 class="cresce">Pedido novo</h2>${(clienteId || carrinho.quantidade > 0) && html`<button type="button" class="botao claro" onClick=${limpar}><${Icone} nome="lixo" t="1.1" />Limpar</button>`}</div>`}
+      <div class="tela-meio">${quem}
+        ${!soQuem && html`<div class="delivery-bloco">${carrinho.quantidade ? html`<${ConferirItens} cardapio=${cardapio} carrinho=${carrinho} />
+              <div style="padding-top:.6rem"><${Campo} nome="Recado para a cozinha" valor=${recadoCozinha} mudar=${mudarRecado} maxlength="200" placeholder="Só se precisar" autocomplete="off" /></div>`
+            : html`<p class="suave" style="text-align:center;padding:.8rem 0">Nenhum item ainda.</p>`}</div>
+          <div class=${'coluna delivery-bloco' + (falta?.[0] === 'pagamento' && chamado === 'pagamento' ? ' falta' : '')} ref=${(x) => { partes.current.pagamento = x; }}><h3>Como vai pagar?</h3>
+            <div class="delivery-opcoes" role="group" aria-label="Como vai pagar">${cardapio.formas.map((f) => html`<button key=${f.id} type="button" class="escolha" aria-pressed=${f.id === formaId} onClick=${() => { mudarForma(f.id); setTimeout(() => partes.current.pagamento?.scrollIntoView({ block: 'nearest' }), 50); }}><${Icone} nome=${{ dinheiro: 'dinheiro', pix: 'pix' }[f.tipo] || 'cartao'} t="1.2" />${f.nome}</button>`)}</div>
+            ${forma?.tipo === 'dinheiro' && html`<${CampoDinheiro} nome="Troco para quanto?" ajuda="Deixe vazio se não precisa de troco" valor=${troco} mudar=${mudarTroco} aria-invalid=${!!erroTroco} />${erroTroco && html`<p class="aviso erro" role="alert">${erroTroco}</p>`}`}</div>`}
+      </div>
+      <div class="tela-pe">
+        ${!soQuem && html`<div class="delivery-taxa"><span>Itens <span class="valor">${reais(carrinho.total)}</span></span><span>${tipo === 'retirada' ? 'Vem buscar, sem taxa' : endereco ? html`Taxa de entrega <span class="valor">${reais(taxa)}</span>` : 'Taxa: falta o endereço'}</span></div>
+          <div class="delivery-total"><span class="forte">Total</span><span class="valor">${reais(total)}</span></div>`}
+        ${pendente ? html`<button type="button" class="botao grande largo" disabled=${pendente[0] === 'espera'} onClick=${irAoQueFalta}>${pendente[1]}</button>`
+          : soQuem ? html`<button type="button" class="botao grande largo" onClick=${() => mudarPasso('conferir')}>Conferir o pedido</button>`
+          : html`<${Acao} classe="grande largo" fazer=${enviar}>Enviar para a cozinha<//>`}</div>
+    </section>`}
+
+    ${janela === 'cliente' && html`<${JanelaCadastro} titulo="Cliente novo" pessoa=${pessoa} comEndereco=${tipo === 'entrega'} botao="Salvar cliente" salvar=${salvarCliente} fechar=${() => abrir('')} />`}
+    ${janela === 'endereco' && html`<${JanelaCadastro} titulo="Endereço novo" comEndereco botao="Salvar este endereço" salvar=${salvarEndereco} fechar=${() => abrir('')} />`}
+  </div>`;
 }

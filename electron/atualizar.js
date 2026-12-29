@@ -1,7 +1,8 @@
 // =====================================================================
 // ATUALIZAÇÃO
 // Procura versão nova nas "Releases" do GitHub, baixa sozinha e instala
-// quando o programa é fechado. Nunca reinicia no meio do uso.
+// quando o restaurante está parado (veja main.js) ou quando a pessoa toca
+// em "Atualizar agora". Nunca reinicia no meio do uso.
 // O endereço do GitHub fica no package.json, em build > publish.
 // =====================================================================
 const { app } = require('electron');
@@ -16,7 +17,7 @@ function criarAtualizacao(quandoPronta) {
 
   const { autoUpdater } = require('electron-updater');
   autoUpdater.autoDownload = true;
-  autoUpdater.autoInstallOnAppQuit = true; // instala ao fechar
+  autoUpdater.autoInstallOnAppQuit = true; // se o programa for desligado, aproveita
   autoUpdater.logger = null;
   estado.texto = 'Ainda não procurei atualização.';
   autoUpdater.on('checking-for-update', () => { estado.texto = 'Procurando atualização...'; });
@@ -25,7 +26,7 @@ function criarAtualizacao(quandoPronta) {
   autoUpdater.on('download-progress', (p) => { estado.texto = `Baixando a versão nova: ${Math.round(p.percent)}%`; });
   autoUpdater.on('update-downloaded', (v) => {
     estado.pronta = true;
-    estado.texto = `A versão ${v.version} está pronta. Ela será instalada quando você fechar o programa.`;
+    estado.texto = `A versão ${v.version} está pronta. Ela entra sozinha quando o caixa estiver fechado e o computador parado.`;
     quandoPronta();
   });
   // Sem internet não é problema: só anotamos e tentamos mais tarde

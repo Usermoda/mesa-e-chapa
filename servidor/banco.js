@@ -155,6 +155,15 @@ const MIGRACOES = [
   CREATE TABLE registro (
     id INTEGER PRIMARY KEY, em TEXT NOT NULL, funcionario_id INTEGER, acao TEXT NOT NULL, detalhe TEXT NOT NULL DEFAULT '');
   `,
+  // Versão 0.2: opção que vale só para um produto, e foto do produto
+  `
+  -- produto_id vazio = a opção vale para a categoria inteira
+  ALTER TABLE opcoes ADD COLUMN produto_id INTEGER REFERENCES produtos(id);
+  -- "foto" guarda só um código que muda quando a imagem muda. A imagem fica em outra tabela,
+  -- para a lista de produtos continuar leve.
+  ALTER TABLE produtos ADD COLUMN foto TEXT NOT NULL DEFAULT '';
+  CREATE TABLE produto_fotos (produto_id INTEGER PRIMARY KEY REFERENCES produtos(id), tipo TEXT NOT NULL, imagem BLOB NOT NULL);
+  `,
 ];
 
 // Valores usados enquanto a pessoa não personaliza

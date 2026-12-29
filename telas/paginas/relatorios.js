@@ -2,10 +2,21 @@
 // RELATÓRIOS: quanto vendeu, o que mais saiu e como o caixa fechou
 // =====================================================================
 import { html, useState, useDados, useApp, api, recado, reais, dataHora, hoje, Campo, Confirmar, Janela, Espera } from '/base.js';
+import { Icone } from '/icones.js';
 
-const ESTILO = `.rel-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; align-items: start; }
-.rel-linha { display: flex; align-items: center; justify-content: space-between; gap: .3rem 1rem; flex-wrap: wrap; border-bottom: 1px solid #D5DBD8; padding: .6rem 0; } .rel-linha > :first-child { overflow-wrap: anywhere; min-width: 0; }
-.rel-barra { height: .8rem; border-radius: 99px; background: #E3E9E6; overflow: hidden; margin-top: .25rem; } .rel-barra div { height: 100%; background: var(--texto); border-radius: 99px; }`;
+// Tela grande: três colunas que ocupam a altura toda, e cada lista rola por dentro.
+// Telas menores: os cartões ficam um embaixo do outro e só o meio rola.
+const ESTILO = `
+.rel-periodo { display: flex; gap: .5rem; overflow-x: auto; padding: 2px; scrollbar-width: none; } .rel-periodo .escolha { flex: none; }
+.rel-numeros { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(46%, 7.6rem), 1fr)); gap: .7rem; flex: none; } .rel-numeros > div { padding: .7rem .9rem; } .rel-numeros .valor { font-size: 1.35rem; font-weight: 750; line-height: 1.15; letter-spacing: -.02em; } .rel-numeros .total { font-size: 2rem; } .rel-numeros .suave { font-size: .92rem; }
+.rel-numeros .rel-principal { grid-column: span 2; } .letra-enorme .rel-numeros .rel-principal { grid-column: 1 / -1; }
+.rel-corpo { display: flex; flex-direction: column; gap: .8rem; } .rel-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: .8rem; align-items: start; } .rel-coluna { display: flex; flex-direction: column; gap: .8rem; min-width: 0; }
+.rel-linha { display: flex; align-items: center; justify-content: space-between; gap: .3rem 1rem; flex-wrap: wrap; border-bottom: 1px solid var(--fio); padding: .55rem 0; } .rel-linha > :first-child { overflow-wrap: anywhere; min-width: 0; } .rel-linha:last-child { border-bottom: 0; }
+.rel-item { padding: .45rem 0; } .rel-barra { height: .6rem; margin-top: .3rem; } .rel-barra div { height: 100%; min-width: 3px; background: var(--cor); border-radius: 0 4px 4px 0; }
+@media (min-width: 1181px) and (min-height: 621px) {
+  html:not(.letra-enorme) .rel-corpo { height: 100%; } html:not(.letra-enorme) .rel-grade { flex: 1; min-height: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  html:not(.letra-enorme) .rel-coluna { min-height: 0; overflow-y: auto; } html:not(.letra-enorme) .rel-coluna > .cartao { flex: none; } html:not(.letra-enorme) .rel-coluna > .rel-cheio { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; } html:not(.letra-enorme) .rel-cheio .rel-lista { min-height: 0; overflow-y: auto; padding-right: .3rem; } }
+@media (max-width: 760px) { .rel-periodo { order: 2; flex-basis: 100%; } .rel-datas { order: 3; } .rel-numeros > div { padding: .6rem .8rem; } .rel-numeros .valor { font-size: 1.2rem; } .rel-numeros .total { font-size: 1.8rem; } }`;
 
 const DIA = (s) => `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}`;
 // Conta dias para trás a partir de hoje, no formato 2026-12-28
@@ -14,6 +25,9 @@ const PERIODOS = [['hoje', 'Hoje', () => [hoje(), hoje()]], ['ontem', 'Ontem', (
 const TIPOS = { mesa: 'Mesas', balcao: 'Balcão', entrega: 'Entrega', retirada: 'Retirada' };
 const nomeVenda = (v, palavra) => (v.tipo === 'mesa' ? `${palavra} ${v.mesa}` : { balcao: 'Balcão', entrega: 'Entrega', retirada: 'Retirada' }[v.tipo]) + (v.canal ? ` (${v.canal})` : '');
 const diferenca = (c) => { const d = c.contado - c.esperado; return d === 0 ? 'Certo' : d < 0 ? `Faltou ${reais(-d)}` : `Sobrou ${reais(d)}`; };
+
+// Barra simples: o tamanho mostra a comparação e o valor fica escrito ao lado
+const Barra = ({ nome, valor, maior, children }) => html`<div class="rel-item"><div class="linha entre"><span style="overflow-wrap:anywhere;min-width:0">${nome}</span><span class="valor">${children}</span></div><div class="rel-barra" aria-hidden="true"><div style=${`width:${Math.max(0, valor / maior * 100)}%`}></div></div></div>`;
 
 // ---------- Planilha ----------
 // Texto que começa com = + - @ poderia virar fórmula no Excel: ganha um ' na frente.
@@ -37,26 +51,30 @@ export function Relatorios() {
   const [de, ate] = periodo === 'datas' ? datas : PERIODOS.find(([k]) => k === periodo)[2]();
   const certo = de && ate && de <= ate;
   const { dados: r, erro } = useDados(certo ? `/relatorio?de=${de}&ate=${ate}` : null);
-  const maior = r ? Math.max(1, ...r.produtos.map((p) => p.qtd)) : 1;
+  const maiorProduto = Math.max(1, ...(r?.produtos.map((p) => p.qtd) || [])), maiorForma = Math.max(1, ...(r?.formas.map((f) => f.total) || []));
+  const numero = (nome, valor) => html`<div class="cartao"><div class="suave">${nome}</div><div class="valor">${valor}</div></div>`;
 
-  return html`<style>${ESTILO}</style><div class="coluna" style="gap:1.1rem">
-    <div class="linha entre quebra"><h1>Relatórios</h1>${r && html`<button type="button" class="botao claro" onClick=${() => baixar(r, de, ate, palavra)}>Baixar planilha</button>`}</div>
-    <div class="linha quebra" role="group" aria-label="Período" style="gap:.5rem">${[...PERIODOS, ['datas', 'Escolher datas']].map(([k, nome]) => html`<button type="button" class="escolha" aria-pressed=${periodo === k} onClick=${() => mudar(k)}>${nome}</button>`)}</div>
-    ${periodo === 'datas' && html`<div class="linha quebra"><${Campo} nome="Do dia" type="date" max=${hoje()} valor=${datas[0]} mudar=${(v) => mudarDatas([v, datas[1]])} /><${Campo} nome="Até o dia" type="date" max=${hoje()} valor=${datas[1]} mudar=${(v) => mudarDatas([datas[0], v])} /></div>`}
-    ${!certo ? html`<p class="aviso">O primeiro dia precisa ser antes do último.</p>` : !r ? html`<${Espera} erro=${erro} />` : html`
-      <div class="cartao linha entre quebra"><div><div class="suave">Total vendido ${de === ate ? `em ${DIA(de)}` : `de ${DIA(de)} a ${DIA(ate)}`}</div><div class="total valor" style="font-size:2.4rem">${reais(r.resumo.total)}</div></div>
-        <div>${r.resumo.vendas === 1 ? '1 venda' : `${r.resumo.vendas} vendas`}<br />Taxas de entrega: <span class="valor">${reais(r.resumo.entregas)}</span><br />Descontos dados: <span class="valor">${reais(r.resumo.descontos)}</span></div></div>
-      ${!r.resumo.vendas && html`<p class="suave">Nenhuma venda paga neste período.</p>`}
+  return html`<div class="tela"><style>${ESTILO}</style>
+    <div class="tela-topo"><h1>Relatórios</h1>
+      <div class="rel-periodo" role="group" aria-label="Período">${[...PERIODOS, ['datas', 'Escolher datas']].map(([k, nome]) => html`<button key=${k} type="button" class="escolha" aria-pressed=${periodo === k} onClick=${(e) => { mudar(k); e.currentTarget.scrollIntoView({ inline: 'center', block: 'nearest' }); }}>${nome}</button>`)}</div>
+      <button type="button" class="botao claro" disabled=${!r} onClick=${() => baixar(r, de, ate, palavra)}><${Icone} nome="baixar" t="1.15" />Baixar planilha</button>
+      ${periodo === 'datas' && html`<div class="linha rel-datas" style="flex-basis:100%"><${Campo} nome="Do dia" type="date" max=${hoje()} valor=${datas[0]} mudar=${(v) => mudarDatas([v, datas[1]])} /><${Campo} nome="Até o dia" type="date" max=${hoje()} valor=${datas[1]} mudar=${(v) => mudarDatas([datas[0], v])} /></div>`}</div>
+    <div class="tela-meio">${!certo ? html`<p class="aviso">O primeiro dia precisa ser antes do último.</p>` : !r ? html`<${Espera} erro=${erro} />` : html`<div class="rel-corpo">
+      <div class="rel-numeros">
+        <div class="cartao rel-principal"><div class="suave">Total vendido ${de === ate ? `em ${DIA(de)}` : `de ${DIA(de)} a ${DIA(ate)}`}</div><div class="total valor">${reais(r.resumo.total)}</div></div>
+        ${numero('Vendas', r.resumo.vendas)}${numero('Média por venda', reais(r.resumo.vendas ? Math.round(r.resumo.total / r.resumo.vendas) : 0))}${numero('Taxas de entrega', reais(r.resumo.entregas))}${numero('Descontos dados', reais(r.resumo.descontos))}</div>
       <div class="rel-grade">
-        ${r.tipos.length > 0 && html`<section class="cartao"><h2>Onde vendeu</h2>${r.tipos.map((t) => html`<div class="rel-linha"><span>${TIPOS[t.nome] || t.nome} (${t.vendas})</span><b class="valor">${reais(t.total)}</b></div>`)}</section>`}
-        ${r.formas.length > 0 && html`<section class="cartao"><h2>Como pagaram</h2>${r.formas.map((f) => html`<div class="rel-linha"><span>${f.nome}</span><b class="valor">${reais(f.total)}</b></div>`)}</section>`}
-        ${r.produtos.length > 0 && html`<section class="cartao"><h2>Mais vendidos</h2>${r.produtos.map((p) => html`<div style="padding:.5rem 0"><div class="linha entre"><span style="overflow-wrap:anywhere;min-width:0">${p.nome}</span><span class="valor"><b>${p.qtd}</b> <span class="suave">${reais(p.total)}</span></span></div><div class="rel-barra" aria-hidden="true"><div style=${`width:${p.qtd / maior * 100}%`}></div></div></div>`)}</section>`}
-        <section class="cartao"><h2>Últimas vendas</h2>${r.ultimas.map((v) => html`<div key=${v.id} class="rel-linha"><div class="cresce" style="flex-basis:9rem"><b>${nomeVenda(v, palavra)}</b> <span class="suave">nº ${v.id}</span><div class="suave">${dataHora(v.encerrada_em)}</div>${v.status === 'cancelada' && html`<span class="etiqueta vermelha">Cancelada</span>`}</div>
-          <b class="valor" style=${v.status === 'cancelada' ? 'text-decoration:line-through' : ''}>${reais(v.total)}</b><button type="button" class="botao claro" aria-label=${`Ver venda ${v.id}`} onClick=${() => abrir(v.id)}>Ver</button></div>`)}
-          ${!r.ultimas.length ? html`<p class="suave">Nenhuma venda.</p>` : r.ultimas.length === 100 && html`<p class="suave" style="padding-top:.6rem">Aqui aparecem as 100 últimas.</p>`}</section>
-        <section class="cartao"><h2>Fechamentos de caixa</h2>${r.caixas.map((c) => html`<div key=${c.id} class="rel-linha"><div class="cresce" style="flex-basis:9rem"><b>${dataHora(c.fechado_em)}</b><div class="suave">Deveria ter ${reais(c.esperado)}. Contado ${reais(c.contado)}.</div></div><span class=${'etiqueta ' + (c.contado === c.esperado ? '' : c.contado < c.esperado ? 'vermelha' : 'amarela')}>${diferenca(c)}</span></div>`)}
-          ${!r.caixas.length && html`<p class="suave">Nenhum caixa fechado neste período.</p>`}</section>
-      </div>`}
+        <div class="rel-coluna"><section class="cartao rel-cheio"><h2>Mais vendidos</h2><div class="rel-lista">${r.produtos.map((p) => html`<${Barra} key=${p.nome} nome=${p.nome} valor=${p.qtd} maior=${maiorProduto}><b>${p.qtd}</b> <span class="suave">${reais(p.total)}</span><//>`)}
+          ${!r.produtos.length && html`<p class="suave" style="padding-top:.5rem">Nenhuma venda paga neste período.</p>`}</div></section></div>
+        <div class="rel-coluna">
+          ${r.formas.length > 0 && html`<section class="cartao"><h2>Como pagaram</h2>${r.formas.map((f) => html`<${Barra} key=${f.nome} nome=${f.nome} valor=${f.total} maior=${maiorForma}><b>${reais(f.total)}</b><//>`)}</section>`}
+          ${r.tipos.length > 0 && html`<section class="cartao"><h2>Onde vendeu</h2>${r.tipos.map((t) => html`<div key=${t.nome} class="rel-linha"><span>${TIPOS[t.nome] || t.nome} (${t.vendas})</span><b class="valor">${reais(t.total)}</b></div>`)}</section>`}
+          <section class="cartao"><h2>Fechamentos de caixa</h2>${r.caixas.map((c) => html`<div key=${c.id} class="rel-linha"><div class="cresce" style="flex-basis:9rem"><b>${dataHora(c.fechado_em)}</b><div class="suave">Deveria ter ${reais(c.esperado)}. Contado ${reais(c.contado)}.</div></div><span class=${'etiqueta ' + (c.contado === c.esperado ? 'verde' : c.contado < c.esperado ? 'vermelha' : 'amarela')}>${diferenca(c)}</span></div>`)}
+            ${!r.caixas.length && html`<p class="suave" style="padding-top:.5rem">Nenhum caixa fechado neste período.</p>`}</section></div>
+        <div class="rel-coluna"><section class="cartao rel-cheio"><h2>Últimas vendas</h2><div class="rel-lista">${r.ultimas.map((v) => html`<div key=${v.id} class="rel-linha" style="flex-wrap:nowrap"><div class="cresce"><b>${nomeVenda(v, palavra)}</b> <span class="suave">nº ${v.id}</span><div class="suave" style="font-size:.92rem">${dataHora(v.encerrada_em)}</div>${v.status === 'cancelada' && html`<span class="etiqueta vermelha">Cancelada</span>`}</div>
+            <b class="valor" style=${v.status === 'cancelada' ? 'text-decoration:line-through' : ''}>${reais(v.total)}</b><button type="button" class="botao claro" aria-label=${`Ver venda ${v.id}`} onClick=${() => abrir(v.id)}>Ver</button></div>`)}
+          ${!r.ultimas.length ? html`<p class="suave" style="padding-top:.5rem">Nenhuma venda.</p>` : r.ultimas.length === 100 && html`<p class="suave" style="padding-top:.6rem">Aqui aparecem as 100 últimas.</p>`}</div></section></div>
+      </div></div>`}</div>
     ${venda && html`<${Venda} id=${venda} palavra=${palavra} fechar=${() => abrir(null)} />`}</div>`;
 }
 
@@ -66,14 +84,13 @@ function Venda({ id, palavra, fechar }) {
   const [cancelando, perguntar] = useState(false), [falha, porFalha] = useState('');
   const cancelar = async (motivo) => { porFalha(''); try { await api(`/vendas/${id}/cancelar`, { motivo }); await recarregar(); recado('Venda cancelada'); } catch (e) { porFalha(e.message); } };
   const linha = (nome, valor) => html`<div class="rel-linha"><span>${nome}</span><span class="valor">${valor}</span></div>`;
-  return html`<${Janela} titulo=${v ? `${nomeVenda(v, palavra)}, venda ${id}` : `Venda ${id}`} fechar=${fechar}>${!v ? html`<${Espera} erro=${erro} />` : html`
+  return html`<${Janela} titulo=${v ? `${nomeVenda(v, palavra)}, venda ${id}` : `Venda ${id}`} fechar=${fechar} pe=${v && v.status !== 'cancelada' && !v.canal && html`${falha && html`<p class="aviso erro" role="alert">${falha}</p>`}<button type="button" class="botao perigo largo" onClick=${() => perguntar(true)}><${Icone} nome="cancelar" t="1.15" />Cancelar esta venda</button>`}>${!v ? html`<${Espera} erro=${erro} />` : html`
     <p class="suave">${dataHora(v.encerrada_em || v.aberta_em)}</p>
     ${v.status === 'cancelada' && html`<p class="aviso erro">Cancelada. ${v.motivo_cancelamento}</p>`}
     <div>${v.itens.map((i) => html`<div key=${i.id} class="rel-linha" style=${i.cancelado_em ? 'text-decoration:line-through' : ''}><span>${i.qtd} x ${i.nome}${i.detalhes && html`<div class="suave">${i.detalhes}</div>`}</span><span class="valor">${reais(i.preco * i.qtd)}</span></div>`)}
       ${v.servico > 0 && linha('Serviço', reais(v.servico))}${v.taxa_entrega > 0 && linha('Entrega', reais(v.taxa_entrega))}${v.ajuste_canal !== 0 && linha(`Taxas e descontos ${v.canal}`, reais(v.ajuste_canal))}${v.desconto > 0 && linha('Desconto', reais(-v.desconto))}
       <div class="rel-linha total"><span>Total</span><span class="valor">${reais(v.total)}</span></div>
       ${v.pagamentos.map((p) => linha(`Pago: ${p.forma}`, reais(p.valor)))}${v.pago_online > 0 && linha(`Pago no ${v.canal}`, reais(v.pago_online))}</div>
-    ${falha && html`<p class="aviso erro" role="alert">${falha}</p>`}
-    ${v.status !== 'cancelada' && (v.canal ? html`<p class="suave">Este pedido é do ${v.canal}. Para cancelar, use o aplicativo.</p>` : html`<button type="button" class="botao perigo largo" onClick=${() => perguntar(true)}>Cancelar esta venda</button>`)}
+    ${v.status !== 'cancelada' && v.canal && html`<p class="suave">Este pedido é do ${v.canal}. Para cancelar, use o aplicativo.</p>`}
     ${cancelando && html`<${Confirmar} titulo="Cancelar esta venda?" texto=${`Devolva ${reais(v.pago)} ao cliente. Os produtos voltam para o estoque.`} botao="Cancelar a venda" pedirMotivo fechar=${() => perguntar(false)} fazer=${cancelar} />`}`}<//>`;
 }

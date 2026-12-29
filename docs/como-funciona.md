@@ -12,6 +12,8 @@ O programa do Windows (Electron) liga um servidor na porta 8090. A janela do com
 - **Dinheiro** é guardado em centavos (número inteiro), para não haver erro de arredondamento.
 - **O preço vem sempre do banco.** O celular só diz qual produto e quantos.
 - **Chave única:** cada pedido, pagamento ou lançamento leva uma chave. Se o Wi-Fi cair e o celular repetir, o servidor reconhece e não grava duas vezes.
+- **Unidades:** num pedido de 2 X-Burger, cada um pode ter opções diferentes. Os iguais ficam na mesma linha e os diferentes saem separados na cozinha.
+- **Telas:** a página nunca rola. Só o meio (`.tela-meio`) rola, e os botões principais ficam sempre à vista. Está explicado no começo de `telas/base.css`.
 - **Impressão em fila:** se a impressora falhar, o papel fica guardado e o caixa imprime de novo.
 - **Estoque:** cada produto escolhe se controla. A venda baixa e o cancelamento devolve.
 - **Mudar o banco:** acrescente um item no fim de `MIGRACOES`, em `servidor/banco.js`. Nunca mude os antigos depois de publicar.

@@ -1,6 +1,6 @@
 # Mesa e Chapa
 
-Sistema simples para restaurantes e lancherias: garçom no celular, caixa, balcão, delivery, estoque e relatórios.
+Sistema simples para restaurantes e lancherias: garçom no celular, caixa, delivery, estoque e relatórios.
 Tudo funciona **dentro do restaurante**, sem depender da internet. Um computador com Windows guarda os dados e os celulares falam com ele pelo Wi-Fi.
 
 ## Instalar

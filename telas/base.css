@@ -1,53 +1,123 @@
 /* =====================================================================
    VISUAL DO APLICATIVO
-   Letras grandes, botões grandes, poucas cores. A cor principal vem dos
-   Ajustes do restaurante (variável --cor).
+   A cor principal vem dos Ajustes do restaurante (variável --cor).
+
+   REGRA DAS TELAS: a página nunca rola. Cada tela ocupa a altura toda e é
+   dividida em três partes:
+     .tela        a caixa que ocupa tudo
+     .tela-topo   título e botões do topo: sempre à vista
+     .tela-meio   o conteúdo: SÓ ele rola
+     .tela-pe     total e botões principais: sempre à vista
    ===================================================================== */
-@font-face { font-family: Atkinson; font-weight: 400; src: url(/lib/atkinson-hyperlegible-latin-400-normal.woff2) format('woff2'); }
-@font-face { font-family: Atkinson; font-weight: 700; src: url(/lib/atkinson-hyperlegible-latin-700-normal.woff2) format('woff2'); }
-:root { --cor: #0B6B45; --sobre-cor: #FFFFFF; --texto: #17211C; --suave: #48554E; --fundo: #EEF2F0; --linha: #8A9890; --amarelo: #FFC45C; --azul: #123E7C; --laranja: #A34A00; --vermelho: #A3201C; --raio: 14px; }
-html { font-size: 18px; } html.letra-grande { font-size: 20px; } html.letra-enorme { font-size: 23px; }
+@font-face { font-family: Figtree; font-weight: 300 900; src: url(/lib/figtree.woff2) format('woff2'); }
+:root {
+  --cor: #0B6B45; --sobre-cor: #FFFFFF;
+  --texto: #16201B; --suave: #55625B; --fundo: #F1F4F2; --linha: #C6D0CA; --fio: #E2E8E4; --campo: #7B8981;
+  --cor-clara: #E3F1EA; --cor-escura: #0A4A31; --lado: #12201A;
+  --cor-clara: color-mix(in srgb, var(--cor) 11%, #FFF); --cor-escura: color-mix(in srgb, var(--cor) 72%, #000); --lado: color-mix(in srgb, var(--cor) 26%, #0B100D);
+  --amarelo: #FFC95C; --amarelo-claro: #FFF4DA; --azul: #1B4F9C; --azul-claro: #E6EEFA; --laranja: #A34A00; --vermelho: #B3261E; --vermelho-claro: #FCEBEA;
+  --raio: 12px; --sombra: 0 1px 2px rgba(16, 32, 24, .06), 0 4px 14px rgba(16, 32, 24, .06);
+}
+html { font-size: 17px; } html.letra-grande { font-size: 19px; } html.letra-enorme { font-size: 22px; }
+/* Tela baixa (notebook com o Windows ampliado): tudo um pouco menor para caber */
+@media (max-height: 620px) and (min-width: 761px) { html { font-size: 15px; } html.letra-grande { font-size: 17px; } html.letra-enorme { font-size: 20px; } }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--fundo); color: var(--texto); font-family: Atkinson, Verdana, sans-serif; line-height: 1.35; }
-h1, h2, h3, p { margin: 0; } h1 { font-size: 1.6rem; line-height: 1.15; } h2 { font-size: 1.3rem; line-height: 1.2; } h3 { font-size: 1.1rem; }
+html, body { height: 100%; overflow: hidden; }
+body { margin: 0; background: var(--fundo); color: var(--texto); font-family: Figtree, 'Segoe UI', Roboto, sans-serif; font-weight: 450; line-height: 1.35; font-variant-numeric: tabular-nums; -webkit-tap-highlight-color: transparent; }
+#app { height: 100%; }
+h1, h2, h3, p { margin: 0; } h1 { font-size: 1.5rem; line-height: 1.15; font-weight: 750; letter-spacing: -.015em; } h2 { font-size: 1.2rem; line-height: 1.2; font-weight: 720; letter-spacing: -.01em; } h3 { font-size: 1.05rem; font-weight: 700; }
+b, strong { font-weight: 700; }
 [hidden] { display: none !important; }
-:focus-visible { outline: 4px solid var(--azul); outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--azul); outline-offset: 2px; }
+.icone { flex: none; display: block; }
+/* Barra de rolagem fina, só dentro das listas */
+* { scrollbar-width: thin; scrollbar-color: #B4C0B9 transparent; }
 
-/* Botões: .botao é o principal; .claro é o segundo; .perigo apaga ou cancela */
-.botao { font: inherit; font-weight: 700; cursor: pointer; min-height: 3.1rem; padding: .5rem 1.1rem; border-radius: var(--raio); border: 2px solid var(--cor); background: var(--cor); color: var(--sobre-cor); text-align: center; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: .5rem; touch-action: manipulation; }
-.botao.claro { background: #FFF; color: var(--texto); border-color: var(--texto); }
-.botao.perigo { background: #FFF; color: var(--vermelho); border-color: var(--vermelho); }
-.botao.grande { min-height: 3.9rem; font-size: 1.2rem; } .botao.largo { width: 100%; }
-.botao.redondo { width: 3rem; min-height: 3rem; padding: 0; font-size: 1.6rem; line-height: 1; flex: none; }
-.botao:disabled { background: #D5DBD8; border-color: #D5DBD8; color: #55615A; cursor: not-allowed; }
-/* Botões de escolher (abas, categorias, sim/não): aria-pressed="true" fica escuro */
-.escolha { font: inherit; font-weight: 700; cursor: pointer; min-height: 3rem; padding: .4rem 1rem; border-radius: var(--raio); border: 2px solid var(--texto); background: #FFF; color: var(--texto); touch-action: manipulation; }
-.escolha[aria-pressed="true"], .escolha[aria-current="page"] { background: var(--texto); color: #FFF; }
+/* ---------- As três partes de uma tela ---------- */
+.tela { height: 100%; min-height: 0; display: flex; flex-direction: column; min-width: 0; }
+.tela-topo { flex: none; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .6rem .9rem; padding: .9rem 1.2rem .7rem; }
+.tela-meio { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: .3rem 1.2rem 1.2rem; }
+.tela-pe { flex: none; background: #FFF; border-top: 1px solid var(--fio); padding: .8rem 1.2rem; }
 
-/* Campos: <label class="campo">Nome<input></label> */
-.campo { display: flex; flex-direction: column; gap: .35rem; font-weight: 700; min-width: 0; }
-.campo small { font-weight: 400; color: var(--suave); font-size: .9rem; }
-.campo input, .campo select, .campo textarea { font: inherit; font-weight: 400; width: 100%; min-height: 3.1rem; padding: .5rem .8rem; border: 2px solid #6B7A72; border-radius: var(--raio); background: #FFF; color: var(--texto); }
+/* ---------- Botões: .botao é o principal; .claro é o segundo; .perigo apaga ou cancela ---------- */
+.botao { font: inherit; font-weight: 700; cursor: pointer; min-height: 2.9rem; padding: .4rem 1.1rem; border-radius: var(--raio); border: 1.5px solid var(--cor); background: var(--cor); color: var(--sobre-cor); text-align: center; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: .5rem; touch-action: manipulation; line-height: 1.15; }
+.botao:hover:not(:disabled) { filter: brightness(1.08); } .botao:active:not(:disabled) { transform: translateY(1px); }
+.botao.claro { background: #FFF; color: var(--texto); border-color: var(--linha); } .botao.claro:hover:not(:disabled) { background: #F5F8F6; border-color: var(--campo); filter: none; }
+.botao.perigo { background: #FFF; color: var(--vermelho); border-color: #E3B4B1; } .botao.perigo:hover:not(:disabled) { background: var(--vermelho-claro); filter: none; }
+.botao.grande { min-height: 3.5rem; font-size: 1.15rem; } .botao.largo { width: 100%; }
+.botao.redondo { width: 2.7rem; min-height: 2.7rem; padding: 0; font-size: 1.5rem; line-height: 1; flex: none; border-radius: 10px; }
+.botao:disabled { background: #E4E9E6; border-color: #E4E9E6; color: #5B6761; cursor: not-allowed; }
+/* Botões de escolher (abas, categorias, sim/não): aria-pressed="true" fica marcado com a cor do restaurante */
+.escolha { font: inherit; font-weight: 650; cursor: pointer; min-height: 2.8rem; padding: .35rem .95rem; border-radius: var(--raio); border: 1.5px solid var(--linha); background: #FFF; color: var(--texto); touch-action: manipulation; }
+.escolha:hover { border-color: var(--campo); }
+.escolha[aria-pressed="true"], .escolha[aria-current="page"] { background: var(--cor-clara); color: var(--cor-escura); border-color: var(--cor); box-shadow: inset 0 0 0 1px var(--cor); font-weight: 750; }
+/* Abas juntas, para trocar o que a tela mostra */
+.abas { display: inline-flex; background: #E2E8E4; border-radius: calc(var(--raio) + 3px); padding: 4px; gap: 4px; }
+.abas button { font: inherit; font-weight: 650; color: var(--suave); background: none; border: 0; border-radius: var(--raio); min-height: 2.5rem; padding: .3rem 1.1rem; cursor: pointer; display: inline-flex; align-items: center; gap: .5rem; white-space: nowrap; }
+.abas button[aria-pressed="true"] { background: #FFF; color: var(--texto); font-weight: 750; box-shadow: var(--sombra); }
 
-/* Blocos e organização */
-.cartao { background: #FFF; border-radius: var(--raio); padding: 1rem; }
+/* ---------- Campos: <label class="campo">Nome<input></label> ---------- */
+.campo { display: flex; flex-direction: column; gap: .35rem; font-weight: 650; min-width: 0; }
+.campo small { font-weight: 450; color: var(--suave); font-size: .88rem; }
+.campo input, .campo select, .campo textarea { font: inherit; font-weight: 450; width: 100%; min-height: 2.9rem; padding: .45rem .8rem; border: 1.5px solid var(--campo); border-radius: var(--raio); background: #FFF; color: var(--texto); }
+.campo ::placeholder { color: #66736C; opacity: 1; }
+.campo :is(input, select, textarea):focus { outline: 3px solid var(--cor-clara); border-color: var(--cor); outline-offset: 0; }
+/* Campo de procurar, com a lupa dentro */
+.procurar { position: relative; flex: 1 1 12rem; min-width: 0; } .procurar .icone { position: absolute; left: .8rem; top: 50%; transform: translateY(-50%); color: var(--suave); pointer-events: none; } .procurar input { padding-left: 2.7rem; }
+
+/* ---------- Blocos e organização ---------- */
+.cartao { background: #FFF; border: 1px solid var(--fio); border-radius: calc(var(--raio) + 2px); padding: 1rem; box-shadow: var(--sombra); }
 .coluna { display: flex; flex-direction: column; gap: .8rem; min-width: 0; } .linha { display: flex; align-items: center; gap: .8rem; min-width: 0; } .quebra { flex-wrap: wrap; }
 .entre { justify-content: space-between; } .cresce { flex: 1; min-width: 0; } .centro { text-align: center; padding: 2rem 1rem; }
-.suave { color: var(--suave); } .forte { font-weight: 700; } .valor { font-variant-numeric: tabular-nums; white-space: nowrap; } .total { font-size: 1.6rem; font-weight: 700; }
-.etiqueta { display: inline-block; font-weight: 700; font-size: .9rem; padding: .15rem .6rem; border-radius: 99px; background: #E3E9E6; } .etiqueta.amarela { background: var(--amarelo); } .etiqueta.azul { background: var(--azul); color: #FFF; } .etiqueta.vermelha { background: var(--vermelho); color: #FFF; }
-.aviso { border-radius: var(--raio); padding: .8rem 1rem; background: #FFF3D6; border: 2px solid var(--amarelo); font-weight: 700; } .aviso.erro { background: #FBE6E5; border-color: var(--vermelho); }
-table { border-collapse: collapse; width: 100%; } th, td { text-align: left; padding: .55rem .5rem; border-bottom: 1px solid #D5DBD8; } td.valor, th.valor { text-align: right; } .rolar { overflow-x: auto; }
+.suave { color: var(--suave); } .forte { font-weight: 700; } .valor { white-space: nowrap; } .total { font-size: 1.55rem; font-weight: 750; letter-spacing: -.02em; }
+.etiqueta { display: inline-block; font-weight: 700; font-size: .82rem; padding: .15rem .6rem; border-radius: 99px; background: #E3E9E6; } .etiqueta.amarela { background: var(--amarelo); } .etiqueta.azul { background: var(--azul); color: #FFF; } .etiqueta.vermelha { background: var(--vermelho); color: #FFF; } .etiqueta.verde { background: var(--cor-clara); color: var(--cor-escura); }
+.aviso { border-radius: var(--raio); padding: .7rem 1rem; background: var(--amarelo-claro); border: 1px solid #EBCB85; font-weight: 600; } .aviso.erro { background: var(--vermelho-claro); border-color: #E3B4B1; color: #7E1712; }
+.vazio { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: .6rem; padding: 2rem 1rem; color: var(--suave); min-height: 60%; } .vazio .icone { opacity: .45; }
+table { border-collapse: collapse; width: 100%; } th { font-size: .88rem; color: var(--suave); font-weight: 650; } th, td { text-align: left; padding: .6rem .5rem; border-bottom: 1px solid var(--fio); } td.valor, th.valor { text-align: right; } .rolar { overflow-x: auto; }
 
-/* Topo com o menu (caixa, gestor e admin) */
-.topo { background: #FFF; padding: .7rem 1.2rem; display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; border-bottom: 1px solid #D5DBD8; }
-.topo .marca { font-size: 1.2rem; font-weight: 700; margin-right: auto; display: flex; align-items: center; gap: .6rem; } .topo .marca img { height: 2.4rem; max-width: 8rem; object-fit: contain; }
-.so-celular { display: none; }
-@media (max-width: 700px) { .so-celular { display: inline-block; } .topo .recolhido { display: none; } .topo { padding: .6rem .8rem; } }
-.conteudo { padding: 1.2rem; max-width: 1400px; margin: 0 auto; }
+/* ---------- Moldura do programa: menu ao lado e a tela ---------- */
+.casca { height: 100%; display: grid; grid-template-columns: 12.5rem minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.lado { background: var(--lado); color: #FFF; display: flex; flex-direction: column; min-height: 0; padding: .9rem .7rem .7rem; gap: .6rem; }
+.lado .marca { display: flex; align-items: center; gap: .6rem; font-weight: 750; font-size: 1.05rem; line-height: 1.15; padding: .1rem .4rem .5rem; overflow-wrap: anywhere; }
+.lado .marca img { width: 2.6rem; height: 2.6rem; object-fit: contain; background: #FFF; border-radius: 10px; padding: 3px; flex: none; }
+.lado nav { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: .2rem; scrollbar-color: rgba(255, 255, 255, .3) transparent; }
+.lado button { font: inherit; font-weight: 600; color: rgba(255, 255, 255, .82); background: none; border: 0; border-radius: 10px; min-height: 2.75rem; flex: none; padding: .3rem .7rem; display: flex; align-items: center; gap: .75rem; text-align: left; cursor: pointer; line-height: 1.15; position: relative; }
+.lado button:hover { background: rgba(255, 255, 255, .09); color: #FFF; }
+.lado button[aria-current="page"] { background: #FFF; color: var(--cor-escura); font-weight: 750; }
+.lado button:focus-visible { outline-color: #FFF; outline-offset: -3px; }
+.lado .bolha { margin-left: auto; }
+.bolha { min-width: 1.45rem; height: 1.45rem; padding: 0 .4rem; border-radius: 99px; background: var(--amarelo); color: #16201B; font-size: .82rem; font-weight: 750; display: inline-flex; align-items: center; justify-content: center; }
+.lado-pe { border-top: 1px solid rgba(255, 255, 255, .16); padding-top: .5rem; display: flex; flex-direction: column; } .lado-pe small { display: block; font-weight: 450; opacity: .8; }
+.lado .so-celular { display: none; }
+.palco { min-width: 0; min-height: 0; height: 100%; overflow: hidden; }
+/* Notebook: o menu fica só com o ícone e o nome pequeno embaixo */
+@media (max-width: 1180px) and (min-width: 761px) {
+  .casca { grid-template-columns: 5.6rem minmax(0, 1fr); } .lado { padding: .5rem .4rem; gap: .3rem; }
+  .lado .marca span, .lado-pe small { display: none; } .lado .marca { justify-content: center; padding: 0; } .lado .marca:not(:has(img)) { display: none; } .lado .marca img { width: 2.3rem; height: 2.3rem; }
+  .lado button { flex-direction: column; justify-content: center; gap: .15rem; font-size: .76rem; text-align: center; padding: .3rem .1rem; min-height: 2.9rem; }
+  .lado .bolha { position: absolute; top: .1rem; right: .4rem; margin: 0; min-width: 1.2rem; height: 1.2rem; font-size: .72rem; }
+}
+@media (max-width: 1180px) and (min-width: 761px) and (max-height: 620px) { .lado button { min-height: 2.55rem; padding: .15rem .1rem; } .lado .icone { width: 1.2rem !important; height: 1.2rem !important; } }
+/* Celular: o menu vira a barra de baixo */
+@media (max-width: 760px) {
+  .casca { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .lado { order: 2; padding: .3rem .3rem calc(.3rem + env(safe-area-inset-bottom)); } .lado .marca, .lado-pe, .lado nav .no-mais { display: none; }
+  .lado nav { flex-direction: row; overflow: visible; gap: .1rem; } .lado .so-celular { display: flex; }
+  .lado button { flex: 1 1 0; min-width: 0; flex-direction: column; justify-content: center; gap: .15rem; font-size: .76rem; padding: .3rem .1rem; min-height: 3.2rem; text-align: center; }
+  .lado .bolha { position: absolute; top: .1rem; right: 12%; margin: 0; min-width: 1.2rem; height: 1.2rem; font-size: .72rem; }
+  .tela-topo { padding: .8rem .9rem .6rem; } .tela-meio { padding: .2rem .9rem 1rem; } .tela-pe { padding: .7rem .9rem; }
+}
 
-/* Janela por cima da tela e recado rápido */
-dialog { border: 0; border-radius: 18px; padding: 1.4rem; width: min(34rem, calc(100vw - 1.5rem)); max-height: calc(100dvh - 1.5rem); overflow: auto; color: inherit; font: inherit; } dialog::backdrop { background: rgba(10, 20, 15, .6); }
-.recado { position: fixed; inset: auto auto 1.2rem 50%; margin: 0; border: 0; transform: translateX(-50%); z-index: 99; width: max-content; max-width: calc(100vw - 2rem); background: var(--texto); color: #FFF; padding: .9rem 1.3rem; border-radius: var(--raio); font-weight: 700; } .recado.erro { background: var(--vermelho); }
-.sem-rede { position: sticky; top: 0; z-index: 50; background: var(--vermelho); color: #FFF; text-align: center; font-weight: 700; padding: .6rem; }
-/* No topo cabe mais com menos folga dos lados */
-.topo .escolha { padding: .4rem .7rem; }
+/* ---------- Janela por cima da tela: título e botões fixos, só o meio rola ---------- */
+dialog { border: 0; border-radius: 18px; padding: 0; width: min(34rem, calc(100vw - 1.2rem)); max-height: calc(100dvh - 1.2rem); overflow: hidden; color: inherit; font: inherit; box-shadow: 0 20px 60px rgba(10, 20, 15, .35); } dialog::backdrop { background: rgba(10, 20, 15, .55); }
+dialog[open] { display: flex; flex-direction: column; }
+.janela-topo { flex: none; padding: .9rem 1.2rem; border-bottom: 1px solid var(--fio); } .janela-topo h2 { min-width: 0; overflow-wrap: anywhere; } .janela-topo .botao { flex: none; width: 2.7rem; min-height: 2.7rem; padding: 0; }
+.janela-meio { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 1.1rem 1.2rem; } .janela-pe { flex: none; border-top: 1px solid var(--fio); padding: .8rem 1.2rem; display: flex; flex-direction: column; gap: .6rem; }
+/* O recado aparece em cima: embaixo ficam os botões principais */
+.recado { position: fixed; inset: .8rem auto auto 50%; margin: 0; border: 0; transform: translateX(-50%); z-index: 99; width: max-content; max-width: calc(100vw - 2rem); background: var(--texto); color: #FFF; padding: .85rem 1.3rem; border-radius: var(--raio); font-weight: 650; box-shadow: 0 8px 30px rgba(10, 20, 15, .3); } .recado.erro { background: var(--vermelho); }
+.com-aviso { height: 100%; display: flex; flex-direction: column; } .com-aviso > :last-child { flex: 1; min-height: 0; }
+.sem-rede { flex: none; background: var(--vermelho); color: #FFF; text-align: center; font-weight: 700; padding: .5rem; }
+@media (prefers-reduced-motion: no-preference) { .botao, .escolha, .lado button { transition: background-color .12s, border-color .12s, filter .12s; } dialog[open] { animation: surge .16s ease-out; } @keyframes surge { from { opacity: 0; transform: translateY(8px); } } }
+/* Foto do produto (telas/comida.js). Sem foto, um desenho sobre um fundo suave */
+.foto { display: block; width: 100%; height: 100%; object-fit: cover; } .foto.desenho { object-fit: contain; padding: 9%; background: var(--cor-clara); }
+.foto-caixa { width: 3.2rem; height: 3.2rem; border-radius: 10px; overflow: hidden; flex: none; background: var(--cor-clara); }

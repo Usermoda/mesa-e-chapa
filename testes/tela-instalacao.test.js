@@ -5,19 +5,35 @@ const fs = require('node:fs');
 const { abrir, SENHAS } = require('./apoio');
 const TERMOS = require('../servidor/termos');
 
-// Capturas só quando pedir:  CAPTURAS=/alguma/pasta node --test ...
-const foto = async (p, nome) => { if (process.env.CAPTURAS && fs.existsSync(process.env.CAPTURAS)) await p.screenshot({ path: `${process.env.CAPTURAS}/${nome}.png`, fullPage: true }); };
+// Capturas só quando pedir:  FOTOS=/alguma/pasta node --test ...
+const foto = async (p, nome) => { if (process.env.FOTOS && fs.existsSync(process.env.FOTOS)) await p.screenshot({ path: `${process.env.FOTOS}/v2-${nome}.png` }); };
 const botao = (p, nome) => p.getByRole('button', { name: nome, exact: true });
 const titulo = (p, texto) => p.getByRole('heading', { name: texto }).waitFor();
 const alerta = async (p, padrao) => { await p.getByRole('alert').filter({ hasText: padrao }).waitFor(); };
-const semRolagemLateral = async (p) => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'a tela não pode rolar para o lado');
+// A página nunca rola, e o botão principal está sempre inteiro dentro da tela
+const cabe = async (p, principal) => {
+  assert.deepEqual(await p.evaluate(() => { const r = document.documentElement; return [r.scrollHeight <= innerHeight, r.scrollWidth <= innerWidth, [...document.querySelectorAll('.tela-meio, dialog, .janela-meio')].every((x) => x.scrollWidth <= x.clientWidth + 1)]; }), [true, true, true], 'nada pode sobrar para fora da tela');
+  if (!principal) return;
+  const c = await principal.boundingBox(), t = p.viewportSize();
+  assert.ok(c && c.height >= 43 && c.x >= 0 && c.y >= 0 && c.x + c.width <= t.width && c.y + c.height <= t.height, `botão principal fora da tela: ${JSON.stringify([c, t])}`);
+};
+// [largura, altura, tamanho da letra]
+const TAMANHOS = [[1366, 700, 'normal'], [911, 460, 'normal'], [390, 780, 'normal'], [360, 600, 'normal'], [1366, 700, 'enorme'], [911, 460, 'enorme'], [360, 600, 'enorme'], [1920, 1000, 'normal']];
+const letra = (p, l) => p.evaluate((x) => { document.documentElement.className = 'letra-' + x; }, l);
+const semRolagemLateral = (p) => cabe(p);
+// Mede a tela em todos os tamanhos e volta ao tamanho do teste
+const medir = async (p, nome, principal) => {
+  const antes = p.viewportSize(), classe = await p.evaluate(() => document.documentElement.className);
+  for (const [width, height, l] of TAMANHOS) { await p.setViewportSize({ width, height }); await letra(p, l); await cabe(p, principal); await foto(p, `${nome}-${width}${l === 'enorme' ? '-enorme' : ''}`); }
+  await p.setViewportSize(antes); await p.evaluate((c) => { document.documentElement.className = c; }, classe);
+};
 const digitar = async (p, pin) => { for (const x of pin) await botao(p, x).click(); };
 
 for (const [tamanho, largura, altura] of [['grande', 1280, 860], ['pequena', 360, 640]]) {
   test(`instalação completa, tela ${tamanho}`, async (t) => {
     let liberou = 0;
     const a = await abrir({ instalar: false, largura, altura, sistema: { liberarFirewall: async () => { liberou++; } } }); t.after(a.fechar); const p = a.pagina;
-    const passo = async (n, texto) => { await titulo(p, texto); await semRolagemLateral(p); await foto(p, `instalacao-${n}-${tamanho}`); };
+    const passo = async (n, texto) => { await titulo(p, texto); await medir(p, `instalacao-${n}`, p.locator('.tela-pe .botao').last()); };
     let envios = 0; p.on('request', (r) => { if (r.url().endsWith('/api/instalar')) envios++; });
 
     await passo(1, 'Este computador vai guardar tudo'); await botao(p, 'Continuar').click();
@@ -65,10 +81,10 @@ for (const [tamanho, largura, altura] of [['grande', 1280, 860], ['pequena', 360
 
     // Se a página recarregar, as senhas somem e dá para concluir
     await p.reload(); await titulo(p, 'Conecte os celulares'); assert.equal(await p.locator('.instalacao-pin').count(), 0);
-    await botao(p, 'Começar a usar').click(); await p.locator('.topo').waitFor(); assert.equal(new URL(p.url()).hash, '');
+    await botao(p, 'Começar a usar').click(); await p.locator('.casca').waitFor(); assert.equal(new URL(p.url()).hash, '');
 
     // O Garçom entra com a senha provisória
-    if (await botao(p, /^Menu:/).isVisible()) await botao(p, /^Menu:/).click(); // no celular o menu fica recolhido
+    if (tamanho === 'pequena') await botao(p, 'Mais').click(); // no celular, Sair fica em "Mais"
     await p.getByRole('button', { name: /^Sair/ }).click(); await p.getByRole('button', { name: /Garçom/ }).click();
     await digitar(p, senhas[1]); await botao(p, 'Entrar').click(); await titulo(p, 'Olá, Garçom! Crie a sua senha');
     assert.deepEqual(a.erros, []);
@@ -78,7 +94,7 @@ for (const [tamanho, largura, altura] of [['grande', 1280, 860], ['pequena', 360
 test('termos: só continua com o aceite, que fica gravado', async (t) => {
   TERMOS.versao = '1.0'; t.after(() => { TERMOS.versao = null; });
   const a = await abrir({ instalar: false }); t.after(a.fechar); const p = a.pagina;
-  await botao(p, 'Continuar').click(); await alerta(p, 'aceita os termos'); await foto(p, 'instalacao-termos');
+  await botao(p, 'Continuar').click(); await alerta(p, 'aceita os termos'); await medir(p, 'instalacao-termos', botao(p, 'Continuar'));
   assert.equal(await p.getByRole('link', { name: 'Ler os termos de uso' }).getAttribute('href'), '/termos.html');
   await p.getByLabel('Li e aceito os termos de uso').check(); await botao(p, 'Continuar').click();
   await p.getByLabel('Nome do restaurante').fill('Lancheria Exemplo'); await p.getByLabel('Quantas mesas?').fill('5'); await botao(p, 'Continuar').click();
@@ -87,7 +103,7 @@ test('termos: só continua com o aceite, que fica gravado', async (t) => {
   await p.getByRole('button', { name: 'Cardápio vazio' }).click();
   // Se o envio falhar, a tela avisa e deixa tentar de novo
   await p.route('**/api/instalar', (r) => r.abort(), { times: 1 }); await botao(p, 'Salvar e continuar').click(); await alerta(p, 'Sem conexão');
-  await botao(p, 'Salvar e continuar').click(); await botao(p, 'Já anotei, começar a usar').click(); await p.locator('.topo').waitFor();
+  await botao(p, 'Salvar e continuar').click(); await botao(p, 'Já anotei, começar a usar').click(); await p.locator('.casca').waitFor();
   assert.equal(a.servidor.banco.um('SELECT versao FROM aceites').versao, '1.0'); assert.equal(a.servidor.banco.um('SELECT COUNT(*) AS n FROM produtos').n, 0);
   assert.deepEqual(a.erros, []);
 });
@@ -95,7 +111,7 @@ test('termos: só continua com o aceite, que fica gravado', async (t) => {
 test('cópia de segurança e computador errado', async (t) => {
   const a = await abrir({ instalar: false, largura: 360, altura: 640 }); t.after(a.fechar); const p = a.pagina;
   await botao(p, 'Já tenho uma cópia de segurança').click(); await botao(p, 'Trazer os meus dados').click(); await alerta(p, 'Diga onde está');
-  await p.getByLabel('Onde está o arquivo?').fill('"/nao/existe.copia"'); await botao(p, 'Trazer os meus dados').click(); await alerta(p, 'Não achei este arquivo'); await foto(p, 'instalacao-copia');
+  await p.getByLabel('Onde está o arquivo?').fill('"/nao/existe.copia"'); await botao(p, 'Trazer os meus dados').click(); await alerta(p, 'Não achei este arquivo'); await medir(p, 'instalacao-copia', botao(p, 'Trazer os meus dados'));
   // O caminho vai sem as aspas do Windows. A resposta é simulada: o banco do teste fica só na memória.
   let enviado; await p.route('**/api/instalar/restaurar', (r) => { enviado = r.request().postDataJSON(); return r.fulfill({ json: { ok: true } }); });
   await p.getByLabel('Senha da cópia').fill('senha-de-teste'); await botao(p, 'Trazer os meus dados').click(); await p.getByText('vai fechar e abrir de novo').waitFor();
@@ -103,38 +119,38 @@ test('cópia de segurança e computador errado', async (t) => {
 
   // Quem abre em outro aparelho é mandado para o computador do caixa
   await p.route('**/api/inicio', async (r) => { const x = await r.fetch(); await r.fulfill({ json: { ...(await x.json()), local: false } }); });
-  await p.reload(); await titulo(p, 'Falta preparar o sistema'); assert.equal(await botao(p, 'Continuar').count(), 0); await foto(p, 'instalacao-outro-aparelho');
+  await p.reload(); await titulo(p, 'Falta preparar o sistema'); assert.equal(await botao(p, 'Continuar').count(), 0); await medir(p, 'instalacao-outro', botao(p, 'Já terminei no computador'));
   assert.deepEqual(a.erros, []);
 });
 
 test('entrar: senha errada, espera de 1 minuto e teclado do computador', async (t) => {
   const a = await abrir({ papel: null, movimento: false }); t.after(a.fechar); const p = a.pagina;
-  await titulo(p, 'Quem é você?'); await foto(p, 'entrar-quem-grande');
+  await titulo(p, 'Quem é você?'); await medir(p, 'entrar-quem', p.getByRole('button', { name: /Garçom/ }));
   await p.getByRole('button', { name: /Garçom/ }).click(); await titulo(p, 'Olá, Garçom!');
   assert.ok(await botao(p, 'Entrar').isDisabled());
   await digitar(p, '99'); await botao(p, 'Apagar').click(); await p.getByRole('img', { name: '1 número digitado' }).waitFor(); await digitar(p, '999');
-  await botao(p, 'Entrar').click(); await alerta(p, 'Senha errada'); await foto(p, 'entrar-senha-grande');
+  await botao(p, 'Entrar').click(); await alerta(p, 'Senha errada'); await medir(p, 'entrar-senha', botao(p, 'Entrar'));
   for (let i = 0; i < 4; i++) { const r = p.waitForResponse('**/api/entrar'); await p.keyboard.type('9999'); await p.keyboard.press('Enter'); await r; await p.getByRole('img', { name: '0 números digitados' }).waitFor(); }
   await p.keyboard.type(SENHAS.garcom); await p.keyboard.press('Enter'); await alerta(p, 'Espere 1 minuto');
   // Outra pessoa continua entrando normalmente, misturando toque e teclado
   await botao(p, 'Voltar').click(); await p.getByRole('button', { name: /Admin/ }).click();
   await botao(p, '1').click(); await p.keyboard.type('234'); await p.keyboard.press('Enter');
-  await p.locator('.topo').waitFor(); assert.deepEqual(a.erros, []);
+  await p.locator('.casca').waitFor(); assert.deepEqual(a.erros, []);
 });
 
 test('criar senha no primeiro acesso, no celular e com letra enorme', async (t) => {
   const a = await abrir({ papel: null, movimento: false, largura: 360, altura: 640 }); t.after(a.fechar); const p = a.pagina;
-  await titulo(p, 'Quem é você?'); await semRolagemLateral(p); await foto(p, 'entrar-quem-pequena');
+  await titulo(p, 'Quem é você?'); await semRolagemLateral(p);
   const { pin } = await a.admin('POST', '/usuarios/3/nova-senha');
-  a.servidor.banco.salvarConfig({ letra: 'enorme' }); await p.reload(); await semRolagemLateral(p); await foto(p, 'entrar-quem-enorme');
-  await p.getByRole('button', { name: /Garçom/ }).click(); await semRolagemLateral(p); await foto(p, 'entrar-senha-enorme');
+  a.servidor.banco.salvarConfig({ letra: 'enorme' }); await p.reload(); await semRolagemLateral(p);
+  await p.getByRole('button', { name: /Garçom/ }).click(); await semRolagemLateral(p);
   await digitar(p, pin); await botao(p, 'Entrar').click();
   const criar = () => titulo(p, 'Olá, Garçom! Crie a sua senha'), repetir = () => titulo(p, 'Digite a senha de novo');
   await criar(); await semRolagemLateral(p);
   await digitar(p, '4444'); await botao(p, 'Continuar').click(); await repetir(); await digitar(p, '4445'); await botao(p, 'Salvar minha senha').click();
-  await alerta(p, 'não são iguais'); await criar(); await foto(p, 'criar-senha-enorme');
+  await alerta(p, 'não são iguais'); await criar(); await medir(p, 'criar-senha-erro', botao(p, 'Continuar'));
   await digitar(p, pin); await botao(p, 'Continuar').click(); await repetir(); await digitar(p, pin); await botao(p, 'Salvar minha senha').click(); await alerta(p, 'diferente da provisória');
-  await criar(); a.servidor.banco.salvarConfig({ letra: 'normal' }); await p.reload(); await criar(); await foto(p, 'criar-senha-pequena');
+  await criar(); a.servidor.banco.salvarConfig({ letra: 'normal' }); await p.reload(); await criar(); await medir(p, 'criar-senha', botao(p, 'Continuar'));
   await digitar(p, '4444'); await botao(p, 'Continuar').click(); await repetir(); await digitar(p, '4444'); await botao(p, 'Salvar minha senha').click();
   await p.getByText('Senha criada').waitFor(); await repetirSumiu(p);
   assert.equal(a.servidor.banco.um('SELECT trocar_pin FROM funcionarios WHERE id = 3').trocar_pin, 0); assert.deepEqual(a.erros, []);
