@@ -199,6 +199,8 @@ const MIGRACOES = [
   },
   // Versão 0.6: mesas encostadas uma na outra, com uma conta só. Quando a conta é paga, elas ficam livres sozinhas
   'CREATE TABLE mesas_juntas (mesa INTEGER PRIMARY KEY, venda_id INTEGER NOT NULL REFERENCES vendas(id))',
+  // Versão 0.6.1: bairros de outras cidades. Vazio = a cidade do restaurante; senão, 'Canoas - RS'
+  "ALTER TABLE bairros ADD COLUMN cidade TEXT NOT NULL DEFAULT ''; ALTER TABLE vendas ADD COLUMN cidade TEXT NOT NULL DEFAULT ''",
   // Versão 0.7: fidelidade e cupons (as regras estão em servidor/fidelidade.js)
   `
   -- "A cada N pedidos, o cliente ganha tal prêmio"
@@ -258,7 +260,7 @@ const CONFIG_PADRAO = {
   regime_tributario: '', endereco_fiscal: '', municipio_ibge: '', uf: 'RS',
   // Fidelidade, "Quem chamar": quantos pedidos fazem um cliente fiel, dias sem pedir e as ofertas (em centavos)
   fid_vezes: '5', fid_dias: '30', fid_valor: '1000', fid_valor_sumido: '1500', fid_validade: '15',
-  // Mapa das entregas: a cidade e de onde o motoboy sai
+  // Mapa das entregas: a cidade do restaurante e de onde o motoboy sai
   mapa_uf: '', mapa_cidade: '', origem_rua: '', origem_numero: '', origem_bairro: '',
 };
 

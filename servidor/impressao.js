@@ -89,7 +89,8 @@ function enviarRede(impressora, dados) {
   });
 }
 
-function criarImpressao(banco, avisar, fidelidade) {
+// enderecoCelular() devolve o endereço que os celulares usam: o da internet, se ligado, ou o da rede
+function criarImpressao(banco, avisar, enderecoCelular, fidelidade) {
   let imprimir = null; // função do Electron: (impressora, html, largura) => Promise
   let trabalhando = false;
 
@@ -166,15 +167,11 @@ function criarImpressao(banco, avisar, fidelidade) {
   function separarEndereco(v) {
     const [lugar, ...resto] = v.endereco.split(' - Ref.: '), partes = lugar.split(' - ');
     if (v.bairro && partes.length > 1 && partes.at(-1) === v.bairro) partes.pop();
-    return { rua: partes[0], endereco: partes.join(', '), ref: resto.length ? `Ref.: ${resto.join(' - Ref.: ')}` : '' };
+    return { endereco: partes.join(', '), ref: resto.length ? `Ref.: ${resto.join(' - Ref.: ')}` : '' };
   }
-  // Código que abre a rota no celular. Leva só o endereço: nada de nome, telefone ou complemento
-  function codigoMapa(rua, v, cfg) {
-    if (!rua) return null;
-    const busca = [rua, v.bairro, [cfg.mapa_cidade, cfg.mapa_uf].filter(Boolean).join(' - ')].filter(Boolean).join(', ');
-    // Sem acentos o código fica menor e mais fácil de ler
-    return qrCode(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(semAcentos(busca)).replace(/%20/g, '+')}`, 'L');
-  }
+  // O que vai no código da entrega: um link que abre o programa com o pedido marcado para o motoboy levar.
+  // O leitor do aplicativo usa só o número do fim. Nada do cliente vai no código.
+  function linkLevar(v) { const endereco = enderecoCelular(); return endereco ? `${endereco}/#levar-${v.id}` : `MC-PEDIDO:${v.id}`; }
   // Transforma um texto em QR Code, no formato de desenho do papel (telas/papel.js)
   function qrCode(texto, correcao) {
     const { size, data } = QRCode.create(texto, { errorCorrectionLevel: correcao }).modules;
@@ -198,9 +195,9 @@ function criarImpressao(banco, avisar, fidelidade) {
       fidelidade: fidelidade.papel(v), rodape: cfg.rodape_cupom, fiscal: 'Sem valor fiscal',
     };
     if (entrega) {
-      const { rua, endereco, ref } = separarEndereco(v), forma = v.pagamento_previsto ? ` EM ${v.pagamento_previsto.toUpperCase()}` : '';
-      Object.assign(dados, { cliente: v.cliente?.nome, fone: telefone(v.cliente?.telefone), endereco, bairro: v.bairro && (/^bairro\b/i.test(v.bairro) ? v.bairro : `Bairro ${v.bairro}`), ref, mapa: codigoMapa(rua, v, cfg),
-        codigo: qrCode(`MC-PEDIDO:${v.id}`, 'M'), // o aplicativo do motoboy lê este texto. Só o número: nada do cliente
+      const { endereco, ref } = separarEndereco(v), forma = v.pagamento_previsto ? ` EM ${v.pagamento_previsto.toUpperCase()}` : '';
+      Object.assign(dados, { cliente: v.cliente?.nome, fone: telefone(v.cliente?.telefone), endereco, bairro: v.bairro && (/^bairro\b/i.test(v.bairro) ? v.bairro : `Bairro ${v.bairro}`), ref,
+        codigo: qrCode(linkLevar(v), 'M'),
         cobrar: v.falta > 0 ? `COBRAR ${reais(v.falta)}${forma}` : 'JÁ ESTÁ PAGO', troco: troco && `LEVAR TROCO DE ${reais(troco)}` });
     } else {
       const voltou = v.pagamentos.reduce((s, p) => s + p.troco, 0), retirada = v.tipo === 'retirada';

@@ -13,7 +13,7 @@ const iphone = /iPhone|iPad/i.test(navigator.userAgent), android = /Android/i.te
 const instalado = matchMedia('(display-mode: standalone)').matches || navigator.standalone || window.ImpressoraAndroid;
 
 export function Convite({ nome, apk }) {
-  const [aberto, abrir] = useState((iphone || android) && !instalado && !localStorage.getItem('convite-visto'));
+  const [aberto, abrir] = useState((iphone || android) && !instalado && !localStorage.getItem('convite-visto') && !location.hash.startsWith('#levar-'));
   const [pronto, mudarPronto] = useState(!!pedido);
   useEffect(() => { const f = () => mudarPronto(true); window.addEventListener('da-para-instalar', f); return () => window.removeEventListener('da-para-instalar', f); }, []);
   if (!aberto) return null;

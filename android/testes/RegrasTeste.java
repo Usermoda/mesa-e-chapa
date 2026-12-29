@@ -59,6 +59,9 @@ public final class RegrasTeste {
         for (String ruim : new String[] { "http://pedidos.exemplo.com.br", "pedidos.exemplo.com.br", "https://exemplo", "https://pedidos.exemplo.com.br:8443", "https://a@exemplo.com", "https://exemplo.com\\@outro.com", "https://-a.com", "https://a..com", "https://8.8.8.8" }) {
             igual(null, Regras.normalizar(ruim));
         }
+        // Pedido que veio do código da comanda
+        igual("27", Regras.pedido("27"));
+        for (String ruim : new String[] { null, "", "-1", "1234567890", "7')", "7\n", "a" }) igual("", Regras.pedido(ruim));
         // Recusa
         for (String ruim : new String[] { null, "", "abc", "8.8.8.8", "172.15.0.1", "172.32.0.1", "192.169.0.1", "11.0.0.1", "192.168.0", "192.168.0.256",
                 "192.168.0.1.2", "192.168.0.010", "192.168.0.1:0", "192.168.0.1:70000", "https://192.168.0.1", "ftp://192.168.0.1", "file:///etc/hosts",

@@ -172,7 +172,7 @@ export function Motoboy() {
   // Leu o QR Code de uma comanda (ou digitou o número): marca o pedido
   const lido = async (texto) => {
     const id = pedidoDoCodigo(texto), tem = (lista) => atual.current[lista].some((p) => p.id === id);
-    if (!id) return { ok: false, texto: /google\.com\/maps/i.test(texto) ? 'Este é o código do mapa. Aponte para o outro, o do pedido.' : 'Este código não é de uma comanda de entrega.' };
+    if (!id) return { ok: false, texto: /google\.com\/maps/i.test(texto) ? 'Este é o código do mapa, de uma comanda antiga. Aponte para o outro, no fim do papel.' : 'Este código não é de uma comanda de entrega.' };
     if (tem('minhas')) return { ok: true, texto: `O pedido ${id} já está na sua rota.` };
     if (!tem('esperando')) { try { receber(await api('/motoboy')); } catch { /* sem conexão: vale a lista guardada */ } } // pode ter acabado de chegar
     if (!tem('esperando')) return { ok: false, texto: `O pedido ${id} não está esperando entrega.` };
@@ -180,6 +180,17 @@ export function Motoboy() {
     if (!ids.includes(id)) marcar([...ids, id]);
     return { ok: true, texto: `Pedido ${id} marcado. ${ids.length + (ids.includes(id) ? 0 : 1)} no total.` };
   };
+
+  // Leu a comanda com a câmera do celular, fora do aplicativo: a página abre em #levar-7 e o pedido já fica marcado
+  useEffect(() => {
+    const daCamera = async () => {
+      const link = location.href; if (!pedidoDoCodigo(link)) return;
+      history.replaceState(null, '', location.pathname); // atualizar a página não marca de novo
+      const r = await lido(link); if (atual.current.minhas.length && atual.current.esperando.some((p) => p.marcado)) pegar(true);
+      recado(r.texto, !r.ok);
+    };
+    daCamera(); window.addEventListener('hashchange', daCamera); return () => window.removeEventListener('hashchange', daCamera);
+  }, []);
 
   const escolhendo = !g.minhas.length || pegando;
   const esperando = g.esperando, temLista = !!dados || !!g.lista_em;
@@ -210,7 +221,7 @@ export function Motoboy() {
         ${esperando.length > 0 && html`<button type="button" class="botao claro largo" onClick=${() => pegar(true)}>Levar mais pedidos (${esperando.length} esperando)</button>`}</main>
       <footer class="tela-pe mb-pe"><div class="linha"><button type="button" class="botao claro" onClick=${() => terminar({ p: agora, como: 'voltou' })}>Não deu</button>${agora.chegou_em ? html`<button key="e" type="button" class="botao grande" onClick=${() => terminar({ p: agora, como: 'entregue' })}><${Icone} nome="certo" t="1.25" />Entreguei</button>` : html`<button key="c" type="button" class="botao grande" onClick=${() => chegar(agora)}><${Icone} nome="lugar" t="1.25" />Cheguei</button>`}</div></footer>`}
     ${fim && html`<${Terminar} ...${fim} formas=${g.formas} concluir=${concluir} fechar=${() => terminar(null)} />`}
-    ${escaneando && html`<${Escanear} lido=${lido} quantos=${escolhidos.length} fechar=${() => escanear(false)} />`}
+    ${escaneando && html`<${Escanear} lido=${lido} quantos=${escolhidos.length} online=${dados?.online} fechar=${() => escanear(false)} />`}
     ${saindo && html`<${Janela} titulo="Sair da conta?" fechar=${() => porSaindo(false)}><p>${g.minhas.length ? 'Você ainda tem entregas para fazer. Se sair, elas somem deste celular até você entrar de novo no Wi-Fi do restaurante.' : `Você está como ${eu.nome}.`}</p><${Acao} classe="perigo grande largo" fazer=${sairDaConta}>Sair<//><//>`}
   </div>`;
 }
