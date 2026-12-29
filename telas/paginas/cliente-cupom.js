@@ -31,11 +31,13 @@ export function useCupom({ ligado, clienteId, tipo, taxa = 0, carrinho, codigo }
 // o servidor reconhece o envio. (Perguntar o cupom outra vez daria "já usado" e gravaria uma segunda venda.)
 export function useEnvio() {
   const envio = useRef(null);
-  return async (pedido, cupom) => {
+  // extra = o que muda de um botão para o outro sem mudar o pedido ("cozinha"). Fica fora da comparação: assim, se a
+  // conexão cair e a pessoa tocar no outro botão, a chave é a mesma e o pedido não é gravado duas vezes.
+  return async (pedido, cupom, extra) => {
     const conteudo = JSON.stringify(pedido);
     if (envio.current?.conteudo !== conteudo) envio.current = { conteudo, chave: novaChave(), mais: null };
     const e = envio.current; e.mais ??= await cupom.final();
-    try { const v = await api('/vendas', { ...pedido, ...e.mais, chave: e.chave }); envio.current = null; return v; }
+    try { const v = await api('/vendas', { ...pedido, ...e.mais, ...extra, chave: e.chave }); envio.current = null; return v; }
     catch (erro) { if (erro.status >= 400 && erro.status < 500) envio.current = null; throw erro; } // o servidor recusou, então nada foi gravado
   };
 }

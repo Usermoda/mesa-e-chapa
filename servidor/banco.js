@@ -301,6 +301,8 @@ const MIGRACOES = [
   ALTER TABLE produtos ADD COLUMN matriz_id INTEGER;
   ALTER TABLE opcoes ADD COLUMN matriz_id INTEGER;
   `,
+  // Versão 0.9.3: 1 = a comanda deste pedido de balcão já saiu na cozinha. Mesa e delivery não usam: neles ela sai na hora do pedido
+  'ALTER TABLE envios ADD COLUMN na_cozinha INTEGER NOT NULL DEFAULT 0',
 ];
 
 // Valores usados enquanto a pessoa não personaliza

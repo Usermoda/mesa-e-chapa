@@ -38,17 +38,18 @@ export const ASSUNTOS = [
   },
   {
     id: 'vender', grupo: 'Todo dia', nome: 'Vender no balcão', icone: 'loja', papel: 'atendente', tela: 'caixa',
-    resumo: 'Para o cliente que pede e paga na hora.',
-    busca: 'caixa venda pedido produto opção sem cebola personalizar',
+    resumo: 'Para o cliente que pede no balcão. Ele pode pagar na hora ou depois.',
+    busca: 'caixa venda pedido produto opção sem cebola personalizar cozinha comanda enviar pagar depois',
     partes: [{
       titulo: 'Montar o pedido', foto: 'vender',
       passos: [
         'Toque no produto que o cliente pediu. Eles aparecem todos, separados por categoria.',
         'Não achou? Digite o nome do produto.',
         'Confira o pedido. Para mudar um item, toque em **Personalizar**.',
-        'Toque em **Receber**.',
+        'Vai pagar agora? Toque em **Receber**. A cozinha recebe o pedido quando o pagamento termina.',
+        'Vai pagar depois? Toque em **Enviar para a cozinha**. A conta fica em **Contas abertas**, para receber quando o cliente for pagar.',
       ],
-      dica: 'A cozinha só recebe o pedido depois do pagamento.',
+      dica: 'Pode enviar para a cozinha mesmo com o caixa fechado. Só para receber ele precisa estar aberto.',
     }, {
       titulo: 'Quantos e de que jeito', foto: 'opcoes',
       passos: [
@@ -246,7 +247,7 @@ export const ASSUNTOS = [
       teclas: [
         ['F10', 'Aperta o botão principal da tela: receber, enviar...'], ['Enter', 'Confirma a janela aberta'], ['Esc', 'Fecha a janela ou volta'],
         ['Letras', 'Comece a escrever e o programa procura o produto'], ['Setas', 'Andam entre os botões'], ['1 a 9', 'Na hora de receber, escolhem a forma de pagamento'],
-        ['Alt+1 a 9', 'Trocam a categoria do cardápio. Alt+0 mostra todos'], ['Alt+V', 'No caixa, vai para Vender'], ['Alt+A', 'No caixa, vai para Contas abertas'],
+        ['Alt+1 a 9', 'Trocam a categoria do cardápio. Alt+0 mostra todos'], ['Alt+V', 'No caixa, vai para Vender'], ['Alt+A', 'No caixa, vai para Contas abertas'], ['Alt+E', 'No caixa, envia o pedido para a cozinha'],
         ['Alt+J', 'Troca ou junta mesas'], ['Alt+L', 'Limpa o pedido'], ['F12', 'Abre este manual'],
       ],
       passos: [],

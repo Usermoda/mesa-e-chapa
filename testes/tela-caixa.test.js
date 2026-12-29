@@ -52,11 +52,32 @@ test('vender: sair sem pagar deixa a venda em Contas abertas, e dá para receber
   await botao(p, 'Doces').click(); await botao(p, /^Colocar Pudim/).click(); await botao(p, /^Colocar no pedido/).click();
   await botao(p, 'Receber').click(); await botao(p, 'Pix').waitFor(); await botao(p, 'Fechar').click();
   assert.equal(await botao(p, /^Contas abertas/).getAttribute('aria-pressed'), 'true');
-  await cartao(p, 'Balcão').getByText('Falta pagar').waitFor(); await p.getByText('A cozinha só recebe este pedido depois do pagamento.').waitFor();
+  await cartao(p, 'Balcão').getByText('Falta pagar').waitFor(); await p.getByText('Este pedido ainda não foi para a cozinha.').waitFor();
   assert.equal((await cozinha(a)).length, antes); assert.equal((await abertas(a)).filter((v) => v.tipo === 'balcao').length, 1);
   await botao(p, 'Vender').click(); await p.getByText('Toque nos produtos para montar o pedido.').waitFor(); // não duplica
   await abrirConta(p, 'Balcão'); await botao(p, 'Receber').click(); await botao(p, 'Pix').click(); await botao(p, 'Receber R$ 14,00').click(); await p.getByText('Pagamento recebido!').waitFor(); await botao(p, 'Não imprimir').click();
   await cartao(p, 'Balcão').waitFor({ state: 'detached' }); assert.equal((await cozinha(a)).length, antes + 1);
+}));
+
+test('vender: envia para a cozinha sem receber, com o caixa fechado, e recebe depois sem repetir a comanda', () => usar({ papel: 'atendente' }, async (a, p) => {
+  const antes = (await cozinha(a)).length;
+  assert.ok(await botao(p, 'Enviar para a cozinha').isDisabled());
+  await botao(p, 'Doces').click(); await botao(p, /^Colocar Pudim/).click(); await botao(p, /^Colocar no pedido/).click(); await foto(p, 'caixa-cozinha');
+  await botao(p, 'Enviar para a cozinha').click(); await p.getByText(/^Balcão \d+ foi para a cozinha/).waitFor();
+  await p.getByText('Toque nos produtos para montar o pedido.').waitFor(); assert.equal(await botao(p, 'Vender').getAttribute('aria-pressed'), 'true');
+  assert.equal((await cozinha(a)).length, antes + 1);
+  await abrirConta(p, 'Balcão'); await cartao(p, 'Balcão').getByText('Na cozinha, falta pagar').waitFor(); await p.getByText('Este pedido já foi para a cozinha.').waitFor(); await foto(p, 'caixa-na-cozinha');
+  assert.equal(await botao(p, 'Enviar para a cozinha').count(), 0);
+  await botao(p, 'Receber').click(); await botao(p, 'Pix').click(); await botao(p, 'Receber R$ 14,00').click(); await p.getByText('Pagamento recebido!').waitFor();
+  assert.equal((await cozinha(a)).length, antes + 1);
+}));
+
+test('vender: a conexão caiu ao enviar para a cozinha; receber em seguida não cria outra venda', () => usar({}, async (a, p) => {
+  const antes = (await cozinha(a)).length; let cair = true;
+  await p.route('**/api/vendas', async (r) => { if (!cair || r.request().method() !== 'POST') return r.continue(); cair = false; await r.fetch(); await r.abort(); });
+  await botao(p, 'Doces').click(); await botao(p, /^Colocar Pudim/).click(); await botao(p, /^Colocar no pedido/).click();
+  await botao(p, 'Enviar para a cozinha').click(); await p.locator('.recado.erro').waitFor(); await botao(p, 'Receber').click(); await botao(p, 'Pix').waitFor();
+  assert.equal((await abertas(a)).filter((v) => v.tipo === 'balcao').length, 1); assert.equal((await cozinha(a)).length, antes + 1);
 }));
 
 test('vender: a conexão caiu depois de gravar; tentar de novo não cria outra venda', () => usar({}, async (a, p) => {
@@ -86,7 +107,7 @@ test('Receber fica dentro da tela, sem rolar, em todos os tamanhos e com letra e
       assert.ok(await p.locator('.cardapio-item').first().evaluate((e) => e.scrollHeight <= e.clientHeight + 1), `produto amassado em ${nome}`);
       await semRolagem(p, `vender ${nome}`); await foto(p, `caixa-vender-${nome}`);
       if (pequena) { await aVista(botao(p, /^Ver o pedido/), nome); await botao(p, /^Ver o pedido/).click(); }
-      await aVista(botao(p, 'Receber'), `vender ${nome}`); await semRolagem(p, `pedido ${nome}`); await foto(p, `caixa-pedido-${nome}`);
+      await aVista(botao(p, 'Receber'), `vender ${nome}`); await aVista(botao(p, 'Enviar para a cozinha'), `vender ${nome}`); await semRolagem(p, `pedido ${nome}`); await foto(p, `caixa-pedido-${nome}`);
       if (pequena) await botao(p, 'Voltar aos produtos').click();
       await abrirConta(p, 'Mesa 4'); await aVista(botao(p, 'Receber'), `conta ${nome}`); await aVista(botao(p, 'Desconto'), `conta ${nome}`); await semRolagem(p, `conta ${nome}`); await foto(p, `caixa-conta-${nome}`);
       await botao(p, 'Receber').click(); await botao(p, 'Dinheiro').click(); await aVista(botao(p, /^Receber R\$/), `receber ${nome}`); await semRolagem(p, `receber ${nome}`); await foto(p, `receber-${nome}`);

@@ -22,7 +22,7 @@ const abrirReceber = async (p) => { await vender(p); await botao(p, 'Receber').c
 
 const FOTOS = {
   abrir: { movimento: false, preparar: async (p) => { await ir(p, 'fechar'); await p.getByLabel('Quanto dinheiro').fill('150,00'); }, marcas: (p) => [p.getByLabel('Quanto dinheiro'), botao(p, 'Abrir o caixa')] },
-  vender: { preparar: vender, marcas: (p) => [produto(p, 'X-Burger'), p.getByLabel('Procurar no cardápio'), botao(p, 'Personalizar X-Burger'), botao(p, 'Receber')] },
+  vender: { preparar: vender, marcas: (p) => [produto(p, 'X-Burger'), p.getByLabel('Procurar no cardápio'), botao(p, 'Personalizar X-Burger'), botao(p, 'Receber'), botao(p, 'Enviar para a cozinha')] },
   opcoes: { preparar: async (p) => { await ir(p, 'caixa'); await produto(p, 'X-Burger').click(); await p.locator('dialog').getByText('Sem cebola').click(); }, marcas: (p) => [p.locator('dialog').getByRole('button', { name: /Colocar mais um/ }).first(), p.locator('dialog .escolha').filter({ hasText: 'Sem cebola' }), comeca(p, 'Colocar no pedido')] },
   receber: { preparar: async (p) => { await abrirReceber(p); await botao(p, 'Dinheiro').click(); await p.getByLabel('Quanto o cliente entregou').fill('100,00'); }, marcas: (p) => [botao(p, 'Dinheiro'), p.getByLabel('Quanto o cliente entregou'), p.locator('.receber-troco'), p.locator('dialog .janela-pe .botao').first()] },
   nota: { preparar: async (p) => { await abrirReceber(p); await botao(p, 'Pix').click(); await comeca(p, 'Receber R').click(); await p.getByText('Pagamento recebido!').waitFor(); await p.waitForTimeout(500); }, marcas: (p) => [p.locator('dialog .mi-papel'), botao(p, 'Imprimir'), botao(p, 'Não imprimir')] },

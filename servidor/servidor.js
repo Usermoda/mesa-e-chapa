@@ -385,6 +385,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     ['GET', '/api/vendas/:n', 2, ({ p }) => vendas.ler(p[0])],
     ['POST', '/api/vendas', 2, ({ corpo, eu }) => vendas.novaVenda(corpo, eu)],
     ['POST', '/api/vendas/:n/pagar', 2, ({ p, corpo, eu }) => entregador.fecharEntregue(vendas.pagar(p[0], corpo, eu))],
+    ['POST', '/api/vendas/:n/cozinha', 2, ({ p }) => vendas.mandarParaCozinha(p[0])],
     ['POST', '/api/vendas/:n/servico', 2, ({ p, corpo }) => vendas.servico(p[0], !!corpo.cobrar)],
     ['POST', '/api/vendas/:n/desconto', 2, ({ p, corpo, eu }) => entregador.fecharEntregue(vendas.desconto(p[0], corpo.valor, eu))],
     ['POST', '/api/vendas/:n/imprimir', 2, ({ p }) => { impressao.conta(vendas.ler(p[0])); return { ok: true }; }],
