@@ -9,17 +9,24 @@
 
 ## Usar
 
-1. No Wi-Fi do restaurante, o motoboy vê os pedidos, do mais perto ao mais longe, e marca os que vai levar.
-2. **Sair com os pedidos** monta a rota: primeiro o endereço mais perto do restaurante, depois o mais perto desse, e assim por diante. Ele pode mudar a ordem com **Ir agora**.
+1. O motoboy vê os pedidos, do mais perto ao mais longe, e marca os que vai levar.
+2. **Sair com os pedidos** registra a hora da saída e monta a rota: primeiro o endereço mais perto do restaurante, depois o mais perto desse, e assim por diante. Ele pode mudar a ordem com **Ir agora**.
 3. Cada entrega abre no **Google Maps** ou no **Waze**. **Ver a rota inteira** abre até 4 entregas por vez, que é o limite do Google Maps no celular.
-4. Na porta, toca em **Entreguei** (e diz como o cliente pagou) ou em **Não deu**.
-5. De volta ao Wi-Fi, tudo vai sozinho para o caixa. Pedido já pago fecha na hora. O que ele recebeu fecha quando o caixa receber o dinheiro, em **Entregas**.
+4. Na porta, toca em **Cheguei** e depois em **Entreguei** (e diz como o cliente pagou). Se não conseguiu entregar, toca em **Não deu**.
+5. Com a conexão de volta, tudo vai sozinho para o caixa. Pedido já pago fecha na hora. O que ele recebeu fecha quando o caixa receber o dinheiro, em **Entregas**, onde também aparecem os horários de saída, chegada e entrega.
 
-## Na rua, sem o Wi-Fi
+## Na rua, sem conexão
+
+O celular guarda a lista de pedidos da última conexão, a rota e cada toque, com a hora. **Sair, chegar e entregar funcionam sem conexão.** Pedido novo só aparece quando a conexão volta.
+
+- Os toques são enviados na ordem em que aconteceram. Se a resposta se perder, o celular manda de novo e nada é contado duas vezes.
+- A hora gravada é a do toque, não a do envio, mesmo se o relógio do celular estiver errado.
+- Sem conexão, dois motoboys podem marcar o mesmo pedido. Vale o que chegar primeiro ao caixa; o outro recebe um aviso, que fica na tela até ele tocar em **Entendi**.
 
 | | Aplicativo (APK) | Navegador |
 |---|---|---|
 | Continuar a rota com a tela aberta | Sim | Sim |
+| Sair, chegar e entregar sem conexão | Sim | Sim |
 | Fechar e abrir de novo na rua | Sim | **Não.** O que foi marcado não se perde, mas a tela só volta no Wi-Fi |
 | Abrir o Google Maps, o Waze e ligar | Sim | Sim |
 
@@ -34,4 +41,10 @@ Do [CNEFE](https://ftp.ibge.gov.br/Cadastro_Nacional_de_Enderecos_para_Fins_Esta
 - A distância é em linha reta. Rio, viaduto e mão única não entram na conta: o caminho de verdade é o do aplicativo de mapa.
 - Rua nova ou escrita muito diferente pode não ser achada. O pedido fica no fim da rota, com um aviso, e a entrega segue normal.
 
-O nome, o telefone e o endereço ficam no celular só durante a rota: saem quando a entrega é marcada. Se ela não for marcada, saem na primeira vez que o aplicativo abrir depois de 24 horas da saída. Com o aplicativo fechado não há como apagar.
+## O que fica no celular
+
+Nome, telefone, endereço e itens dos pedidos **esperando entrega** e dos que estão na rota dele. Cada um sai do celular quando a entrega é marcada, quando outro motoboy leva (na próxima conexão) ou quando ele sai da conta. O que sobrar sai na primeira vez que o aplicativo abrir depois de 24 horas da saída, ou do pedido se ele não saiu. Com o aplicativo fechado não há como apagar.
+
+## Para quem for programar
+
+Tudo o que o celular manda passa por `api()`, em `telas/base.js`: é o único lugar com o endereço do servidor. O envio não depende da rede local, então vale igual quando o sistema abrir pela internet.

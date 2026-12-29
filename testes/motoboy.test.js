@@ -101,9 +101,10 @@ test('motoboy: escolhe, segue a rota, entrega sem Wi-Fi e acerta no caixa', asyn
 
   // Na rua: o caixa some
   await a.pagina.route('**/api/**', (r) => r.abort());
+  await a.botao('Cheguei').click(); await agora.getByText('Chegou às').waitFor(); await a.ver('Horários guardados no celular'); await foto(a, 'motoboy-chegou');
   await a.botao('Entreguei').click(); await a.ver(/^Recebeu R\$/); await foto(a, 'motoboy-receber'); await a.botao('Dinheiro').click();
   await a.ver('1 entrega guardada no celular'); await agora.getByText('Flores da Cunha').waitFor();
-  await a.botao('Entreguei').click(); await a.botao('Sim, entreguei').click();
+  await a.botao('Cheguei').click(); await a.botao('Entreguei').click(); await a.botao('Sim, entreguei').click();
   await a.botao('Não deu').click(); await a.botao('Ninguém atendeu').click(); await a.ver('3 entregas guardadas'); await a.semRolar(); await foto(a, 'motoboy-sem-rede');
   assert.equal((await no(a, meio.id)).entrega_status, 'rua');
   // Terminadas as entregas, só sobra no celular o que falta mandar, sem dados do cliente
@@ -113,14 +114,14 @@ test('motoboy: escolhe, segue a rota, entrega sem Wi-Fi e acerta no caixa', asyn
   await a.pagina.unroute('**/api/**'); await a.pagina.evaluate(() => window.dispatchEvent(new Event('online')));
   await a.ver('Acerte no caixa'); await foto(a, 'motoboy-acerto');
   assert.equal((await no(a, meio.id)).status, 'paga');
-  let v = await no(a, perto.id); assert.equal(v.entrega_status, 'rua'); assert.equal(v.motoboy.resultado, 'entregue'); assert.equal(v.motoboy.forma, 'Dinheiro');
+  let v = await no(a, perto.id); assert.equal(v.entrega_status, 'rua'); assert.equal(v.motoboy.resultado, 'entregue'); assert.equal(v.motoboy.forma, 'Dinheiro'); assert.ok(v.motoboy.saiu_em <= v.motoboy.chegou_em && v.motoboy.chegou_em <= v.motoboy.resultado_em);
   v = await no(a, longe.id); assert.equal(v.motoboy.resultado, 'voltou'); await a.ver('Voltou: Ninguém atendeu');
   // O caixa recebe o dinheiro dele e fecha o pedido
   await a.admin('POST', `/vendas/${perto.id}/pagar`, { chave: chave(), forma_id: 1, recebido: perto.falta }); await a.admin('POST', `/entregas/${perto.id}`, { para: 'entregue' });
   await a.pagina.getByText('Acerte no caixa').waitFor({ state: 'detached' });
   // O que voltou pode sair de novo
   await a.pagina.getByRole('checkbox', { name: 'Pedido ' + longe.id }).click(); await a.botao('Sair com 1 pedido').click(); await a.ver('Sua rota: falta 1 entrega');
-  assert.equal((await no(a, longe.id)).motoboy.resultado, '');
+  assert.equal((await no(a, longe.id)).motoboy.resultado, ''); assert.equal((await no(a, longe.id)).motoboy.chegou_em, null);
   assert.deepEqual(a.erros, []);
 });
 
@@ -143,9 +144,9 @@ test('celular: pedidos com mais de 24 horas são apagados ao abrir, mesmo sem co
   const a = await iniciar(t); const v = await a.pedido('Rua do Centro', '100');
   await a.pagina.getByRole('checkbox').click(); await a.botao('Sair com 1 pedido').click(); await a.ver('Sua rota: falta 1 entrega'); await a.pagina.waitForTimeout(300);
   await a.pagina.route('**/api/**', (r) => r.abort()); a.pagina.on('dialog', (d) => d.accept());
-  await a.pagina.evaluate((id) => { const g = JSON.parse(localStorage.getItem('motoboy-rota-4')); g.minhas[0].saiu_em = '2020-01-01 10:00:00'; g.fila = [{ id, vez: 'x', resultado: 'voltou', motivo: 'Teste' }]; localStorage.setItem('motoboy-rota-4', JSON.stringify(g)); }, v.id);
+  await a.pagina.evaluate((id) => { const g = JSON.parse(localStorage.getItem('motoboy-rota-4')); g.minhas[0].saiu_em = '2020-01-01 10:00:00'; g.fila = [{ id, vez: 'x', resultado: 'voltou', motivo: 'Teste' }]; g.esperando = [{ ...g.minhas[0], aberta_em: '2020-01-01 09:00:00' }]; localStorage.setItem('motoboy-rota-4', JSON.stringify(g)); }, v.id);
   await a.pagina.reload(); await a.ver('1 entrega guardada no celular');
-  const g = JSON.parse(await a.pagina.evaluate(() => localStorage.getItem('motoboy-rota-4'))); assert.deepEqual(g.minhas, []); assert.equal(g.fila.length, 1);
+  const g = JSON.parse(await a.pagina.evaluate(() => localStorage.getItem('motoboy-rota-4'))); assert.deepEqual(g.minhas, []); assert.deepEqual(g.esperando, []); assert.equal(g.fila.length, 1);
 });
 
 test('aplicativo Android: guarda os arquivos da tela ao sair e solta ao terminar', async (t) => {
@@ -156,7 +157,7 @@ test('aplicativo Android: guarda os arquivos da tela ao sair e solta ao terminar
   const lista = (await a.pagina.evaluate(() => window.pedidosAoApp))[0];
   for (const f of ['/', '/base.css', '/app.js', '/base.js', '/lib/preact.js', '/paginas/motoboy.js', '/paginas/motoboy-guardado.js']) assert.ok(lista.includes(f), f);
   assert.ok(!lista.some((x) => x.startsWith('/api'))); await foto(a, 'motoboy-aplicativo');
-  await a.botao('Entreguei').click(); await a.botao('Pix').click(); await a.ver('Acerte no caixa');
+  await a.botao('Cheguei').click(); await a.botao('Entreguei').click(); await a.botao('Pix').click(); await a.ver('Acerte no caixa');
   await a.pagina.waitForFunction(() => window.pedidosAoApp.includes('soltar')); assert.equal((await no(a, v.id)).motoboy.forma, 'Pix');
   assert.equal(await a.pagina.evaluate(() => Object.keys(localStorage).filter((x) => x.startsWith('motoboy-rota')).length), 0);
   assert.deepEqual(a.erros, []);
@@ -189,5 +190,46 @@ test('Ajustes: escolhe a cidade, baixa o mapa e confere o endereço do restauran
   await a.botao('Baixar o mapa desta cidade').click(); await a.ver('Cidade de Teste - RS');
   await a.pagina.getByLabel('Rua', { exact: true }).fill('Rua do Centro'); await a.pagina.getByLabel('Número', { exact: true }).fill('10'); await a.pagina.getByLabel('Bairro', { exact: true }).fill('Centro');
   await a.botao('Salvar').click(); await a.ver('Achamos o restaurante no mapa.'); await foto(a, 'ajustes-mapa');
+  assert.deepEqual(a.erros, []);
+});
+
+test('sem conexão: abre a lista guardada, sai, chega e entrega; os horários chegam certos depois', async (t) => {
+  const a = await iniciar(t), longe = await a.pedido('Avenida Sete de Setembro', '100', { bairro: 'Jardim Teste' }), perto = await a.pedido('Rua do Centro', '100');
+  await a.pagina.getByRole('checkbox').nth(1).waitFor(); await a.pagina.waitForTimeout(300);
+  let respostas = 0; const cair = (r) => r.abort(), semResposta = async (r) => { await r.fetch(); await r.abort(); respostas++; }; // chega no caixa, mas a resposta se perde
+  await a.pagina.route('**/api/**', cair); await a.pagina.reload(); await a.ver(/Sem conexão com o restaurante. Esta é a lista das/); await a.semRolar(); await foto(a, 'motoboy-lista-sem-rede');
+  for (const v of [longe, perto]) await a.pagina.getByRole('checkbox', { name: 'Pedido ' + v.id }).click();
+  await a.botao('Sair com 2 pedidos').click(); await a.ver('Sua rota: faltam 2 entregas');
+  const agora = a.pagina.getByRole('region', { name: 'Entrega de agora' }); await agora.getByText('Rua do Centro, 100').waitFor(); // o mais perto primeiro
+  await a.botao('Cheguei').click(); await agora.getByText('Chegou às').waitFor(); assert.equal((await no(a, perto.id)).motoboy, null);
+  // Tudo aconteceu há um tempo, e o relógio do celular está 3 horas adiantado
+  await a.pagina.evaluate(() => {
+    const mais = (t, min) => { const d = new Date(new Date(t.replace(' ', 'T')).getTime() + min * 60000), z = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`; };
+    const g = JSON.parse(localStorage.getItem('motoboy-rota-4')), muda = (k) => { const [id, t] = k.split('@'); return `${id}@${mais(t, 150)}`; };
+    g.fila = g.fila.map((f) => ({ ...f, vez: muda(f.vez), em: mais(f.em, f.tipo ? 150 : 170) })); g.minhas = g.minhas.map((p) => ({ ...p, saiu_em: mais(p.saiu_em, 150), chegou_em: p.chegou_em && mais(p.chegou_em, 170) })); localStorage.setItem('motoboy-rota-4', JSON.stringify(g));
+    });
+  a.servidor.banco.executar("UPDATE vendas SET aberta_em = datetime('now', 'localtime', '-2 hours')");
+  await a.pagina.addInitScript(() => { const D = Date; window.Date = class extends D { constructor(...x) { super(...(x.length ? x : [D.now() + 3 * 36e5])); } static now() { return D.now() + 3 * 36e5; } }; });
+  a.pagina.on('dialog', (d) => d.accept()); await a.pagina.reload(); await a.ver('Sua rota: faltam 2 entregas'); await agora.getByText('Chegou às').waitFor();
+  // A conexão volta ruim: o caixa recebe, mas o celular não fica sabendo. Depois volta de vez.
+  await a.pagina.unroute('**/api/**'); await a.pagina.route('**/api/motoboy/sair', semResposta); await a.pagina.evaluate(() => window.dispatchEvent(new Event('online')));
+  while (!respostas) await a.pagina.waitForTimeout(50);
+  await a.pagina.unroute('**/api/motoboy/sair'); await a.pagina.evaluate(() => window.dispatchEvent(new Event('online')));
+  await a.pagina.waitForFunction(() => !JSON.parse(localStorage.getItem('motoboy-rota-4')).fila.length, null, { timeout: 20000 });
+  const m = (await no(a, perto.id)).motoboy, min = (x) => (Date.now() - new Date(x.replace(' ', 'T'))) / 60000;
+  assert.ok(Math.abs(min(m.saiu_em) - 30) < 1.5, m.saiu_em); assert.ok(Math.abs(min(m.chegou_em) - 10) < 1.5, m.chegou_em); // saiu há 30 minutos, chegou há 10
+  await a.ver('Sua rota: faltam 2 entregas'); await agora.getByText('Rua do Centro, 100').waitFor(); await agora.getByText('Chegou às').waitFor(); // nada se perdeu na tela
+  await a.botao('Entreguei').click(); await a.botao('Dinheiro').click(); await a.ver('Sua rota: falta 1 entrega'); await a.pagina.waitForTimeout(500);
+  assert.equal((await no(a, perto.id)).motoboy.resultado, 'entregue'); assert.equal((await no(a, longe.id)).motoboy.nome, 'Motoboy'); assert.deepEqual(a.erros, []);
+});
+
+test('sem conexão: se outro motoboy já levou, o aviso fica na tela até ele ler', async (t) => {
+  const a = await iniciar(t), v = await a.pedido('Rua do Centro', '100'); await a.pagina.getByRole('checkbox').waitFor(); await a.pagina.waitForTimeout(300);
+  await a.pagina.route('**/api/**', (r) => r.abort()); await a.pagina.getByRole('checkbox').click(); await a.botao('Sair com 1 pedido').click(); await a.ver('Sua rota: falta 1 entrega');
+  await a.botao('Cheguei').click(); await a.botao('Entreguei').click(); await a.botao('Dinheiro').click(); await a.ver('1 entrega guardada');
+  const b = a.servidor.banco; b.executar("INSERT INTO funcionarios (nome, papel, pin_hash) VALUES ('Outro', 'motoboy', 'z')"); b.executar("INSERT INTO entregas_motoboy (venda_id, funcionario_id, saiu_em) VALUES (?, 5, '2026-12-28 20:00:00')", v.id); b.executar("UPDATE vendas SET entrega_status = 'rua' WHERE id = ?", v.id);
+  await a.pagina.unroute('**/api/**'); await a.pagina.evaluate(() => window.dispatchEvent(new Event('online')));
+  await a.ver(/já saiu com Outro.*entregou e recebeu em Dinheiro.*Fale com o caixa/); await foto(a, 'motoboy-aviso'); assert.equal((await no(a, v.id)).motoboy.nome, 'Outro');
+  await a.pagina.reload(); await a.ver(/já saiu com Outro/); await a.botao('Entendi').click(); await a.pagina.getByText(/já saiu com Outro/).waitFor({ state: 'detached' });
   assert.deepEqual(a.erros, []);
 });
