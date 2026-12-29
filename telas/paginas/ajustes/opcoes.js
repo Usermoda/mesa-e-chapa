@@ -29,20 +29,51 @@ export const OferecerOpcoes = ({ a, categoria, fechar }) => html`<${Janela} titu
   <p>Quer criar estas escolhas para o cliente? Elas não mudam o preço, e você pode mudar ou apagar depois.</p>
   <div class="linha quebra" style="gap:.5rem">${sugestoesPara(categoria.nome).map((nome) => html`<span class="etiqueta verde" style="font-size:1rem;padding:.35rem .8rem">${nome}</span>`)}</div><//>`;
 
+// ---------- Copiar as opções de outra categoria ----------
+// Só as gerais, que valem para a categoria inteira. As que são "só de um produto" ficam de fora.
+const geraisDe = (opcoes, categoria) => opcoes.filter((o) => !o.produto_id && o.categoria_id === categoria.id);
+// O que a outra categoria tem e esta ainda não. Compara o nome sem acento e sem maiúsculas, para nada ficar repetido.
+const nomeIgual = (o) => semAcento(o.nome).trim();
+function faltamAqui(opcoes, de, para) {
+  const vistos = new Set(geraisDe(opcoes, para).map(nomeIgual));
+  return geraisDe(opcoes, de).filter((o) => !vistos.has(nomeIgual(o)) && vistos.add(nomeIgual(o)));
+}
+
+function CopiarOpcoes({ a, categoria, fechar }) {
+  const { categorias, opcoes } = a.dados, outras = categorias.filter((c) => c.id !== categoria.id && geraisDe(opcoes, c).length);
+  const faltam = (c) => faltamAqui(opcoes, c, categoria);
+  const [de, mudarDe] = useState(() => (outras.find((c) => faltam(c).length) || outras[0]).id), [fora, mudarFora] = useState([]); // fora: as que a pessoa desmarcou
+  const origem = outras.find((c) => c.id === Number(de)), lista = origem ? faltam(origem) : [], repetidas = origem ? geraisDe(opcoes, origem).length - lista.length : 0;
+  const levar = lista.filter((o) => !fora.includes(o.id)), quantas = (n) => (n === 1 ? '1 opção' : `${n} opções`);
+  const copiar = async () => {
+    // Se a rede cair no meio, a tela recarrega e só sobram na lista as que ainda faltam
+    try { for (const o of levar) await api('/cadastro/opcoes', { nome: o.nome, preco: o.preco, categoria_id: categoria.id }); } finally { await a.recarregar(); }
+    recado(`${quantas(levar.length)} ${levar.length === 1 ? 'copiada' : 'copiadas'} para ${categoria.nome}`); fechar();
+  };
+  return html`<${Janela} titulo=${'Copiar opções para ' + categoria.nome} fechar=${fechar} pe=${html`<${Acao} classe="grande largo" disabled=${!levar.length} fazer=${copiar}>${levar.length ? `Copiar ${quantas(levar.length)}` : 'Nada para copiar'}<//>`}>
+    <${Lista} nome="Copiar de" valor=${de} mudar=${(v) => { mudarDe(v); mudarFora([]); }} opcoes=${outras.map((c) => [c.id, c.nome])} />
+    ${lista.length > 0 && html`<div role="group" aria-label="Opções para copiar">${lista.map((o) => html`<label key=${o.id} class="linha" style="border-bottom:1px solid var(--fio);padding:.6rem 0;cursor:pointer"><input type="checkbox" style="width:1.4rem;height:1.4rem;flex:none" checked=${!fora.includes(o.id)} onChange=${(e) => mudarFora(e.target.checked ? fora.filter((x) => x !== o.id) : [...fora, o.id])} /><span class="cresce forte">${comPreco(o)}</span></label>`)}</div>`}
+    ${repetidas > 0 && html`<p class="suave">${lista.length ? `${quantas(repetidas)} de ${origem.nome} já ${repetidas === 1 ? 'existe' : 'existem'} em ${categoria.nome} e não ${repetidas === 1 ? 'aparece' : 'aparecem'} aqui.` : `${categoria.nome} já tem todas as opções de ${origem.nome}.`}</p>`}
+    ${lista.length > 0 && html`<p class="suave">Depois de copiar, cada categoria tem o seu preço: mudar em uma não muda na outra.</p>`}<//>`;
+}
+
 // ---------- Aba Opções ----------
 export function Opcoes({ a }) {
-  const { categorias, opcoes, produtos } = a.dados; const [aberta, abrir] = useState(null); // aberta: { categoria, item }
+  const { categorias, opcoes, produtos } = a.dados; const [aberta, abrir] = useState(null), [copiando, copiar] = useState(null); // aberta: { categoria, item }; copiando: a categoria que vai receber
   if (!categorias.length) return html`<p class="aviso">Primeiro crie uma categoria, como Lanches ou Bebidas.</p>`;
   const botao = (categoria, o, texto) => html`<button key=${o.id} type="button" class="escolha" aria-label=${'Mudar ' + o.nome} onClick=${() => abrir({ categoria, item: o })}>${texto}</button>`;
   return html`<div class="aj-blocos">${categorias.map((c) => {
-      const gerais = opcoes.filter((o) => !o.produto_id && o.categoria_id === c.id);
+      const gerais = geraisDe(opcoes, c), temDeOnde = categorias.some((x) => x.id !== c.id && geraisDe(opcoes, x).length);
       const doProduto = produtos.filter((p) => p.categoria_id === c.id).flatMap((p) => opcoes.filter((o) => o.produto_id === p.id).map((o) => [p, o]));
-      return html`<section key=${c.id} class="cartao coluna" aria-label=${'Opções de ' + c.nome}><div class="linha entre quebra"><h3>${c.nome}</h3><button type="button" class="botao claro" aria-label=${'Criar opção em ' + c.nome} onClick=${() => abrir({ categoria: c })}><${Icone} nome="mais" t="1.1" />Criar opção</button></div>
+      return html`<section key=${c.id} class="cartao coluna" aria-label=${'Opções de ' + c.nome}><div class="linha entre quebra"><h3>${c.nome}</h3><div class="linha quebra" style="gap:.5rem">
+            ${temDeOnde && html`<button type="button" class="botao claro" aria-label=${'Copiar de outra categoria para ' + c.nome} onClick=${() => copiar(c)}>Copiar de outra</button>`}
+            <button type="button" class="botao claro" aria-label=${'Criar opção em ' + c.nome} onClick=${() => abrir({ categoria: c })}><${Icone} nome="mais" t="1.1" />Criar opção</button></div></div>
         ${gerais.length ? html`<div class="linha quebra" style="gap:.5rem">${gerais.map((o) => botao(c, o, comPreco(o)))}</div>`
           : html`<div class="aviso coluna"><div>${c.nome} não tem opções. Na hora do pedido, não aparece nada para escolher.<div style="font-weight:450">Sugestão: ${sugestoesPara(c.nome).join(', ')}.</div></div><${Prontas} a=${a} categoria=${c} /></div>`}
         ${doProduto.length > 0 && html`<div class="coluna" style="gap:.5rem"><span class="suave forte">Só de um produto</span><div class="linha quebra" style="gap:.5rem">${doProduto.map(([p, o]) => botao(c, o, `${p.nome}: ${comPreco(o)}`))}</div></div>`}</section>`;
     })}</div>
-    ${aberta && html`<${FichaOpcao} a=${a} ...${aberta} fechar=${() => abrir(null)} />`}`;
+    ${aberta && html`<${FichaOpcao} a=${a} ...${aberta} fechar=${() => abrir(null)} />`}
+    ${copiando && html`<${CopiarOpcoes} a=${a} categoria=${copiando} fechar=${() => copiar(null)} />`}`;
 }
 
 function FichaOpcao({ a, categoria, item, fechar }) {

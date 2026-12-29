@@ -295,7 +295,7 @@ export const ASSUNTOS = [
   {
     id: 'cardapio', grupo: 'Para quem cuida', nome: 'Mudar o cardápio', icone: 'cardapio', papel: 'gestor', tela: 'ajustes/cardapio',
     resumo: 'Produtos, preços, fotos e as escolhas do cliente, como "Sem cebola".',
-    busca: 'produto preço foto categoria opção em falta bebida destacar esquecer copiar importar ifood 99 planilha excel',
+    busca: 'produto preço foto categoria opção adicional adicionais em falta bebida destacar esquecer copiar importar ifood 99 planilha excel',
     partes: [{
       titulo: 'Criar ou mudar um produto', foto: 'cardapio',
       passos: [
@@ -311,6 +311,14 @@ export const ASSUNTOS = [
         'Em **Destacar na entrega?**, escolha **Sim**. As de bebida já vêm ligadas.',
         'Os itens dela saem numa faixa preta na comanda, na tela **Entregas** e no celular do motoboy.',
       ],
+    }, {
+      titulo: 'Usar os mesmos adicionais em outra categoria',
+      passos: [
+        'Em **Opções**, ache a categoria que vai receber e toque em **Copiar de outra**.',
+        'Em **Copiar de**, escolha a categoria que já tem os adicionais.',
+        'Desmarque o que não quiser e toque em Copiar. O que já existe não é repetido.',
+      ],
+      dica: 'O preço vai junto. Depois, cada categoria tem o seu: mudar em uma não muda na outra.',
     }, {
       titulo: 'Copiar o cardápio do iFood, da 99 ou de uma planilha',
       passos: [
