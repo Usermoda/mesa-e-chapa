@@ -2,7 +2,7 @@
 // PRIMEIRA CONFIGURAÇÃO: 6 passos, um de cada vez
 // Nada é gravado até o fim do passo 5. O passo 6 já tem o Admin dentro.
 // =====================================================================
-import { html, useState, useEffect, useRef, useApp, useDados, api, Acao, Campo, CampoUsuario, CampoSenha, REGRA_SENHA, problemaSenha, Lista, Janela, Espera } from '/base.js';
+import { html, useState, useEffect, useLayoutEffect, useRef, useApp, useDados, api, Acao, Campo, CampoUsuario, CampoSenha, REGRA_SENHA, problemaSenha, Lista, Janela, Espera } from '/base.js';
 import { Icone } from '/icones.js';
 
 // [nome curto, título, explicação]
@@ -64,8 +64,10 @@ export function Instalacao() {
   useEffect(() => { if (semAcesso) ir(''); }, [semAcesso]);
 
   // Ao trocar de passo: já deixa o primeiro campo pronto para digitar
+  // useLayoutEffect = na mesma hora em que o passo aparece. Com useEffect o campo mudava um instante depois,
+  // e o que já estava sendo digitado podia cair no campo errado.
   const meio = useRef(), primeira = useRef(true);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (primeira.current) { primeira.current = false; return; }
     (meio.current?.querySelector('input') || meio.current?.querySelector('h2'))?.focus();
   }, [n]);

@@ -5,10 +5,12 @@
 // À esquerda a pessoa escolhe; à direita fica a conta, com os botões sempre à vista.
 // No celular aparece uma parte de cada vez.
 // =====================================================================
-import { html, useState, useRef, api, useDados, useApp, pode, novaChave, reais, centavos, paraCampo, hora, recado, Acao, Campo, CampoDinheiro, SimNao, Confirmar, Janela, Espera } from '/base.js';
+import { html, useState, useRef, useGuardado, api, useDados, useApp, pode, novaChave, reais, centavos, paraCampo, hora, recado, Acao, Campo, CampoDinheiro, SimNao, Confirmar, Janela, Espera } from '/base.js';
 import { Icone } from '/icones.js';
 import { useCarrinho, EscolherItens, ConferirItens } from '/paginas/cardapio.js';
 import { Receber, AbrirCaixa, nomeConta, comErro, Erro } from '/paginas/receber.js';
+import { TrocarOuJuntar } from '/paginas/trocar-mesa.js';
+import { BotaoNota } from '/paginas/papel-na-tela.js';
 import { BotaoImprimirAqui } from '/paginas/impressao-celular.js';
 
 const ESTILO = `
@@ -18,13 +20,13 @@ const ESTILO = `
 .caixa-conta .tela-meio { padding-top: .6rem; } .caixa-conta .tela-pe { box-shadow: 0 -6px 18px rgba(16, 32, 24, .05); }
 .caixa-total { display: flex; justify-content: space-between; align-items: baseline; gap: .8rem; margin-bottom: .6rem; } .caixa-total .valor { font-size: 2.1rem; line-height: 1; font-weight: 780; letter-spacing: -.03em; }
 .caixa-acoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(4.6rem, 1fr)); gap: .4rem; margin-bottom: .6rem; }
-.caixa-acoes .botao { flex-direction: column; gap: .15rem; font-size: .8rem; font-weight: 650; padding: .35rem .2rem; min-height: 3.1rem; }
+.caixa-acoes > .botao { flex-direction: column; gap: .15rem; font-size: .8rem; font-weight: 650; padding: .35rem .2rem; min-height: 3.1rem; }
 .caixa-contas { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: .75rem; }
 .caixa-cartao { font: inherit; color: inherit; text-align: left; cursor: pointer; background: #FFF; border: 1.5px solid var(--fio); border-left: 6px solid var(--amarelo); border-radius: 14px; box-shadow: var(--sombra); padding: .8rem .9rem; display: flex; flex-direction: column; gap: .15rem; overflow-wrap: anywhere; }
 .caixa-cartao:hover { border-color: var(--campo); border-left-color: var(--amarelo); } .caixa-cartao.quer { border-left-color: var(--azul); background: var(--azul-claro); } .caixa-cartao[aria-pressed="true"] { box-shadow: 0 0 0 2.5px var(--cor); }
 .caixa-so-pequena { display: none; } .caixa-linha { display: flex; gap: .7rem; justify-content: space-between; padding: .6rem 0; border-bottom: 1px solid var(--fio); }
 .caixa-estado { display: inline-flex; align-items: center; gap: .45rem; color: var(--suave); font-weight: 600; } .caixa-estado::before { content: ''; width: .6rem; height: .6rem; border-radius: 50%; background: #2E9E63; }
-@media (max-height: 620px) { .caixa-total { margin-bottom: .4rem; } .caixa-total .valor { font-size: 1.7rem; } .caixa-acoes .botao { flex-direction: row; min-height: 2.5rem; } .caixa-acoes .icone { display: none; } .caixa .tela-topo { padding: .55rem 1rem .5rem; min-height: 0; } .caixa .tela-pe { padding: .55rem 1rem; } .caixa .tela-pe .grande { min-height: 2.9rem; } }
+@media (max-height: 620px) { .caixa-total { margin-bottom: .4rem; } .caixa-total .valor { font-size: 1.7rem; } .caixa-acoes > .botao { flex-direction: row; min-height: 2.5rem; } .caixa-acoes .icone { display: none; } .caixa .tela-topo { padding: .55rem 1rem .5rem; min-height: 0; } .caixa .tela-pe { padding: .55rem 1rem; } .caixa .tela-pe .grande { min-height: 2.9rem; } }
 @media (max-width: 760px) { .caixa { grid-template-columns: minmax(0, 1fr); } .caixa.escolher > .caixa-conta, .caixa.conta > .caixa-lista { display: none; } .caixa-conta { border-left: 0; } .caixa-so-pequena { display: flex; } .caixa-lista .abas { max-width: 100%; } .caixa-lista .abas button { padding: .3rem .45rem; flex: 1 1 auto; justify-content: center; } .caixa-estado, .caixa-conta .tela-topo .suave { display: none; } .letra-enorme .caixa-conta .tela-topo .botao:not(.redondo) .icone { display: none; } .letra-enorme .caixa-conta .tela-topo .botao:not(.redondo) { padding: .4rem .5rem; font-size: .9rem; } }`;
 
 export function Caixa() {
@@ -39,7 +41,7 @@ export function Caixa() {
   const [escolhida, escolher] = useState(null); // número da conta aberta
   const [recebendo, receber] = useState(null);  // venda na janela de pagamento
   const [abrindo, abrir] = useState(false);
-  const carrinho = useCarrinho();
+  const carrinho = useCarrinho('caixa/itens');
   const conta = contas?.find((v) => v.id === escolhida), querem = contas?.filter((v) => v.quer_conta).length || 0;
   const trocarAba = (a) => { mudarAba(a); verConta(false); };
 
@@ -51,9 +53,9 @@ export function Caixa() {
     <section class="tela caixa-lista">
       <div class="tela-topo">
         ${vende ? html`<div class="abas" role="group" aria-label="O que fazer">
-          <button type="button" aria-pressed=${vendendo} onClick=${() => trocarAba('vender')}>Vender</button>
-          <button type="button" aria-pressed=${!vendendo} onClick=${() => trocarAba('contas')}>Contas abertas${contas?.length > 0 && html`<span class="bolha" style=${querem ? 'background:var(--azul);color:#FFF' : ''}>${contas.length}</span>`}</button></div>` : html`<h1>Contas abertas</h1>`}
-        ${caixa === null ? html`<button type="button" class="botao" onClick=${() => abrir(true)}><${Icone} nome="cadeado" t="1.15" />Abrir o caixa</button>`
+          <button type="button" aria-pressed=${vendendo} data-tecla="Alt+V" onClick=${() => trocarAba('vender')}>Vender</button>
+          <button type="button" aria-pressed=${!vendendo} data-tecla="Alt+A" onClick=${() => trocarAba('contas')}>Contas abertas${contas?.length > 0 && html`<span class="bolha" style=${querem ? 'background:var(--azul);color:#FFF' : ''}>${contas.length}</span>`}</button></div>` : html`<h1>Contas abertas</h1>`}
+        ${caixa === null ? html`<button type="button" class="botao" data-tecla="Alt+B" onClick=${() => abrir(true)}><${Icone} nome="cadeado" t="1.15" />Abrir o caixa</button>`
           : caixa?.avisar ? html`<button type="button" class="botao claro" style="border-color:#EBCB85;background:var(--amarelo-claro)" onClick=${() => ir('fechar')}><${Icone} nome="alerta" t="1.15" />Muito dinheiro na gaveta</button>`
           : caixa && html`<span class="caixa-estado">Caixa aberto às ${hora(caixa.aberto_em)}</span>`}
         <${PapeisComErro} />
@@ -79,7 +81,7 @@ export function Caixa() {
 // ---------- O pedido que está sendo montado ----------
 // A cozinha só recebe depois do pagamento.
 function VendaNova({ cardapio, carrinho, voltar, receber }) {
-  const [texto, mudarTexto] = useState(''); // recado para a cozinha
+  const [texto, mudarTexto] = useGuardado('caixa/recado', ''); // recado para a cozinha
   const envio = useRef({ conteudo: '', chave: '' });
   const vazio = !carrinho.quantidade;
   const limpar = () => { carrinho.limpar(); mudarTexto(''); voltar(); };
@@ -93,7 +95,7 @@ function VendaNova({ cardapio, carrinho, voltar, receber }) {
     limpar(); receber(v); // a venda já está gravada: daqui em diante ela é uma conta como as outras
   }
   return html`<div class="tela-topo"><button type="button" class="botao claro redondo caixa-so-pequena" aria-label="Voltar aos produtos" onClick=${voltar}><${Icone} nome="voltar" /></button><h2 class="cresce">Pedido novo</h2>
-      ${!vazio && html`<button type="button" class="botao claro" onClick=${limpar}><${Icone} nome="lixo" t="1.1" />Limpar</button>`}</div>
+      ${!vazio && html`<button type="button" class="botao claro" data-tecla="Alt+L" onClick=${limpar}><${Icone} nome="lixo" t="1.1" />Limpar</button>`}</div>
     <div class="tela-meio">${vazio || !cardapio ? html`<div class="vazio"><${Icone} nome="sacola" t="3" /><p>Toque nos produtos para montar o pedido.</p></div>`
       : html`<${ConferirItens} cardapio=${cardapio} carrinho=${carrinho} /><div style="padding-top:.6rem"><${Campo} nome="Recado para a cozinha" placeholder="Só se precisar" maxlength="200" autocomplete="off" valor=${texto} mudar=${mudarTexto} /></div>`}</div>
     <div class="tela-pe"><div class="caixa-total"><span class="forte">Total</span><span class="valor">${reais(carrinho.total)}</span></div>
@@ -141,13 +143,13 @@ function Conta({ v, voltar, escolher, recarregar, receber }) {
     </div>
     <div class="tela-pe"><div class="caixa-total"><span class="forte">${v.pago > 0 ? 'Falta pagar' : 'Total'}</span><span class="valor">${reais(v.falta)}</span></div>
       <div class="caixa-acoes">
-        <${Acao} classe="claro" fazer=${async () => { await api(`/vendas/${v.id}/imprimir`, {}); recado('A conta foi para a impressora.'); }}><${Icone} nome="impressora" t="1.15" />Imprimir<//>
-        <button type="button" class="botao claro" onClick=${() => abrir('desconto')}><${Icone} nome="desconto" t="1.15" />Desconto</button>
-        ${v.tipo === 'mesa' && html`<button type="button" class="botao claro" onClick=${() => abrir('mesa')}><${Icone} nome="trocar" t="1.15" />Trocar</button>`}</div>
+        <${BotaoNota} vendaId=${v.id} nome="Imprimir" tecla="Alt+I" />
+        <button type="button" class="botao claro" data-tecla="Alt+D" onClick=${() => abrir('desconto')}><${Icone} nome="desconto" t="1.15" />Desconto</button>
+        ${v.tipo === 'mesa' && html`<button type="button" class="botao claro" data-tecla="Alt+J" onClick=${() => abrir('mesa')}><${Icone} nome="trocar" t="1.15" />Trocar ou juntar</button>`}</div>
       <button type="button" class="botao grande largo" onClick=${receber}>Receber</button></div>
 
     ${janela === 'desconto' && html`<${Desconto} v=${v} fechar=${fechar} recarregar=${recarregar} />`}
-    ${janela === 'mesa' && html`<${TrocarMesa} v=${v} fechar=${fechar} aoTrocar=${async (nova) => { await recarregar(); escolher(nova.id); }} />`}
+    ${janela === 'mesa' && html`<${TrocarOuJuntar} mesa=${v.mesa} juntas=${v.juntas} fechar=${fechar} aoMudar=${async (nova) => { await recarregar(); escolher(nova.id); }} />`}
     ${janela === 'cancelar' && html`<${Confirmar} titulo=${`Cancelar ${nome}?`} botao="Cancelar a venda" pedirMotivo fechar=${fechar}
       texto=${v.pagamentos.length ? `Todos os itens serão cancelados. Devolva ao cliente ${reais(v.pagamentos.reduce((s, p) => s + p.valor, 0))} que ele já pagou.` : 'Todos os itens serão cancelados. Não dá para desfazer.'}
       fazer=${async (motivo) => { await api(`/vendas/${v.id}/cancelar`, { motivo }); recado('Venda cancelada.'); voltar(); recarregar(); }} />`}
@@ -169,18 +171,4 @@ function Desconto({ v, fechar, recarregar }) {
     <${Erro} texto=${erro} />
     <${Acao} classe="grande largo" disabled=${!valor} fazer=${salvar(valor)}>Dar o desconto<//>
     ${v.desconto > 0 && html`<${Acao} classe="claro largo" fazer=${salvar(0)}>Tirar o desconto<//>`}<//>`;
-}
-
-function TrocarMesa({ v, fechar, aoTrocar }) {
-  const { config } = useApp(); const palavra = config.palavra_mesa;
-  const { dados: mesas, erro: erroMesas } = useDados('/mesas');
-  const [para, escolher] = useState(null); const [erro, mudarErro] = useState('');
-  const destino = mesas?.find((m) => m.mesa === para);
-  return html`<${Janela} titulo=${`${palavra} ${v.mesa}: trocar`} fechar=${fechar}>
-    ${!mesas ? html`<${Espera} erro=${erroMesas} />` : html`<p>Para qual ${palavra.toLowerCase()} vai a conta?</p>
-      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(5.2rem,1fr));gap:.6rem">${mesas.filter((m) => m.mesa !== v.mesa).map((m) => html`<button type="button" class="escolha" key=${m.mesa} aria-pressed=${m.mesa === para} aria-label=${`${palavra} ${m.mesa}, ${m.venda_id ? 'ocupada' : 'livre'}`} onClick=${() => escolher(m.mesa)}>
-        <div style="font-size:1.3rem">${m.mesa}</div><div style="font-size:.85rem;font-weight:400">${m.venda_id ? 'Ocupada' : 'Livre'}</div></button>`)}</div>
-      ${destino?.venda_id && html`<p class="aviso">A ${palavra} ${para} já tem conta. As duas contas vão virar uma só. Não dá para separar depois.</p>`}
-      <${Erro} texto=${erro} />
-      <${Acao} classe="grande largo" disabled=${!destino} fazer=${comErro(mudarErro, async () => { const nova = await api(`/mesas/${v.mesa}/trocar`, { para }); recado(`A conta está na ${palavra} ${para}.`); fechar(); await aoTrocar(nova); })}>${!destino ? 'Escolha acima' : destino.venda_id ? 'Juntar as contas' : `Levar para a ${palavra} ${para}`}<//>`}<//>`;
 }

@@ -60,6 +60,18 @@ final class Regras {
         return url != null && (url.startsWith("https://www.google.com/maps/dir/?") || url.startsWith("https://waze.com/ul?") || url.matches("tel:\\+?\\d{3,20}"));
     }
 
+    /** Nome do arquivo, dentro do aplicativo, que a janela da câmera está pedindo. Devolve null se não for um dos arquivos do leitor. */
+    static String arquivoDoLeitor(String url, String origem) {
+        if (url == null || !url.startsWith(origem + "/")) return null;
+        switch (url.substring(origem.length())) {
+            case "/leitor.html": return "leitor.html";
+            case "/leitor-app.js": return "leitor-app.js";
+            case "/leitor.js": return "leitor.js";
+            case "/lib/jsqr.js": return "jsqr.js";
+            default: return null;
+        }
+    }
+
     /** Lê a versão do navegador interno. Devolve 0 se não achar. */
     static int versaoChrome(String identificacao) {
         Matcher m = CHROME.matcher(identificacao == null ? "" : identificacao);

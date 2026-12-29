@@ -5,8 +5,8 @@
 //   3. na rua o celular fica sem conexão e guarda o que ele marcou (saída, chegada e entrega);
 //   4. quando a conexão volta, o celular manda tudo para cá, na ordem em que aconteceu.
 // Cada envio pode chegar atrasado ou repetido: nada é contado duas vezes.
-// O motoboy NÃO mexe no caixa: se recebeu na porta, ele só diz como o cliente
-// pagou. O pedido fecha quando o caixa recebe o dinheiro dele.
+// O motoboy NÃO mexe no caixa. O pedido já diz como vai ser pago; ele só avisa se
+// o cliente mudou na hora. O pedido fecha quando o caixa recebe o dinheiro dele.
 // =====================================================================
 const { agora } = require('./banco');
 const { exigir, inteiro, texto } = require('./util');
@@ -52,7 +52,7 @@ function criarEntregador(banco, vendas, mapa) {
     const esperando = todos(`SELECT v.id, m.motivo FROM vendas v LEFT JOIN entregas_motoboy m ON m.venda_id = v.id
       WHERE v.status = 'aberta' AND v.tipo = 'entrega' AND v.entrega_status IN ('cozinha','rua') AND (m.venda_id IS NULL OR m.resultado = 'voltou') ORDER BY v.id`);
     // Entregues por ele que ainda precisam ser acertadas no caixa
-    const acertar = todos(`SELECT m.venda_id, f.nome AS forma FROM entregas_motoboy m JOIN vendas v ON v.id = m.venda_id LEFT JOIN formas_pagamento f ON f.id = m.forma_id
+    const acertar = todos(`SELECT m.venda_id, COALESCE(f.nome, v.pagamento_previsto) AS forma FROM entregas_motoboy m JOIN vendas v ON v.id = m.venda_id LEFT JOIN formas_pagamento f ON f.id = m.forma_id
       WHERE m.funcionario_id = ? AND m.resultado = 'entregue' AND v.status = 'aberta' ORDER BY m.venda_id`, eu.id)
       .map((l) => ({ id: l.venda_id, forma: l.forma, valor: vendas.ler(l.venda_id).falta })).filter((l) => l.valor > 0);
     const longe = (p) => p.km ?? Infinity;
@@ -102,8 +102,12 @@ function criarEntregador(banco, vendas, mapa) {
       let forma = null, motivo = '';
       if (dados.resultado === 'voltou') motivo = texto(dados.motivo, 'Motivo', 100);
       else if (v.falta > 0) {
-        forma = um('SELECT id FROM formas_pagamento WHERE id = ?', inteiro(dados.forma_id, 'forma de pagamento', 1))?.id;
-        exigir(forma, 'Diga como o cliente pagou.');
+        const f = dados.forma_id === undefined ? um('SELECT id, nome FROM formas_pagamento WHERE nome = ? ORDER BY ativo DESC', v.pagamento_previsto)
+          : um('SELECT id, nome FROM formas_pagamento WHERE id = ?', inteiro(dados.forma_id, 'forma de pagamento', 1));
+        exigir(f || dados.forma_id === undefined, 'Forma de pagamento não encontrada.');
+        forma = f?.id ?? null;
+        // O cliente mudou na hora: o caixa já vê a forma nova ao receber
+        if (f && f.nome !== v.pagamento_previsto) executar('UPDATE vendas SET pagamento_previsto = ? WHERE id = ?', f.nome, id);
       }
       executar('UPDATE entregas_motoboy SET resultado = ?, resultado_em = ?, forma_id = ?, motivo = ? WHERE venda_id = ?', dados.resultado, em, forma, motivo, id);
       if (dados.resultado === 'entregue' && v.falta === 0) vendas.andarEntrega(id, 'entregue');
@@ -116,7 +120,13 @@ function criarEntregador(banco, vendas, mapa) {
   const deQuem = (id) => um(`SELECT f.nome, m.saiu_em, m.chegou_em, m.resultado, m.resultado_em, p.nome AS forma, m.motivo FROM entregas_motoboy m
     JOIN funcionarios f ON f.id = m.funcionario_id LEFT JOIN formas_pagamento p ON p.id = m.forma_id WHERE m.venda_id = ?`, id) || null;
 
-  return { lista, sair, resultado, deQuem, restaurante };
+  // O motoboy já entregou e o caixa acabou de receber: o pedido fecha sozinho
+  function fecharEntregue(v) {
+    const entregue = v.entrega_status === 'rua' && v.falta === 0 && v.status === 'aberta' && um("SELECT 1 FROM entregas_motoboy WHERE venda_id = ? AND resultado = 'entregue'", v.id);
+    return entregue ? vendas.andarEntrega(v.id, 'entregue') : v;
+  }
+
+  return { lista, sair, fecharEntregue, resultado, deQuem, restaurante };
 }
 
 module.exports = { criarEntregador };

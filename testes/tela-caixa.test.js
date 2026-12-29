@@ -44,7 +44,7 @@ test('vender: 2 X-Burger, um sem cebola e sem ervilha, em linhas separadas; a co
   const papeis = await cozinha(a); assert.equal(papeis.length, antes + 1);
   assert.deepEqual(papeis[0].slice(papeis[0].indexOf('1x X-Burger')).filter(Boolean), ['1x X-Burger', '1x X-Burger', '>> Sem cebola, Sem ervilha', '1x Suco natural', '>> Sem gelo', 'RECADO: Para levar']);
   // A tela volta limpa para a próxima venda
-  await botao(p, 'Pronto').click(); await p.getByText('Toque nos produtos para montar o pedido.').waitFor(); assert.equal(await p.locator('.cardapio-qtd').count(), 0);
+  await botao(p, 'Não imprimir').click(); await p.getByText('Toque nos produtos para montar o pedido.').waitFor(); assert.equal(await p.locator('.cardapio-qtd').count(), 0);
 }));
 
 test('vender: sair sem pagar deixa a venda em Contas abertas, e dá para receber depois', () => usar({ papel: 'atendente' }, async (a, p) => {
@@ -55,7 +55,7 @@ test('vender: sair sem pagar deixa a venda em Contas abertas, e dá para receber
   await cartao(p, 'Balcão').getByText('Falta pagar').waitFor(); await p.getByText('A cozinha só recebe este pedido depois do pagamento.').waitFor();
   assert.equal((await cozinha(a)).length, antes); assert.equal((await abertas(a)).filter((v) => v.tipo === 'balcao').length, 1);
   await botao(p, 'Vender').click(); await p.getByText('Toque nos produtos para montar o pedido.').waitFor(); // não duplica
-  await abrirConta(p, 'Balcão'); await botao(p, 'Receber').click(); await botao(p, 'Pix').click(); await botao(p, 'Receber R$ 14,00').click(); await p.getByText('Pagamento recebido!').waitFor(); await botao(p, 'Pronto').click();
+  await abrirConta(p, 'Balcão'); await botao(p, 'Receber').click(); await botao(p, 'Pix').click(); await botao(p, 'Receber R$ 14,00').click(); await p.getByText('Pagamento recebido!').waitFor(); await botao(p, 'Não imprimir').click();
   await cartao(p, 'Balcão').waitFor({ state: 'detached' }); assert.equal((await cozinha(a)).length, antes + 1);
 }));
 
@@ -99,8 +99,8 @@ test('celular de 360x600: escolhe, confere e recebe', () => usar({ papel: 'atend
   await botao(p, /^Ver o pedido/).click(); await p.locator('.caixa-conta').getByText('Sem cebola').waitFor();
   await botao(p, 'Colocar mais um X-Burger').click(); await p.locator('.caixa-total', { hasText: 'R$ 56,00' }).waitFor();
   await botao(p, 'Receber').click(); await botao(p, 'Dinheiro').click(); await botao(p, 'R$ 100').click(); await botao(p, 'Receber R$ 56,00').click();
-  await p.getByText('Pagamento recebido!').waitFor(); assert.match(await p.locator('.receber-troco').innerText(), /R\$ 44,00/); await aVista(botao(p, 'Pronto')); await foto(p, 'receber-troco-360');
-  await botao(p, 'Pronto').click(); await botao(p, 'Toque nos produtos').waitFor(); // voltou para os produtos, com o pedido limpo
+  await p.getByText('Pagamento recebido!').waitFor(); assert.match(await p.locator('.receber-troco').innerText(), /R\$ 44,00/); await aVista(botao(p, 'Não imprimir')); await foto(p, 'receber-troco-360');
+  await botao(p, 'Não imprimir').click(); await botao(p, 'Toque nos produtos').waitFor(); // voltou para os produtos, com o pedido limpo
 }));
 
 // ---------- Contas abertas ----------
@@ -111,7 +111,7 @@ test('contas: quem quer a conta vem primeiro, paga em dinheiro e mostra o troco'
   assert.equal(await p.getByLabel('Quanto o cliente entregou?').inputValue(), '36,00'); // já vem com o que falta
   await botao(p, 'R$ 50').click(); assert.match(await p.locator('.receber-troco').innerText(), /Troco\s*R\$ 14,00/);
   await botao(p, 'Receber R$ 36,00').click(); await p.getByText('Pagamento recebido!').waitFor(); assert.match(await p.locator('.receber-troco').innerText(), /R\$ 14,00/);
-  await botao(p, 'Pronto').click(); await cartao(p, 'Mesa 7').waitFor({ state: 'detached' }); assert.equal((await abertas(a)).some((v) => v.mesa === 7), false);
+  await botao(p, 'Não imprimir').click(); await cartao(p, 'Mesa 7').waitFor({ state: 'detached' }); assert.equal((await abertas(a)).some((v) => v.mesa === 7), false);
 }));
 
 test('receber: divide por pessoas em dois pagamentos, com troco da parte', () => usar({ largura: 360, altura: 740 }, async (a, p) => {
@@ -152,8 +152,8 @@ test('conta: serviço, desconto, trocar de mesa, tirar item e cancelar venda', (
   await botao(p, 'Sim').click(); await p.getByText('Serviço (10%)', { exact: true }).waitFor(); await botao(p, 'Não').click(); await p.getByText('Serviço (10%)', { exact: true }).waitFor({ state: 'detached' });
   await botao(p, 'Desconto').click(); await p.getByLabel('Desconto em reais').fill('900'); await botao(p, 'Dar o desconto').click(); await janela(p).getByText('O desconto é maior').waitFor();
   await p.getByLabel('Desconto em reais').fill('6'); await botao(p, 'Dar o desconto').click(); await p.locator('.caixa-total', { hasText: 'R$ 30,00' }).waitFor();
-  await botao(p, 'Trocar').click(); await botao(p, 'Mesa 4, ocupada').click(); await p.getByText('já tem conta').waitFor(); await foto(p, 'caixa-trocar-1280');
-  await botao(p, 'Mesa 9, livre').click(); await botao(p, 'Levar para a Mesa 9').click(); await p.getByRole('heading', { name: 'Mesa 9' }).waitFor(); assert.equal((await abertas(a)).find((v) => v.mesa === 9).desconto, 600);
+  await botao(p, 'Trocar ou juntar').click(); await botao(p, 'Juntar mesas').click(); await botao(p, 'Mesa 4, ocupada').click(); await p.getByText('As contas viram uma só').waitFor(); await foto(p, 'caixa-trocar-1280');
+  await botao(p, 'Trocar de mesa').click(); assert.equal(await botao(p, 'Mesa 4, ocupada').count(), 0); await botao(p, 'Mesa 9, livre').click(); await botao(p, 'Levar para a Mesa 9').click(); await p.getByRole('heading', { name: 'Mesa 9' }).waitFor(); assert.equal((await abertas(a)).find((v) => v.mesa === 9).desconto, 600);
   await cartao(p, 'Mesa 4').click(); await botao(p, 'Tirar Refrigerante lata').click(); assert.ok(await botao(p, 'Tirar da conta').isDisabled()); // precisa do motivo
   await p.getByLabel('Qual o motivo?').fill('Pediu errado'); await botao(p, 'Tirar da conta').click(); await p.getByText('Cancelado: Pediu errado').waitFor(); await p.locator('.caixa-total', { hasText: 'R$ 56,00' }).waitFor();
   await botao(p, 'Cancelar venda').click(); await p.getByLabel('Qual o motivo?').fill('Cliente desistiu'); await botao(p, 'Cancelar a venda').click();
@@ -173,11 +173,12 @@ test('conta: desconto de 100% e item tirado depois de pagar encerram a conta', (
 
 test('avisos: impressora com erro e muito dinheiro na gaveta', () => usar({}, async (a, p) => {
   const aviso = botao(p, /^Não saiu na impressora/);
+  const mandar = async () => { await botao(p, 'Imprimir').click(); await janela(p).getByRole('button', { name: 'Imprimir', exact: true }).click(); }; // confere a nota e imprime
   a.servidor.impressao.definirImpressora(async () => { throw new Error('Sem papel.'); });
   await a.admin('POST', '/caixa/movimento', { chave: 'teste-reforco-1', tipo: 'reforco', valor: 60000, motivo: 'Teste' });
-  await abrirConta(p, 'Mesa 7'); await botao(p, 'Imprimir').click(); await aviso.waitFor(); await botao(p, 'Muito dinheiro na gaveta').waitFor(); await semRolagem(p);
+  await abrirConta(p, 'Mesa 7'); await mandar(); await aviso.waitFor(); await botao(p, 'Muito dinheiro na gaveta').waitFor(); await semRolagem(p);
   await aviso.click(); await janela(p).getByText('Sem papel.').waitFor(); await foto(p, 'caixa-impressora-1280'); await botao(p, 'Já vi').click(); await aviso.waitFor({ state: 'detached' });
-  await botao(p, 'Imprimir').click(); await aviso.click(); a.servidor.impressao.definirImpressora(async () => {});
+  await mandar(); await aviso.click(); a.servidor.impressao.definirImpressora(async () => {});
   await botao(p, 'Imprimir de novo').click(); await aviso.waitFor({ state: 'detached' });
   await botao(p, 'Muito dinheiro na gaveta').click(); await botao(p, 'Retirar dinheiro').waitFor(); // leva para Abrir e fechar
 }));

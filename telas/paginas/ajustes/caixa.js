@@ -14,6 +14,7 @@ export function AjustesCaixa({ a }) {
         <div><${CampoDinheiro} nome="Avisar para retirar dinheiro acima de (R$)" ajuda="Coloque 0 para não avisar." valor=${a.valor('avisar_retirada', retiradaSalva)} mudar=${(v) => a.mudar('avisar_retirada', v, retiradaSalva)} /></div></div>
       <div class="cartao coluna aj-ligas"><h3>Na hora de receber</h3>
         <${Liga} a=${a} chave="comprovante_auto" nome="Imprimir o comprovante sozinho" ajuda="Logo depois de receber o pagamento." />
+        <${Liga} a=${a} chave="ver_nota" nome="Ver a nota antes de imprimir" ajuda="Mostra na tela como a nota vai sair. Enter imprime e Esc fecha sem imprimir." />
         <${Liga} a=${a} chave="abrir_gaveta" nome="Abrir a gaveta sozinha" ajuda="Quando o pagamento é em dinheiro e o comprovante sai sozinho." />
         <${Liga} a=${a} chave="fiscal_pedir_cpf" nome="Perguntar o CPF ao cliente" /></div>
       <div class="cartao coluna"><h3>Taxa e desconto</h3>

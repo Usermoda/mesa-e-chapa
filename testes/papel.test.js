@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Papel = require('../telas/papel.js');
+const QRCode = require('qrcode');
 const { criarServidor } = require('../servidor/servidor');
 const { paraEscPos, paraHtml } = require('../servidor/impressao');
 
@@ -75,13 +76,15 @@ test('o modelo salvo vale para os três papéis', async () => {
     const entrega = () => m.pedir('POST', '/vendas', { chave: m.chave(), tipo: 'entrega', cliente_id: cli.id, endereco_id: cli.enderecos[0].id, forma_id: m.forma('Dinheiro'), troco_para: 10000, itens: [{ produto_id: m.prod('X-Burger'), qtd: 1 }] });
     let v = await entrega(), p = m.papel('Conta: Entrega%'), t = textos(p.linhas); assert.equal(p.impressora, 'Caixa');
     for (const x of ['Cliente Exemplo', '(51) 90000-0000', 'Rua de Exemplo, 100, Ap', '302', 'Bairro Modelo', 'Ref.: Casa azul', 'COBRAR R$ 36,00 EM DINHEIRO', 'LEVAR TROCO DE R$ 64,00', 'Sem valor fiscal']) assert.ok(t.includes(x), `${x} em ${t.join(' | ')}`);
-    assert.ok(t.some((x) => x?.startsWith('ENTREGA'))); const mapa = p.linhas.find((l) => l.desenho); assert.ok(Papel.desenhoValido(mapa.desenho)); assert.ok(Papel.vezes(mapa) >= 4, 'cada quadradinho com meio milímetro ou mais');
+    assert.ok(t.some((x) => x?.startsWith('ENTREGA'))); const [mapa, codigo] = p.linhas.filter((l) => l.desenho); assert.ok(t.includes('ABRIR O MAPA') && t.includes(`MOTOBOY: LEVAR ENTREGA ${v.id}`)); assert.ok(Papel.larguraMm(codigo) >= 25);
+    const lido = QRCode.create(`MC-PEDIDO:${v.id}`, { errorCorrectionLevel: 'M' }).modules, ponto = Papel.lerBits(codigo.desenho); assert.equal(lido.size, codigo.desenho.l); assert.ok(lido.data.every((x, i) => !!x === !!ponto(i % lido.size, Math.floor(i / lido.size))));
+    assert.ok(Papel.desenhoValido(mapa.desenho)); assert.ok(Papel.vezes(mapa) >= 4, 'cada quadradinho com meio milímetro ou mais');
     await m.pedir('POST', `/vendas/${v.id}/pagar`, { chave: m.chave(), forma_id: m.forma('Pix'), recebido: 3600 }); m.s.impressao.conta(m.s.vendas.ler(v.id));
     t = textos(m.papel('Conta: Entrega%').linhas); assert.ok(t.includes('JÁ ESTÁ PAGO')); assert.ok(!t.some((x) => x?.includes('COBRAR')));
 
     // Muda os três e confere cada um
     const bal = [...Papel.padrao('balcao').reverse(), Papel.minha('minhafrase1', 'Peça pelo telefone')].map((x) => (x.id === 'nome' ? { ...x, on: false } : x));
-    await m.pedir('POST', '/ajustes', { modelo_balcao: JSON.stringify(bal), modelo_cozinha: Papel.guardar('cozinha', mudar('cozinha', 'itens', { t: 'n', obsD: 'n' })), modelo_motoboy: Papel.guardar('motoboy', mudar('motoboy', 'mapa', { on: false })) });
+    await m.pedir('POST', '/ajustes', { modelo_balcao: JSON.stringify(bal), modelo_cozinha: Papel.guardar('cozinha', mudar('cozinha', 'itens', { t: 'n', obsD: 'n' })), modelo_motoboy: Papel.guardar('motoboy', mudar('motoboy', 'mapa', { on: false }).map((x) => (x.id === 'codigo' ? { ...x, on: false } : x))) });
     v = await m.pedir('POST', '/vendas', { chave: m.chave(), tipo: 'balcao', itens: [{ produto_id: m.prod('Pudim'), qtd: 2 }] });
     await m.pedir('POST', `/vendas/${v.id}/pagar`, { chave: m.chave(), forma_id: m.forma('Dinheiro'), recebido: 5000 }); m.s.impressao.conta(m.s.vendas.ler(v.id));
     t = textos(m.papel('Conta: Balcão%').linhas); assert.equal(t[0], 'Sem valor fiscal'); assert.equal(t.at(-1), 'Peça pelo telefone'); assert.ok(!t.includes('Lancheria Exemplo')); assert.ok(t.some((x) => /^Troco +R\$ 22,00$/.test(x)));
@@ -96,5 +99,17 @@ test('o modelo salvo vale para os três papéis', async () => {
     t = textos(m.papel('Teste de impressão').linhas); assert.ok(!t.includes('COZINHA') && t.includes('BALCÃO 12')); assert.equal((await m.pedir('GET', '/ajustes')).config.modelo_cozinha.includes('"id":"setor","on":0'), false);
     await m.pedir('POST', '/modelos/outro/teste', { partes: [] }, 400);
     await m.pedir('POST', '/ajustes', { impressora_caixa: '' }); await m.pedir('POST', '/modelos/balcao/teste', { partes: [] }, 400);
+  } finally { await m.s.fechar(); }
+});
+
+test('nota na tela: não imprime sozinha, abre a gaveta na hora e imprime quando a pessoa manda', async () => {
+  const m = await montar(), titulos = () => m.s.banco.todos('SELECT titulo, conteudo, abrir_gaveta FROM impressoes ORDER BY id');
+  try {
+    await m.pedir('POST', '/caixa/abrir', { valor: 0 }); await m.pedir('POST', '/ajustes', { abrir_gaveta: '1' });
+    const vender = async (extra) => { const v = await m.pedir('POST', '/vendas', { chave: m.chave(), tipo: 'balcao', itens: [{ produto_id: m.prod('Pudim'), qtd: 1 }] }); return m.pedir('POST', `/vendas/${v.id}/pagar`, { chave: m.chave(), forma_id: m.forma('Dinheiro'), recebido: 5000, ...extra }); };
+    const v = await vender({ ver_nota: true }); assert.deepEqual(titulos().map((i) => [i.titulo.split(':')[0], i.abrir_gaveta]), [['Cozinha', 0], ['Gaveta de dinheiro', 1]]); assert.equal(titulos()[1].conteudo, '[]');
+    const nota = await m.pedir('GET', `/vendas/${v.id}/nota`); assert.equal(nota.largura, 80); assert.ok(textos(nota.linhas).some((x) => /^Troco/.test(x)));
+    await m.pedir('POST', `/vendas/${v.id}/imprimir`); const papel = m.papel('Conta:%'); assert.equal(papel.abrir_gaveta, 0); assert.deepEqual(papel.linhas.filter((l) => l.t !== undefined && !/\d\d:\d\d/.test(l.t)), nota.linhas.filter((l) => l.t !== undefined && !/\d\d:\d\d/.test(l.t)));
+    await vender({}); assert.equal(m.papel('Conta:%').abrir_gaveta, 1); // sem pedir para ver, imprime direto como antes
   } finally { await m.s.fechar(); }
 });

@@ -5,15 +5,13 @@ import { html, useEffect, useRef, useState, useApp, api, recado, Acao, Campo } f
 import { Icone } from '/icones.js';
 import { Parte, logoParaPapel } from '/paginas/ajustes/comum.js';
 import { acompanharTeste } from '/paginas/ajustes/impressoras.js';
-import '/papel.js';
+import { ESTILO_PAPEL, Linha } from '/paginas/papel-na-tela.js';
 
 const { NOMES, TAMANHOS } = window.Papel, Papel = window.Papel;
 const PAPEIS = { balcao: ['Balcão', 'Cupom do cliente, na impressora do caixa.'], cozinha: ['Cozinha', 'Pedido para preparar, na impressora da cozinha.'], motoboy: ['Motoboy', 'Papel que vai com a entrega, na impressora do caixa.'] };
-const LADO = { e: 'left', c: 'center', d: 'right' };
 
 // Em tela larga a lista e o papel ficam lado a lado. Em tela estreita, um de cada vez.
 const ESTILO = `
-@font-face { font-family: Papel; font-weight: 400; src: url(/lib/papel-400.woff2) format('woff2'); } @font-face { font-family: Papel; font-weight: 700; src: url(/lib/papel-700.woff2) format('woff2'); }
 .aj-cheio .aj-corpo { container: mi / inline-size; overflow: hidden; }
 .aj-corpo > .tela-meio.mi { padding: 0; overflow: hidden; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); gap: 0; }
 .mi > .mi-lista { overflow-y: auto; min-height: 0; padding: .2rem .9rem 1rem; display: flex; flex-direction: column; gap: .5rem; } .mi-lista > * { flex: none; }
@@ -32,11 +30,8 @@ const ESTILO = `
 .mi-grupo { display: flex; flex-direction: column; gap: .4rem; } .mi-letra { font-family: Papel, monospace; font-weight: 700; line-height: 1; display: inline-block; }
 .mi-obs { border-top: 1px dashed var(--linha); padding-top: .8rem; display: flex; flex-direction: column; gap: .8rem; }
 .mi-medida { flex: none; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: .4rem .9rem; padding: .5rem .8rem; font-size: .9rem; line-height: 1.2; }
-.mi-rolo { flex: 1; min-height: 0; overflow-y: auto; padding: .4rem .7rem 1.6rem; container: rolo / inline-size; }
-.mi-papel { --mm: 4px; width: calc(var(--mm) * var(--larg)); margin: 0 auto; background: #FFF; color: #111; box-sizing: border-box; padding: calc(var(--mm) * 4) calc(var(--mm) * var(--margem)) calc(var(--mm) * 8); font-family: Papel, monospace; box-shadow: 0 2px 4px rgba(16,32,24,.10), 0 14px 34px rgba(16,32,24,.16); }
-@supports (width: 1cqw) { .mi-papel { --mm: min(4.9px, calc(100cqw / 80)); } }
+.mi-rolo { flex: 1; min-height: 0; overflow-y: auto; padding: .4rem .7rem 1.6rem; }
 .mi-pedaco { display: block; width: 100%; border: 0; padding: 0; margin: 0; background: none; color: inherit; font: inherit; cursor: pointer; border-radius: 3px; } .mi-pedaco:hover { background: #EAF1FB; } .mi-pedaco[aria-current] { box-shadow: 0 0 0 3px #1B4F9C; }
-.mi-linha { display: block; overflow: hidden; } .mi-linha > span { display: block; white-space: pre; transform-origin: 0 0; } .mi-desenho { display: block; padding: calc(var(--mm) * 1) 0; } .mi-desenho svg { display: inline-block; vertical-align: top; }
 .mi-pe { display: flex; gap: .6rem; } .mi-pe .botao:last-child { flex: 1; } .mi-largo { display: none; }
 .aj-cheio .aj-barra .abas button { flex: 1 1 0; justify-content: center; padding: .3rem .4rem; } .aj-cheio .aj-barra .abas { flex: 1 1 15rem; display: flex; flex-wrap: nowrap; }
 @container mi (max-width: 24rem) { .mi-pe { gap: .4rem; } .mi-pe .botao { padding: .4rem .55rem; } .mi-pe .icone { display: none; } }
@@ -49,14 +44,6 @@ const Abas = ({ nome, opcoes, valor, mudar, classe = '' }) => html`<div class=${
 // Uma fila de botões de escolher. letra = mostra um "A" no tamanho de cada opção
 const Opcoes = ({ nome, opcoes, valor, mudar, letra }) => html`<div class="mi-grupo" role="group" aria-label=${nome}><span class="forte">${nome}</span><div class="mi-opcoes">${Object.entries(opcoes).map(([v, t]) => html`<button key=${v} type="button" class="escolha" aria-pressed=${v === valor} onClick=${() => mudar(v)}>
   ${letra && html`<span class="mi-letra" aria-hidden="true" style=${`font-size:${6 + 6 * TAMANHOS[v][0]}px;transform:scaleY(${TAMANHOS[v][1] / TAMANHOS[v][0] === 2 ? 1.6 : 1})`}>A</span>`}${t}</button>`)}</div></div>`;
-
-// Uma linha do papel. As medidas vêm em milímetros e a tela multiplica pelo tamanho de um milímetro nela
-const mm = (n) => `calc(var(--mm) * ${n.toFixed(3)})`;
-function Linha({ l, largura }) {
-  if (l.desenho) { const larg = Papel.larguraMm(l); return html`<span class="mi-desenho" style=${`text-align:${LADO[l.pos]}`}><svg aria-hidden="true" viewBox=${`0 0 ${l.desenho.l} ${l.desenho.a}`} shape-rendering="crispEdges" style=${`width:${mm(larg)};height:${mm(larg * l.desenho.a / l.desenho.l)}`}><path d=${Papel.caminho(l.desenho)} /></svg></span>`; }
-  const m = Papel.medidas(l, largura);
-  return html`<span class="mi-linha" style=${`height:${mm(m.alto)};text-align:${LADO[l.pos]};font-weight:${l.negrito ? 700 : 400};${l.fundo ? 'background:#111;color:#FFF' : ''}`}><span style=${`font-size:${mm(m.letra)};line-height:${mm(m.linha)};height:${mm(m.linha)};transform:scaleY(${m.estica})`}>${l.x}</span></span>`;
-}
 
 // O que aparece embaixo do nome de cada parte, na lista
 function resumo(x) {
@@ -107,7 +94,7 @@ export function Modelos({ a }) {
       pe=${html`<div class="mi-pe"><button type="button" class="botao claro" disabled=${!antes.length} onClick=${desfazer}>Desfazer</button>
         <${Acao} classe="claro" aria-label="Imprimir um teste" fazer=${testar}><${Icone} nome="impressora" t="1.05" /><span class="mi-largo">Imprimir um teste</span><span class="mi-curto">Testar</span><//>
         <${Acao} disabled=${!a.falta} fazer=${() => a.salvar()}>${a.falta ? 'Salvar' : html`<span class="mi-largo">Tudo salvo</span><span class="mi-curto">Salvo</span>`}<//></div>`}>
-    <style>${ESTILO}</style>
+    <style>${ESTILO_PAPEL}${ESTILO}</style>
     <section class="mi-lista" ref=${lista} aria-label="Partes do papel">
       <div class="mi-prontos" role="group" aria-label="Modelo pronto"><span class="forte">Modelo pronto:</span>
         ${[['padrao', agora === '' ? 'Padrão' : 'Voltar ao padrão'], ['grande', 'Letra grande'], ['economico', 'Gasta menos papel']].map(([id, n]) => html`<button key=${id} type="button" class="escolha" aria-pressed=${agora === pronto(id)} onClick=${() => { abrir(''); mudar(chave, pronto(id)); }}>${n}</button>`)}</div>
@@ -132,7 +119,7 @@ export function Modelos({ a }) {
     </section>
     <section class="mi-mostra" aria-label="Como vai sair no papel">
       <div class="mi-medida"><${Abas} nome="Largura do papel" valor=${larg} mudar=${porLargura} opcoes=${[[80, '80 mm'], [58, '58 mm']]} /><span>Gasta cerca de <b>${Papel.centimetros(pedacos.flatMap((y) => y.linhas))} cm</b> de papel</span></div>
-      <div class="mi-rolo"><div class="mi-papel" style=${`--larg:${larg};--margem:${larg === 58 ? 6 : 5}`}>
+      <div class="mi-rolo papel-area"><div class="mi-papel" style=${`--larg:${larg};--margem:${larg === 58 ? 6 : 5}`}>
         ${pedacos.map(({ x, linhas }) => html`<button key=${x.id} type="button" class="mi-pedaco" aria-label=${'Mudar: ' + x.nome} aria-current=${aberta === x.id ? 'true' : undefined} onClick=${() => { abrir(x.id); porVer('editar'); }}>${linhas.map((l) => html`<${Linha} l=${l} largura=${larg} />`)}</button>`)}</div></div>
     </section><//>`;
 }

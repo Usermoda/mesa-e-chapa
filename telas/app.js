@@ -1,8 +1,9 @@
 // =====================================================================
 // COMEÇO DE TUDO: decide qual tela mostrar para cada pessoa
 // =====================================================================
-import { html, render, useApp, useState, useEffect, useRef, useCallback, App, api, pode, PAPEIS, recado, useDados, Janela, Acao } from '/base.js';
+import { html, render, useApp, useState, useEffect, useRef, useCallback, App, api, pode, esquecer, PAPEIS, recado, useDados, Janela, Acao } from '/base.js';
 import { Icone } from '/icones.js';
+import { ligarAtalhos, lerAtalhos, JanelaAtalhos } from '/atalhos.js';
 import { Convite } from '/convite.js';
 import { Instalacao } from '/paginas/instalacao.js';
 import { Entrar, CriarSenha } from '/paginas/entrar.js';
@@ -32,6 +33,8 @@ const MENU = [
   ['ajustes', 'Ajustes', 'ajustes', 'gestor', Ajustes],
   ['manual', 'Manual', 'ajuda', 'atendente', Manual],
 ];
+// Tecla de cada tela. F10 é o botão principal (telas/atalhos.js) e F11 é a tela cheia do navegador
+const TECLA = { caixa: 'F1', mesas: 'F2', delivery: 'F3', entregas: 'F4', clientes: 'F5', fechar: 'F6', estoque: 'F7', relatorios: 'F8', ajustes: 'F9', manual: 'F12' };
 const NA_BARRA = 4; // no celular cabem 4 telas na barra de baixo; o resto fica em "Mais"
 
 // Letra branca ou preta em cima da cor escolhida: a que der mais contraste
@@ -111,7 +114,9 @@ function Casca({ tela, sair }) {
   const [mais, abrirMais] = useState(false);
   const [adiada, adiar] = useState(''); // versão em que a pessoa tocou em "Depois"
   const [atualizando, perguntar] = useState(false);
+  const [atalhos, verAtalhos] = useState(null);
   const nova = inicio.versao_nova;
+  useEffect(() => () => esquecer(''), []); // saiu da conta: o próximo usuário começa do zero
   // "Depois" esconde a faixa por 4 horas; o botão do menu continua lá
   useEffect(() => { if (!adiada) return; const r = setTimeout(() => adiar(''), 4 * 3600e3); return () => clearTimeout(r); }, [adiada]);
   const { dados: entregas } = useDados('/entregas'), { dados: contas } = useDados('/vendas/abertas');
@@ -119,7 +124,7 @@ function Casca({ tela, sair }) {
   const atual = menu.find(([id]) => id === tela.split('/')[0]) || menu[0], Tela = atual[4];
   // Bolinha amarela: quantas coisas esperam alguém naquela tela
   const esperando = { caixa: contas?.filter((v) => v.quer_conta).length, entregas: entregas?.filter((v) => v.entrega_status === 'novo').length };
-  const botao = ([id, nome, icone], classe = '') => html`<button key=${id} type="button" class=${classe} aria-current=${id === atual[0] ? 'page' : undefined} onClick=${() => { ir(id); abrirMais(false); }}><${Icone} nome=${icone} />${nome}${esperando[id] > 0 && html`<span class="bolha" aria-label=${`${esperando[id]} esperando`}>${esperando[id]}</span>`}</button>`;
+  const botao = ([id, nome, icone], classe = '') => html`<button key=${id} type="button" class=${classe} data-tecla=${TECLA[id]} aria-current=${id === atual[0] ? 'page' : undefined} onClick=${() => { ir(id); abrirMais(false); }}><${Icone} nome=${icone} />${nome}${esperando[id] > 0 && html`<span class="bolha" aria-label=${`${esperando[id]} esperando`}>${esperando[id]}</span>`}</button>`;
   const resto = menu.slice(NA_BARRA), sairAgora = () => sair().catch((e) => recado(e.message, true));
   return html`<div class="com-aviso">${nova && nova !== adiada && html`<div class="faixa-nova" role="status"><${Icone} nome="baixar" /><span>Atualização disponível<small> versão ${nova}</small></span>
       <button type="button" class="botao" onClick=${() => perguntar(true)}>Atualizar</button><button type="button" class="botao claro" onClick=${() => adiar(nova)}>Depois</button></div>`}
@@ -129,8 +134,10 @@ function Casca({ tela, sair }) {
         <button type="button" class="so-celular" aria-current=${resto.includes(atual) ? 'page' : undefined} onClick=${() => abrirMais(true)}><${Icone} nome="menu" />Mais</button></nav>
       <div class="lado-pe">
         ${nova && nova === adiada && html`<button type="button" onClick=${() => perguntar(true)}><${Icone} nome="baixar" />Atualizar o programa</button>`}
+        <button type="button" class="so-teclado" data-tecla="Alt+H" onClick=${() => verAtalhos(lerAtalhos())}><${Icone} nome="teclado" />Atalhos</button>
         <button type="button" onClick=${sairAgora} aria-label=${`Sair. Você é ${eu.nome}, ${PAPEIS[eu.papel]}`}><${Icone} nome="sair" /><span>Sair<small>${eu.nome}</small></span></button></div></aside>
     <main class="palco"><${Tela} key=${atual[0]} /></main>
+    ${atalhos && html`<${JanelaAtalhos} lista=${atalhos} fechar=${() => verAtalhos(null)} />`}
     ${mais && html`<${Janela} titulo="Mais telas" fechar=${() => abrirMais(false)}>
       ${resto.map(([id, nome, icone]) => html`<button key=${id} type="button" class="escolha linha" style="min-height:3.2rem" aria-current=${id === atual[0] ? 'page' : undefined} onClick=${() => { ir(id); abrirMais(false); }}><${Icone} nome=${icone} />${nome}</button>`)}
       <button type="button" class="botao claro" onClick=${sairAgora}><${Icone} nome="sair" />Sair (${eu.nome})</button><//>`}
@@ -144,5 +151,6 @@ async function atualizar() {
 }
 
 const lugar = document.getElementById('app');
+ligarAtalhos();
 lugar.textContent = ''; // tira o "Abrindo..."
 render(html`<${Principal} />`, lugar);

@@ -197,6 +197,8 @@ const MIGRACOES = [
     }
     db.exec('CREATE UNIQUE INDEX usuario_unico ON funcionarios (usuario) WHERE ativo = 1');
   },
+  // Versão 0.6: mesas encostadas uma na outra, com uma conta só. Quando a conta é paga, elas ficam livres sozinhas
+  'CREATE TABLE mesas_juntas (mesa INTEGER PRIMARY KEY, venda_id INTEGER NOT NULL REFERENCES vendas(id))',
 ];
 
 // Valores usados enquanto a pessoa não personaliza
@@ -208,7 +210,7 @@ const CONFIG_PADRAO = {
   // Modelos de impressão: vazio = modelo padrão (telas/papel.js). logo_papel é o logo já em preto e branco
   modelo_balcao: '', modelo_cozinha: '', modelo_motoboy: '', logo_papel: '',
   // Ajustes do caixa
-  pedir_inicial: '1', comprovante_auto: '1', abrir_gaveta: '0', fechamento_cego: '1', desconto_max: '5', avisar_retirada: '50000',
+  pedir_inicial: '1', comprovante_auto: '1', ver_nota: '1', abrir_gaveta: '0', fechamento_cego: '1', desconto_max: '5', avisar_retirada: '50000',
   // Endereço do túnel, para usar pela internet. Vazio = só na rede do restaurante
   endereco_online: '',
   // Cópia de segurança fora do computador
