@@ -20,6 +20,7 @@ import { Celulares } from '/paginas/ajustes/celulares.js';
 import { Usuarios } from '/paginas/ajustes/usuarios.js';
 import { Aplicativos } from '/paginas/ajustes/aplicativos.js';
 import { NotaFiscal } from '/paginas/ajustes/nota.js';
+import { Licenca } from '/paginas/ajustes/licenca.js';
 import { Copia } from '/paginas/ajustes/copia.js';
 import { Sobre } from '/paginas/ajustes/sobre.js';
 
@@ -43,6 +44,7 @@ const ASSUNTOS = [
   ['aplicativos', 'Aplicativos', Aplicativos, true, [], 'ligado'],
   ['nota', 'Nota fiscal', NotaFiscal, true, ['fiscal_preparar', 'razao_social', 'cnpj', 'inscricao_estadual', 'regime_tributario', 'endereco_fiscal', 'municipio_ibge', 'uf'], 'nota'],
   ['copia', 'Cópia de segurança', Copia, true, [], 'copia'],
+  ['licenca', 'Licença', Licenca, true, [], 'cadeado'],
   ['sobre', 'Sobre e minha senha', Sobre, false, [], 'info'],
 ];
 
@@ -77,7 +79,7 @@ const ESTILO = `
 @media (max-width: 860px) {
   .aj { grid-template-columns: minmax(0, 1fr); } .aj.com-assunto > .aj-menu, .aj.sem-assunto > .aj-corpo { display: none; }
   .aj-menu { border-right: 0; } .aj-assunto { min-height: 3.1rem; } .aj-assunto .aj-seta { display: block; } .aj.sem-assunto .aj-assunto[aria-current] { background: none; color: inherit; font-weight: 600; }
-  .aj-voltar { display: inline-flex; } .aj-corpo > .tela-topo > .botao { flex: 0 1 auto; } .aj-pe .botao { flex: 1; } .aj-barra { padding: 0 .9rem .6rem; } .aj-barra .abas { width: 100%; } .aj-barra .abas button { flex: 1 1 auto; justify-content: center; padding: .3rem .5rem; }
+  .aj-voltar { display: inline-flex; } .aj-corpo > .tela-topo > .botao { flex: 0 1 auto; } .aj-topo-botoes { width: 100%; gap: .5rem; } .aj-topo-botoes .botao { flex: 1 1 0; padding: .3rem .5rem; } .aj-corpo > .tela-topo { flex-wrap: wrap; } .aj-pe .botao { flex: 1; } .aj-barra { padding: 0 .9rem .6rem; } .aj-barra .abas { width: 100%; } .aj-barra .abas button { flex: 1 1 auto; justify-content: center; padding: .3rem .5rem; }
 }`;
 
 // O que a pessoa mudou e ainda não salvou. Fica aqui fora para não se perder ao trocar de tela.
@@ -91,7 +93,7 @@ export function Ajustes() {
 
   if (!dados) return html`<${Espera} erro=${erro} />`;
   const cfg = dados.config;
-  const lista = ASSUNTOS.filter(([, , , soAdmin]) => !soAdmin || eu.papel === 'admin');
+  const lista = ASSUNTOS.filter(([, , , soAdmin]) => !soAdmin || eu.papel === 'admin').filter(([x]) => x !== 'licenca' || dados.tem_licenca);
   const pedido = location.hash.split('/')[1];
   const [id, nome, Assunto, , chaves] = lista.find(([x]) => x === pedido) || lista[0];
 

@@ -24,7 +24,7 @@ const limpar = (c) => String(c ?? '').normalize('NFD').replace(/[\u0300-\u036f]/
 const lugar = (tipo) => (['entrega', 'retirada'].includes(tipo) ? 'delivery' : 'restaurante');
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
-function criarFidelidade(banco) {
+function criarFidelidade(banco, temModulo = () => true) {
   const { um, todos, executar, transacao } = banco;
   const produto = (id) => um('SELECT nome, preco FROM produtos WHERE id = ?', id);
 
@@ -92,7 +92,7 @@ function criarFidelidade(banco) {
   // ---------- O que um cliente tem ----------
   const guardados = (clienteId) => todos(`SELECT c.* FROM cupons c WHERE c.cliente_id = ? AND c.situacao = 'ligado' AND (c.vale_ate = '' OR c.vale_ate >= ?)
     AND NOT EXISTS (SELECT 1 FROM vendas v WHERE v.cupom_id = c.id AND v.status <> 'cancelada') ORDER BY c.vale_ate = '', c.vale_ate, c.id`, clienteId, dia());
-  const ligadas = () => todos("SELECT * FROM campanhas WHERE situacao = 'ligada' ORDER BY id");
+  const ligadas = () => (temModulo('fidelidade') ? todos("SELECT * FROM campanhas WHERE situacao = 'ligada' ORDER BY id") : []);
   const contados = (campanhaId, clienteId) => um('SELECT COUNT(*) AS n FROM fidelidade_pedidos WHERE campanha_id = ? AND cliente_id = ? AND cupom_id IS NULL', campanhaId, clienteId).n;
 
   // { feitos, precisa, faltam, ganha } da campanha mais perto do prêmio, mais a lista de prêmios guardados
@@ -221,7 +221,7 @@ function criarFidelidade(banco) {
     WHERE f.campanha_id = ? AND f.cupom_id IS NULL GROUP BY k.id HAVING feitos * 2 >= ? ORDER BY feitos DESC, k.nome LIMIT 8`, c.id, c.pedidos).map((l) => ({ ...l, precisa: c.pedidos, faltam: Math.max(1, c.pedidos - l.feitos), ganha: descrever(c) })))
     .sort((a, b) => a.faltam - b.faltam).slice(0, 8);
   // Existe algo para usar? Sem nada criado, o caixa e o delivery nem mostram os botões
-  const ligada = () => !!um("SELECT 1 FROM campanhas WHERE situacao = 'ligada' UNION ALL SELECT 1 FROM cupons WHERE situacao = 'ligado' AND (vale_ate = '' OR vale_ate >= ?) LIMIT 1", dia());
+  const ligada = () => temModulo('fidelidade') && !!um("SELECT 1 FROM campanhas WHERE situacao = 'ligada' UNION ALL SELECT 1 FROM cupons WHERE situacao = 'ligado' AND (vale_ate = '' OR vale_ate >= ?) LIMIT 1", dia());
 
   const listar = () => ({ perto: perto(),
     campanhas: todos("SELECT * FROM campanhas WHERE situacao <> 'apagada' ORDER BY id DESC").map((c) => ({ ...c, texto: descrever(c),

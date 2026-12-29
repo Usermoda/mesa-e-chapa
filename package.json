@@ -1,6 +1,6 @@
 {
   "name": "mesa-e-chapa",
-  "version": "0.8.1",
+  "version": "0.9.1",
   "description": "Sistema simples para restaurante: garçom no celular, caixa e delivery",
   "main": "electron/main.js",
   "private": true,
@@ -10,6 +10,7 @@
     "start": "electron .",
     "servidor": "node servidor/iniciar.js",
     "teste": "node --test --test-force-exit --test-timeout=180000 testes/*.test.js",
+    "online": "node --no-warnings build/teste-online.js",
     "manual": "node --no-warnings build/manual.js",
     "instalador": "electron-builder --win --publish never"
   },

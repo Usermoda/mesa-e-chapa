@@ -19,6 +19,7 @@ Precisa do [Node.js](https://nodejs.org) 22 ou mais novo.
 npm ci              # baixa o que o projeto usa
 npm start           # abre o programa
 npm run servidor    # liga só o servidor: abra http://localhost:8090
+npm run online      # liga com dados inventados, para testar pela internet
 npm run teste       # roda todos os testes
 npm run manual      # refaz as fotos e o PDF do manual, depois de mudar uma tela
 ```
@@ -31,6 +32,6 @@ npm run manual      # refaz as fotos e o PDF do manual, depois de mudar uma tela
 | `android/` | Aplicativo Android da equipe |
 | `aplicativo-cliente/` | Aplicativo do cliente, para Android e iPhone |
 | `testes/` | Testes automáticos |
-| `docs/` | [Como funciona](docs/como-funciona.md), [instalação](docs/instalacao.md), [Android](docs/celular-android.md), [motoboy](docs/motoboy.md), [usar pela internet](docs/internet.md), [cardápio online](docs/cardapio-online.md), [aplicativo do cliente](docs/aplicativo-cliente.md), [filiais e outros computadores](docs/filiais.md), [pagamento pela internet (estudo)](docs/pagamento-online.md), [publicar versão](docs/publicar-versao.md), [manual e vídeo](docs/manual-e-video.md) |
+| `docs/` | [Como funciona](docs/como-funciona.md), [instalação](docs/instalacao.md), [Android](docs/celular-android.md), [motoboy](docs/motoboy.md), [usar pela internet](docs/internet.md), [testar online de graça](docs/teste-online.md), [cardápio online](docs/cardapio-online.md), [aplicativo do cliente](docs/aplicativo-cliente.md), [filiais e outros computadores](docs/filiais.md), [pagamento pela internet (estudo)](docs/pagamento-online.md), [publicar versão](docs/publicar-versao.md), [manual e vídeo](docs/manual-e-video.md) |
 
 Todos os direitos reservados. O código está visível, mas não é de uso livre.

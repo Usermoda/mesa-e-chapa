@@ -33,10 +33,11 @@ O programa do Windows (Electron) liga um servidor na porta 8090. A janela do com
 | Parte | Situação |
 |---|---|
 | Nota fiscal | Cada venda paga guarda os dados. Nada é enviado. Falta escolher o emissor e o contador conferir os códigos |
-| iFood e 99Food | Testados só com um servidor de mentira. Faltam credenciais, homologação e conferir os endereços na documentação oficial |
+| iFood e 99Food (pedidos e copiar o cardápio) | Testados só com um servidor de mentira. Faltam credenciais e homologação. Veja [integracoes.md](integracoes.md) |
+| Zé Delivery | Em espera: só guarda os dados de acesso |
 | Uber Direct | Só guarda os dados de acesso |
 | Termos de uso | O aceite está programado em `servidor/termos.js`, esperando o texto final |
-| Licença | Lugar reservado em `servidor/licenca.js`. Nada é bloqueado |
+| Licença | Pronta em `servidor/licenca.js` e em **Ajustes > Licença**. Desligada até preencher `servidor/licencas.json`. Veja [licenca.md](licenca.md) |
 
 ## Atalhos de teclado
 
