@@ -180,12 +180,12 @@ test('a ligação com o caixa parou: a mesa mostra o que foi pedido, e não a es
   await cabe(p, botao(a, 'Ver o que já foi pedido')); await foto(a, 'enviado-lista'); await botao(a, 'Voltar para o começo').click();
   await botao(a, /^1 Ocupada R\$ 28,00/).click(); await p.getByText('1x X-Burger').waitFor(); await p.getByText(/^Pedido das \d\d:\d\d$/).waitFor(); await foto(a, 'ja-pedido-mesa');
   // No cardápio, a lista também está à mão
-  await botao(a, 'Fazer mais um pedido').click(); await botao(a, 'Já pedido (1)').click(); await p.getByRole('dialog').getByText('1x X-Burger').waitFor(); await cabe(p); await foto(a, 'ja-pedido');
+  await botao(a, 'Fazer mais um pedido').click(); await botao(a, 'Já pedido: 1 item, R$ 28,00').click(); await p.getByRole('dialog').getByText('1x X-Burger').waitFor(); await cabe(p); await p.waitForTimeout(400); await foto(a, 'ja-pedido');
   await p.getByRole('dialog').getByRole('button', { name: 'Fechar' }).click();
   // Outro garçom pediu na mesa que este celular ainda mostra como livre
   await botao(a, 'Voltar').click(); await botao(a, 'Voltar').click(); await botao(a, /^2 Livre/).waitFor();
   await a.admin('POST', '/mesas/2/pedido', { chave: 'outro-garcom-1', itens: [{ produto_id: 1, qtd: 3 }] });
-  await botao(a, /^2 Livre/).click(); await botao(a, 'Já pedido (3)').waitFor();
+  await botao(a, /^2 Livre/).click(); await botao(a, 'Já pedido: 3 itens, R$ 84,00').waitFor(); await foto(a, 'ja-pedido-cardapio');
   // Voltou para o programa: a lista de mesas se atualiza
   await p.evaluate(() => { location.hash = 'mesas'; }); await a.admin('POST', '/mesas/3/pedido', { chave: 'outro-garcom-2', itens: [{ produto_id: 1, qtd: 1 }] });
   await p.evaluate(() => window.dispatchEvent(new Event('pageshow'))); await botao(a, /^3 Ocupada/).waitFor();

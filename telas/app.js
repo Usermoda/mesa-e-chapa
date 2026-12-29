@@ -18,6 +18,7 @@ import { Clientes } from '/paginas/clientes.js';
 import { Estoque } from '/paginas/estoque.js';
 import { Relatorios } from '/paginas/relatorios.js';
 import { Ajustes } from '/paginas/ajustes.js';
+import { Manual } from '/paginas/manual.js';
 
 // Telas do menu: [endereço, nome, ícone, quem pode, componente, só aparece se...]
 const MENU = [
@@ -30,6 +31,7 @@ const MENU = [
   ['estoque', 'Estoque', 'estoque', 'gestor', Estoque],
   ['relatorios', 'Relatórios', 'grafico', 'gestor', Relatorios],
   ['ajustes', 'Ajustes', 'ajustes', 'gestor', Ajustes],
+  ['manual', 'Manual', 'ajuda', 'atendente', Manual],
 ];
 // Tecla de cada tela. F10 é o botão principal (telas/atalhos.js) e F11 é a tela cheia do navegador
 const TECLA = { caixa: 'F1', mesas: 'F2', delivery: 'F3', entregas: 'F4', clientes: 'F5', fechar: 'F6', estoque: 'F7', relatorios: 'F8', ajustes: 'F9', manual: 'F12' };

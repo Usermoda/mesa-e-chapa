@@ -41,7 +41,7 @@ const ESTILO = html`<style>
   @media (max-width: 1000px) { .garcom-resumo { order: 1; flex: 1 1 100%; } }
   @media (max-height: 620px) { .garcom-tela .tela-pe { padding-block: .55rem; } .garcom-pe { gap: .45rem; } .garcom-total .valor { font-size: 1.7rem; } .garcom-painel .tela-topo { min-height: 0; } .garcom-mesa { min-height: 6rem; } }
   @media (max-width: 760px) {
-    .garcom-dois { grid-template-columns: minmax(0, 1fr); } .garcom-painel { border-left: 0; } .garcom-pequena { display: flex; }
+    .garcom-ja { flex: 1 1 100%; min-height: 2.75rem; } .garcom-dois { grid-template-columns: minmax(0, 1fr); } .garcom-painel { border-left: 0; } .garcom-pequena { display: flex; }
     .garcom-dois.no-cardapio > .garcom-painel, .garcom-dois:is(.no-conferir, .na-mesa) > .garcom-lista { display: none; }
     .garcom-mesas { grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); gap: .6rem; } .garcom-mesa { min-height: 6.4rem; padding: .65rem .7rem; } .garcom-mesa b { font-size: 1.9rem; } .garcom-mesa .estado { font-size: .92rem; } .garcom-mesa .valor { font-size: 1rem; }
   }
@@ -96,6 +96,7 @@ export function Garcom() {
     };
     // O navegador avisa "popstate" antes de "hashchange": assim perguntamos antes de o menu principal trocar a tela
     window.addEventListener('popstate', mudou); window.addEventListener('hashchange', mudou);
+    mudou(); // o endereço pode ter mudado enquanto a tela abria
     return () => { window.removeEventListener('popstate', mudou); window.removeEventListener('hashchange', mudou); };
   }, []);
 
@@ -156,7 +157,7 @@ export function Garcom() {
     // Cardápio e pedido são a mesma tela. No computador ficam lado a lado; no celular, um passo de cada vez.
     const n = carrinho.quantidade;
     corpo = html`<div class=${'garcom-dois no-' + passoReal}>
-      <section class="tela garcom-lista cheia"><div class="tela-topo">${botaoVoltar(ocupada ? `mesas/${mesa}` : 'mesas')}<h1 class="cresce">${nome}</h1>${quantos > 0 && html`<button type="button" class="botao claro garcom-ja" data-tecla="Alt+P" onClick=${() => verPedidos(true)}><${Icone} nome="recado" t="1.15" />Já pedido (${quantos})</button>`}</div>
+      <section class="tela garcom-lista cheia"><div class="tela-topo">${botaoVoltar(ocupada ? `mesas/${mesa}` : 'mesas')}<h1 class="cresce">${nome}</h1>${quantos > 0 && html`<button type="button" class="botao claro garcom-ja" data-tecla="Alt+P" onClick=${() => verPedidos(true)}><${Icone} nome="recado" t="1.15" />Já pedido: ${quantos} ${quantos === 1 ? 'item' : 'itens'}, ${reais(conta.total)}</button>`}</div>
         <div class="tela-meio"><${EscolherItens} cardapio=${cardapio.dados} carrinho=${carrinho} /></div>
         <div class="tela-pe garcom-pequena"><button type="button" class="botao grande largo" disabled=${!n} onClick=${() => ir(`mesas/${mesa}/conferir`)}>${n ? `Conferir pedido (${n} ${n === 1 ? 'item' : 'itens'})` : 'Toque nos produtos'}</button></div></section>
       <section class="tela garcom-painel" aria-label="Pedido"><div class="tela-topo">${botaoVoltar(`mesas/${mesa}/cardapio`, 'garcom-pequena')}<div class="cresce"><h2>Confira o pedido</h2><span class="suave">${nome}</span></div></div>
