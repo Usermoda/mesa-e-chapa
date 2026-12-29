@@ -10,7 +10,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const QRCode = require('qrcode');
 const { abrirBanco, agora } = require('./banco');
-const { Aviso, exigir, texto, inteiro, hashToken } = require('./util');
+const { Aviso, exigir, texto, inteiro, hashToken, comCidade } = require('./util');
 const Acesso = require('./acesso');
 const { criarImpressao } = require('./impressao');
 const Papel = require('../telas/papel.js');
@@ -47,7 +47,7 @@ const CADASTROS = {
     ncm: fiscal('NCM', /^\d{8}$/), cest: fiscal('CEST', /^\d{7}$/), cfop: fiscal('CFOP', /^\d{4}$/), csosn_cst: fiscal('CSOSN/CST', /^\d{2,3}$/), origem: fiscal('Origem', /^[0-8]$/),
     unidade: t('Unidade', 6, false), cst_ibscbs: fiscal('CST IBS/CBS', /^\d{3}$/), cclasstrib: fiscal('cClassTrib', /^\d{6}$/) },
   opcoes: { nome: t('Nome', 60), categoria_id: n('Categoria', 1), produto_id: (v) => (v ? inteiro(v, 'Produto', 1) : null), preco: n('Preço', 0, 10_000_000) },
-  bairros: { nome: t('Nome', 80), taxa: n('Taxa', 0, 10_000_000) },
+  bairros: { nome: t('Nome', 80), taxa: n('Taxa', 0, 10_000_000), cidade: (v) => { const x = texto(v, 'Cidade', 80, false); exigir(!x || / - [A-Z]{2}$/.test(x), 'Escolha a cidade.'); return x; } },
   setores: { nome: t('Nome', 40), impressora: (v) => impressoraValida(v), largura: (v) => { exigir(v === 58 || v === 80, 'Largura inválida.'); return v; } },
   formas_pagamento: { nome: t('Nome', 40), tipo: (v) => { exigir(['dinheiro', 'pix', 'debito', 'credito', 'outro'].includes(v), 'Tipo inválido.'); return v; } },
 };
@@ -94,12 +94,22 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
   };
   const batida = setInterval(() => { for (const r of ouvintes) r.write(': vivo\n\n'); }, 25_000); batida.unref();
 
-  const impressao = criarImpressao(banco, avisar);
+  const impressao = criarImpressao(banco, avisar, () => banco.config().endereco_online || enderecosCelular()[0]);
   const notas = criarFiscal(banco);
   const estoque = criarEstoque(banco);
   const vendas = criarVendas(banco, impressao, notas, estoque);
   const mapa = criarMapa(arquivoBanco === ':memory:' ? ':memory:' : path.join(path.dirname(arquivoBanco), 'mapa.db'), sistema.mapa);
-  const entregador = criarEntregador(banco, vendas, mapa);
+  const entregador = criarEntregador(banco, vendas, mapa), { principal } = entregador;
+  const daqui = (cidade) => (cidade === principal() ? '' : cidade); // no cadastro, a cidade do restaurante fica vazia
+  // A cidade do restaurante precisa ter mapa: se a escolhida não baixou, vale a primeira que tem
+  const acertarPrincipal = () => { const { mapas } = mapa.situacao(); if (mapas.length && !mapas.some((m) => m.rotulo === principal())) banco.salvarConfig({ mapa_uf: mapas[0].uf, mapa_cidade: mapas[0].cidade }); };
+  acertarPrincipal();
+  // Liga um bairro do mapa a um do cadastro: mesmo nome ou, na falta dele, "Centro" para "Centro Histórico"
+  function acharBairro() {
+    const nossos = banco.todos('SELECT id, nome, taxa, cidade FROM bairros WHERE ativo = 1').map((b) => ({ ...b, chave: nomeDeBairro(b.nome) }));
+    return (chave, cidade, parecido) => { const la = nossos.filter((b) => b.cidade === cidade), perto = parecido ? la.filter((b) => chave.startsWith(b.chave + ' ')) : [];
+      return la.find((b) => b.chave === chave) || (perto.length === 1 ? perto[0] : null); };
+  }
   const integracoes = criarIntegracoes(banco, vendas, avisar, sistema.integracoes);
 
   // Cofre: guarda segredos (senha da cópia) cifrados pelo Windows
@@ -209,7 +219,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
   const cliente = (id) => {
     const c = banco.um('SELECT id, nome, telefone, criado_em FROM clientes WHERE id = ?', id);
     exigir(c, 'Cliente não encontrado.', 404);
-    c.enderecos = banco.todos('SELECT e.*, b.nome AS bairro, b.taxa FROM enderecos e JOIN bairros b ON b.id = e.bairro_id WHERE e.cliente_id = ? AND e.ativo = 1 ORDER BY e.id', id);
+    c.enderecos = banco.todos('SELECT e.*, b.nome AS bairro, b.cidade, b.taxa FROM enderecos e JOIN bairros b ON b.id = e.bairro_id WHERE e.cliente_id = ? AND e.ativo = 1 ORDER BY e.id', id).map((e) => ({ ...e, bairro: comCidade(e.bairro, e.cidade) }));
     return c;
   };
   function salvarEndereco(clienteId, d) {
@@ -233,6 +243,8 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
 
   const enderecosRede = () => Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === 'IPv4' && !i.internal && !i.address.startsWith('169.254.'))
     .map((i) => i.address).sort((a, b) => Number(b.startsWith('192.168.')) - Number(a.startsWith('192.168.')));
+
+  const enderecosCelular = () => { const p = servidor.address()?.port; return p ? enderecosRede().map((ip) => `http://${ip}:${p}`) : []; };
 
   // =================================================================
   // ROTAS: [método, endereço, nível mínimo (0 = sem entrar), função]
@@ -304,7 +316,13 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     ['POST', '/api/vendas/:n/cancelar', 3, ({ p, corpo, eu }) => vendas.cancelar(p[0], corpo.motivo, eu)],
 
     // Delivery
-    ['GET', '/api/bairros', 2, () => banco.todos('SELECT id, nome, taxa FROM bairros WHERE ativo = 1 ORDER BY nome COLLATE NOCASE')],
+    ['GET', '/api/bairros', 2, () => banco.todos('SELECT id, nome, taxa, cidade FROM bairros WHERE ativo = 1 ORDER BY nome COLLATE NOCASE, cidade').map((b) => ({ ...b, rotulo: comCidade(b.nome, b.cidade) }))],
+    // Digitou a rua: em que bairro ela fica? Junto vem a taxa, se o bairro já está cadastrado (id)
+    ['GET', '/api/rua', 2, ({ busca }) => {
+      const r = mapa.sugerir({ rua: String(busca.get('rua') || '').slice(0, 120), numero: String(busca.get('numero') || '').slice(0, 20), cidade: busca.get('daqui') === '1' ? principal() : '' }), nosso = acharBairro();
+      const opcoes = r.opcoes.map(({ chave, ...o }) => { const cidade = daqui(o.cidade), b = nosso(chave, cidade, true); return { ...o, cidade, id: b?.id || null, taxa: b?.taxa ?? null, rotulo: comCidade(b?.nome || o.bairro, cidade) }; });
+      return { certo: r.certo, opcoes, semMapa: mapa.situacao().mapas.every((m) => m.antigo) };
+    }],
     ['GET', '/api/clientes', 2, ({ busca }) => {
       const q = String(busca.get('q') || '').trim(), num = q.replace(/\D/g, '');
       if (busca.get('telefone') === '1') { const c = banco.um('SELECT id FROM clientes WHERE telefone = ?', num); return c ? cliente(c.id) : null; }
@@ -314,7 +332,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
       return banco.todos('SELECT id, nome, telefone FROM clientes')
         .filter((c) => (fone && c.telefone.includes(fone)) || palavras.every((x) => limpo(c.nome).includes(x)))
         .sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR')).slice(0, 50)
-        .map((c) => ({ ...c, endereco: banco.um("SELECT e.rua || ', ' || e.numero || ' - ' || b.nome AS resumo FROM enderecos e JOIN bairros b ON b.id = e.bairro_id WHERE e.cliente_id = ? AND e.ativo = 1 ORDER BY e.id LIMIT 1", c.id)?.resumo || '' }));
+        .map((c) => ({ ...c, endereco: banco.um("SELECT e.rua || ', ' || e.numero || ' - ' AS resumo, b.nome, b.cidade FROM enderecos e JOIN bairros b ON b.id = e.bairro_id WHERE e.cliente_id = ? AND e.ativo = 1 ORDER BY e.id LIMIT 1", c.id) })).map((c) => ({ ...c, endereco: c.endereco ? c.endereco.resumo + comCidade(c.endereco.nome, c.endereco.cidade) : '' }));
     }],
     ['GET', '/api/clientes/:n', 2, ({ p }) => cliente(p[0])],
     ['POST', '/api/clientes', 2, ({ corpo }) => banco.transacao(() => {
@@ -344,7 +362,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     }],
 
     // Motoboy
-    ['GET', '/api/motoboy', 0.5, ({ eu }) => { soMotoboy(eu); return entregador.lista(eu); }],
+    ['GET', '/api/motoboy', 0.5, ({ eu }) => { soMotoboy(eu); return { ...entregador.lista(eu), online: banco.config().endereco_online }; }],
     ['POST', '/api/motoboy/sair', 0.5, ({ corpo, eu }) => {
       soMotoboy(eu);
       for (const v of entregador.sair(corpo, eu)) if (v.canal) integracoes.informar(v, 'rua').catch((e) => console.error('Aviso ao aplicativo:', e.message));
@@ -352,26 +370,43 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     }],
     ['POST', '/api/motoboy/:n', 0.5, ({ p, corpo, eu }) => { soMotoboy(eu); return entregador.resultado(p[0], corpo, eu); }],
     // Mapa das entregas (gestor e admin)
-    ['GET', '/api/mapa', 3, () => ({ ...mapa.situacao(), estados: mapa.estados, restaurante: entregador.restaurante()?.precisao || '' })],
+    ['GET', '/api/mapa', 3, () => ({ ...mapa.situacao(), principal: principal(), estados: mapa.estados, restaurante: entregador.restaurante()?.precisao || '' })],
     ['GET', '/api/mapa/cidades/:t', 3, ({ p }) => mapa.cidades(p[0])],
-    // Bairros da cidade, com a distância do restaurante e a ligação com os que já estão cadastrados
+    // Bairros das cidades com mapa, com a distância do restaurante e a ligação com os que já estão cadastrados
     ['GET', '/api/mapa/bairros', 3, () => {
-      const s = mapa.situacao(), lista = mapa.bairros(), inicio = entregador.restaurante();
-      const nossos = new Map(banco.todos('SELECT id, nome FROM bairros WHERE ativo = 1').map((b) => [nomeDeBairro(b.nome), b.id]));
-      return { mapa: s.mapa && { uf: s.mapa.uf, codigo: s.mapa.codigo, cidade: s.mapa.cidade }, baixando: s.baixando, erro: s.erro, antigo: !!s.mapa && !lista,
-        bairros: (lista || []).map(({ lat, lng, ...b }) => ({ ...b, id: nossos.get(b.chave) || null, km: inicio ? Math.round(distancia(inicio, { lat, lng }) * 10) / 10 : null })) };
+      const { mapas, baixando, cidade, fila, erro } = mapa.situacao(), inicio = entregador.restaurante(), nosso = acharBairro();
+      return { principal: principal(), baixando, cidade, fila, erro, estados: mapa.estados, mapas: mapas.map((m) => ({ uf: m.uf, codigo: m.codigo, cidade: m.cidade, rotulo: m.rotulo, antigo: m.antigo })),
+        bairros: mapas.flatMap((m) => (mapa.bairros(m.rotulo) || []).map(({ lat, lng, ...b }) => ({ ...b, cidade: m.rotulo, id: nosso(b.chave, daqui(m.rotulo))?.id || null, km: inicio ? Math.round(distancia(inicio, { lat, lng }) * 10) / 10 : null }))) };
     }],
-    ['GET', '/api/mapa/ruas', 3, ({ busca }) => mapa.ruas({ bairro: String(busca.get('bairro') || '').slice(0, 80), texto: String(busca.get('q') || '').slice(0, 80) })],
-    // Traz os bairros escolhidos, todos com a mesma taxa. Os que já existem não mudam.
+    ['GET', '/api/mapa/ruas', 3, ({ busca }) => {
+      const x = (k) => String(busca.get(k) || '').slice(0, 80);
+      return (x('cidade') ? [x('cidade')] : mapa.situacao().mapas.map((m) => m.rotulo)).flatMap((cidade) => mapa.ruas({ cidade, bairro: x('bairro'), texto: x('q') }).map((r) => ({ ...r, cidade })));
+    }],
+    // Traz os bairros escolhidos de uma cidade, todos com a mesma taxa. Os que já existem não mudam.
     ['POST', '/api/mapa/bairros', 3, ({ corpo }) => {
-      const taxa = inteiro(corpo.taxa, 'Taxa', 0, 10_000_000), lista = mapa.bairros();
+      const taxa = inteiro(corpo.taxa, 'Taxa', 0, 10_000_000), rotulo = texto(corpo.cidade || principal(), 'Cidade', 80, false), lista = mapa.bairros(rotulo), cidade = daqui(rotulo);
       exigir(lista, 'Baixe o mapa da cidade primeiro.'); exigir(Array.isArray(corpo.bairros) && corpo.bairros.length, 'Escolha pelo menos um bairro.');
       return banco.transacao(() => {
-        const nossos = new Set(banco.todos('SELECT nome FROM bairros WHERE ativo = 1').map((b) => nomeDeBairro(b.nome))), pedidos = new Set(corpo.bairros.map(String));
-        const novos = lista.filter((b) => pedidos.has(b.chave) && !nossos.has(b.chave));
-        for (const b of novos) banco.executar('INSERT INTO bairros (nome, taxa) VALUES (?,?)', b.nome.slice(0, 80), taxa);
+        const nosso = acharBairro(), pedidos = new Set(corpo.bairros.map(String)), novos = lista.filter((b) => pedidos.has(b.chave) && !nosso(b.chave, cidade));
+        for (const b of novos) banco.executar('INSERT INTO bairros (nome, taxa, cidade) VALUES (?,?,?)', b.nome.slice(0, 80), taxa, cidade);
         return { novos: novos.length };
       });
+    }],
+    // Diz em qual cidade o restaurante fica. Cada bairro continua na cidade em que estava.
+    ['POST', '/api/mapa/principal', 3, ({ corpo }) => {
+      const novo = mapa.situacao().mapas.find((m) => m.rotulo === corpo.cidade), antes = principal(); exigir(novo, 'Baixe o mapa desta cidade primeiro.');
+      if (novo.rotulo === antes) return { ok: true };
+      return banco.transacao(() => {
+        for (const [tabela, quais] of [['bairros', '1 = 1'], ['vendas', "status = 'aberta' AND tipo = 'entrega'"]])
+          banco.executar(`UPDATE ${tabela} SET cidade = CASE cidade WHEN '' THEN ? WHEN ? THEN '' ELSE cidade END WHERE ${quais}`, antes, novo.rotulo);
+        banco.salvarConfig({ mapa_uf: novo.uf, mapa_cidade: novo.cidade }); return { ok: true };
+      });
+    }],
+    // Tira uma cidade: o mapa sai, e os bairros dela também, menos os que têm cliente
+    ['POST', '/api/mapa/tirar', 3, ({ corpo }) => {
+      exigir(corpo.cidade !== principal(), 'Esta é a cidade do restaurante. Escolha outra como a do restaurante antes de tirar.');
+      mapa.tirar(corpo.cidade);
+      return { bairros: banco.executar('UPDATE bairros SET ativo = 0 WHERE ativo = 1 AND cidade = ? AND id NOT IN (SELECT bairro_id FROM enderecos WHERE ativo = 1)', corpo.cidade).linhas };
     }],
     // Muda várias taxas de uma vez
     ['POST', '/api/bairros/taxas', 3, ({ corpo }) => {
@@ -382,8 +417,9 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
       });
     }],
     ['POST', '/api/mapa/baixar', 3, ({ corpo }) => {
-      const { cidade, pronto } = mapa.baixar(corpo.uf, corpo.codigo);
-      banco.salvarConfig({ mapa_uf: corpo.uf, mapa_cidade: cidade }); pronto.then(avisar); return { cidade };
+      const antes = mapa.situacao(), primeira = !antes.mapas.length && antes.baixando === null, { cidade, pronto } = mapa.baixar(corpo.uf, corpo.codigo);
+      if (primeira) banco.salvarConfig({ mapa_uf: corpo.uf, mapa_cidade: cidade }); // a primeira é a do restaurante
+      pronto.then(() => { if (!banco.db.isOpen) return; acertarPrincipal(); avisar(); }); return { cidade };
     }],
 
     // Caixa
@@ -486,7 +522,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
       banco.salvarConfig({ pasta_copia: pasta, senha_copia: cofre.guardar(s) }); return copia.fazer();
     }],
     ['GET', '/api/celulares', 2, async () => {
-      const lista = enderecosRede().map((ip) => `http://${ip}:${servidor.address().port}`), online = banco.config().endereco_online;
+      const lista = enderecosCelular(), online = banco.config().endereco_online;
       const qr = (endereco) => (endereco ? QRCode.toDataURL(`${endereco}/baixar`, { width: 320, margin: 2 }) : '');
       return { enderecos: lista, apk: temApk(), qr: await qr(lista[0]), online, qr_online: await qr(online) };
     }],

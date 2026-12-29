@@ -122,10 +122,22 @@ function abrirZip(arquivo) {
 
 function criarMapa(arquivo, { buscar = fetch, base = BASE } = {}) {
   const memoria = arquivo === ':memory:';
-  let db = null, ruasCurtas = null, andamento = null, erro = '', parado = false;
-  const abrir = () => { db = new DatabaseSync(arquivo); ruasCurtas = null; };
-  try { if (!memoria && fs.existsSync(arquivo)) { abrir(); info(); } } catch (e) { console.error('Mapa:', e.message); try { db?.close(); } catch { /* já estava fechado */ } db = null; }
-  function info() { return db ? Object.fromEntries(db.prepare('SELECT chave, valor FROM info').all().map((l) => [l.chave, l.valor])) : null; }
+  // Cada cidade é um arquivo: a primeira em mapa.db, as outras em mapa-<código>.db, na mesma pasta.
+  // Uma cidade aberta: { db, arquivo, info, rotulo: 'Canoas - RS', ruasCurtas }
+  let abertas = [], andamento = null, erro = '', parado = false, cadeia = Promise.resolve();
+  const fila = []; // cidades pedidas que ainda não terminaram de baixar; a primeira é a de agora
+  function abrir(nome, db = new DatabaseSync(nome)) {
+    try {
+      const info = Object.fromEntries(db.prepare('SELECT chave, valor FROM info').all().map((l) => [l.chave, l.valor]));
+      return { db, arquivo: nome, info, rotulo: `${info.cidade} - ${info.uf}`, ruasCurtas: null };
+    } catch (e) { db.close(); throw e; }
+  }
+  if (!memoria && fs.existsSync(path.dirname(arquivo))) {
+    const lugar = path.dirname(arquivo), outras = fs.readdirSync(lugar).filter((n) => /^mapa-\d{7}\.db$/.test(n)).sort().map((n) => path.join(lugar, n));
+    for (const f of [arquivo, ...outras]) { try { if (fs.existsSync(f)) abertas.push(abrir(f)); } catch (e) { console.error('Mapa:', e.message); } }
+  }
+  const mesmo = (a, b) => palavras(a).join(' ') === palavras(b).join(' ');
+  const qual = (rotulo) => (rotulo ? abertas.find((m) => mesmo(m.rotulo, rotulo)) : abertas[0]); // sem dizer a cidade, vale a primeira
 
   const pasta = (uf) => { exigir(Object.hasOwn(ESTADOS, uf), 'Escolha o estado.'); return `${base}${ESTADOS[uf]}_${uf}/`; };
   const pedir = async (url, ms) => {
@@ -142,20 +154,22 @@ function criarMapa(arquivo, { buscar = fetch, base = BASE } = {}) {
     return [...new Set(codigos)].map((codigo) => ({ codigo, nome: bonito(codigo) })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   }
 
-  // Começa a baixar e volta na hora. A tela acompanha por situacao()
+  // Começa a baixar e volta na hora. A tela acompanha por situacao(). Se já há outra baixando, espera a vez.
   function baixar(uf, codigo) {
     const url = pasta(uf);
     exigir(typeof codigo === 'string' && CODIGO.test(codigo) && codigo.startsWith(String(ESTADOS[uf])), 'Escolha a cidade.');
-    exigir(!andamento, 'O mapa já está sendo baixado.', 409);
-    andamento = { pct: 0 }; erro = '';
-    const pronto = trazer(url + encodeURIComponent(codigo) + '.zip', uf, codigo)
-      .catch((e) => { if (!parado) { erro = e instanceof Aviso ? e.message : 'Não consegui preparar o mapa. Tente de novo.'; if (!(e instanceof Aviso)) console.error('Mapa:', e); } })
-      .finally(() => { andamento = null; });
+    exigir(!fila.includes(codigo), 'O mapa desta cidade já está sendo baixado.', 409);
+    if (!fila.length) { andamento = { pct: 0 }; erro = ''; }
+    fila.push(codigo);
+    const pronto = cadeia = cadeia.then(() => { exigir(!parado, 'Interrompido.'); andamento = { pct: 0 }; return trazer(url + encodeURIComponent(codigo) + '.zip', uf, codigo); })
+      .catch((e) => { if (!parado) { erro = `${bonito(codigo)}: ${e instanceof Aviso ? e.message : 'não consegui preparar o mapa. Tente de novo.'}`; if (!(e instanceof Aviso)) console.error('Mapa:', e); } })
+      .finally(() => { fila.shift(); andamento = fila.length ? { pct: 0 } : null; });
     return { cidade: bonito(codigo), pronto };
   }
 
   async function trazer(url, uf, codigo) {
-    const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'mapa-')), zip = path.join(temp, 'cidade.zip'), novo = memoria ? ':memory:' : arquivo + '.novo';
+    const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'mapa-')), zip = path.join(temp, 'cidade.zip'), antiga = abertas.find((m) => m.info.codigo === codigo);
+    const destino = memoria ? ':memory:' : antiga?.arquivo || (abertas.some((m) => m.arquivo === arquivo) ? path.join(path.dirname(arquivo), `mapa-${codigo.slice(0, 7)}.db`) : arquivo), novo = memoria ? ':memory:' : destino + '.novo';
     let pronto = null;
     try {
       const r = await pedir(url, 30 * 60_000), total = Number(r.headers.get('content-length')) || 0, saida = fs.createWriteStream(zip);
@@ -165,8 +179,9 @@ function criarMapa(arquivo, { buscar = fetch, base = BASE } = {}) {
       } catch (e) { throw e instanceof Aviso || e.code === 'ENOSPC' ? e : new Aviso('A internet caiu no meio do caminho. Tente de novo.', 502); } finally { await new Promise((ok) => saida.end(ok)); }
       if (!memoria) fs.rmSync(novo, { force: true });
       pronto = await montar(zip, novo, { uf, codigo, cidade: bonito(codigo) });
-      db?.close(); db = null;
-      if (memoria) { db = pronto; ruasCurtas = null; } else { pronto.close(); fs.renameSync(novo, arquivo); abrir(); }
+      if (antiga) antiga.db.close();
+      const lugar = antiga ? abertas.indexOf(antiga) : abertas.length; abertas.splice(lugar, 1);
+      if (memoria) abertas.splice(lugar, 0, abrir(destino, pronto)); else { pronto.close(); pronto = null; fs.renameSync(novo, destino); abertas.splice(lugar, 0, abrir(destino)); }
       pronto = null;
     } finally {
       try { pronto?.close(); } catch { /* já fechado */ }
@@ -235,8 +250,8 @@ function criarMapa(arquivo, { buscar = fetch, base = BASE } = {}) {
 
   // ---------- Achar um endereço ----------
   // Devolve { lat, lng, precisao }: 'numero' (certeiro), 'rua' (perto) ou 'bairro' (só a região). null = não achou.
-  function localizar({ rua, numero, bairro }) {
-    if (!db) return null;
+  function localizar({ rua, numero, bairro, cidade }) {
+    const mapa = qual(cidade); if (!mapa) return null; const { db } = mapa;
     const { completa, curta } = nomeDeRua(rua), nBairro = nomeDeBairro(bairro), num = parseInt(numero, 10) || 0;
     const media = (sql, ...p) => { const m = db.prepare(`SELECT SUM(lat * n) / SUM(n) AS lat, SUM(lng * n) / SUM(n) AS lng, SUM(n) AS n FROM ruas WHERE ${sql}`).get(...p); return m?.n ? { lat: m.lat, lng: m.lng } : null; };
     // "CENTRO" também serve para "CENTRO HISTORICO"
@@ -246,9 +261,9 @@ function criarMapa(arquivo, { buscar = fetch, base = BASE } = {}) {
       candidatas = db.prepare('SELECT * FROM ruas WHERE completa = ?').all(completa);
       if (!candidatas.length) candidatas = db.prepare('SELECT * FROM ruas WHERE curta = ?').all(curta);
       if (!candidatas.length && curta.length >= 6) { // erro de digitação: aceita 1 letra trocada, ou 2 em nome comprido
-        ruasCurtas ||= db.prepare('SELECT DISTINCT curta FROM ruas').all().map((l) => l.curta);
+        mapa.ruasCurtas ||= db.prepare('SELECT DISTINCT curta FROM ruas').all().map((l) => l.curta);
         const maximo = curta.length >= 12 ? 2 : 1; let melhor = null, menor = maximo + 1;
-        for (const x of ruasCurtas) { const d = diferenca(curta, x, maximo); if (d < menor) { menor = d; melhor = x; } }
+        for (const x of mapa.ruasCurtas) { const d = diferenca(curta, x, maximo); if (d < menor) { menor = d; melhor = x; } }
         if (melhor) candidatas = db.prepare('SELECT * FROM ruas WHERE curta = ?').all(melhor);
       }
     }
@@ -268,26 +283,72 @@ function criarMapa(arquivo, { buscar = fetch, base = BASE } = {}) {
 
   // ---------- Bairros e ruas da cidade ----------
   // Mapa baixado antes da versão 0.6 não tem os nomes: precisa baixar de novo
-  const temNomes = () => info()?.formato === '2';
+  const temNomes = (m) => m?.info.formato === '2';
   // comum = false: nome com poucos endereços, ou que não parece um bairro
-  function bairros() {
-    if (!temNomes()) return null;
-    const { cidade, enderecos } = info(), minimo = Math.max(1, Math.min(30, Number(enderecos) / 1000));
-    return db.prepare('SELECT chave, nome, lat, lng, n, ruas FROM bairros').all().map(({ n, ...b }) => ({ ...b, enderecos: n, comum: n >= minimo && b.chave !== nomeDeBairro(cidade) && (!NAO_BAIRRO.test(b.chave) || n > 500) }))
+  function bairros(rotulo) {
+    const m = qual(rotulo); if (!temNomes(m)) return null;
+    const { cidade, enderecos } = m.info, minimo = Math.max(1, Math.min(30, Number(enderecos) / 1000));
+    return m.db.prepare('SELECT chave, nome, lat, lng, n, ruas FROM bairros').all().map(({ n, ...b }) => ({ ...b, enderecos: n, comum: n >= minimo && b.chave !== nomeDeBairro(cidade) && (!NAO_BAIRRO.test(b.chave) || n > 500) }))
       .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   }
-  // Ruas de um bairro, ou as ruas de qualquer bairro que têm aquele texto no nome
-  function ruas({ bairro = '', texto = '' }) {
-    if (!temNomes()) return [];
+  // Ruas de um bairro da cidade, ou as ruas dela que têm aquele texto no nome
+  function ruas({ cidade = '', bairro = '', texto = '' }) {
+    const m = qual(cidade); if (!temNomes(m)) return []; const { db } = m;
     const sql = 'SELECT DISTINCT r.nome, b.nome AS bairro, b.chave FROM ruas r JOIN bairros b ON b.chave = r.bairro WHERE';
     if (bairro) return db.prepare(`${sql} b.chave = ? ORDER BY r.nome`).all(nomeDeBairro(bairro));
     const procura = nomeDeRua(texto), t = procura.curta || procura.completa;
     return t.length < 2 ? [] : db.prepare(`${sql} instr(r.completa, ?) > 0 ORDER BY instr(r.curta, ?) <> 1, r.nome LIMIT 60`).all(t, t);
   }
 
-  return { cidades, baixar, localizar, bairros, ruas, temNomes, estados: Object.keys(ESTADOS).sort(),
-    situacao: () => ({ mapa: info(), baixando: andamento ? andamento.pct : null, erro }),
-    fechar: () => { parado = true; try { db?.close(); } catch { /* já fechado */ } db = null; } };
+  // ---------- Achar o bairro pela rua ----------
+  // Aceita abreviação, falta de acento, pedaço do nome e letra trocada. Quanto menor a nota, mais parecido:
+  // 0 igual, 1 igual sem o tipo e o título, 2 letra trocada, 3 todas as palavras, 4 começo das palavras, 5 começo com letra trocada
+  function parecida(p, r) {
+    if (r.completa === p.completa) return 0;
+    if (r.curta === p.curta) return 1;
+    const maximo = p.curta.length >= 12 ? 2 : p.curta.length >= 5 ? 1 : 0;
+    if (maximo && diferenca(p.curta, r.curta, maximo) <= maximo) return 2;
+    if (p.curta.length < 3) return null;
+    if (p.palavras.every((x) => r.palavras.includes(x))) return 3;
+    if (p.palavras.every((x) => r.palavras.some((y) => y.startsWith(x)))) return 4;
+    return p.palavras.every((x) => r.palavras.some((y) => y.startsWith(x) || (x.length >= 5 && diferenca(x, y.slice(0, x.length), 1) <= 1))) ? 5 : null;
+  }
+  // Devolve { certo, opcoes: [{ rua, bairro, chave, cidade }] }. certo = true: só há um bairro possível, o da primeira opção.
+  // cidade = procura só nela; vazio = em todas
+  function sugerir({ rua, numero = '', cidade = '' }) {
+    const nome = nomeDeRua(String(rua || '')), p = { ...nome, palavras: nome.curta.split(' ') }, num = parseInt(numero, 10) || 0, achadas = new Map();
+    if (!p.curta) return { certo: false, opcoes: [] };
+    for (const m of cidade ? [qual(cidade)] : abertas) {
+      if (!temNomes(m)) continue;
+      m.todasRuas ||= m.db.prepare('SELECT r.id, r.completa, r.curta, r.nome, r.n, b.chave, b.nome AS bairro FROM ruas r JOIN bairros b ON b.chave = r.bairro').all().map((r) => ({ ...r, palavras: r.completa.split(' ') }));
+      m.porNumero ||= m.db.prepare('SELECT MIN(ABS(numero - ?)) AS d FROM pontos WHERE rua_id = ?');
+      for (const r of m.todasRuas) {
+        const nota = parecida(p, r); if (nota === null) continue;
+        const k = `${m.rotulo}|${r.completa}|${r.chave}`, a = achadas.get(k) || { m, nota, ids: [], n: 0, rua: r.nome, completa: r.completa, bairro: r.bairro, chave: r.chave, cidade: m.rotulo };
+        a.ids.push(r.id); a.n += r.n; achadas.set(k, a);
+      }
+    }
+    let lista = [...achadas.values()]; if (!lista.length) return { certo: false, opcoes: [] };
+    const melhor = Math.min(...lista.map((a) => a.nota));
+    lista = lista.filter((a) => (melhor <= 1 ? a.nota <= 1 : a.nota <= melhor + 1)).sort((a, b) => a.nota - b.nota || b.n - a.n).slice(0, 60);
+    for (const a of lista) a.longe = num ? Math.min(...a.ids.map((id) => a.m.porNumero.get(num, id).d ?? 1e6)) : 0;
+    if (num) lista.sort((a, b) => a.nota - b.nota || a.longe - b.longe || b.n - a.n);
+    // Só preenche sozinho quando não há dúvida: um bairro só, ou um só bairro que tem aquele número
+    const iguais = lista.filter((a) => a.nota <= Math.max(1, melhor)), um = (l) => new Set(l.map((a) => a.cidade + a.chave)).size === 1, noNumero = iguais.filter((a) => a.longe === 0);
+    const certas = melhor > 3 ? [] : um(iguais) ? iguais : num && noNumero.length && um(noNumero) ? noNumero : [];
+    if (certas.length) lista = [certas[0], ...lista.filter((a) => a !== certas[0])];
+    return { certo: certas.length > 0, opcoes: lista.slice(0, 8).map(({ rua: r, bairro, chave, cidade: c }) => ({ rua: r, bairro, chave, cidade: c })) };
+  }
+
+  function tirar(rotulo) {
+    const m = rotulo && qual(rotulo); exigir(m, 'Cidade não encontrada.', 404);
+    exigir(!fila.includes(m.info.codigo), 'O mapa desta cidade está sendo baixado. Espere terminar.', 409);
+    m.db.close(); abertas = abertas.filter((x) => x !== m); if (!memoria) fs.rmSync(m.arquivo, { force: true });
+  }
+
+  return { cidades, baixar, tirar, localizar, sugerir, bairros, ruas, estados: Object.keys(ESTADOS).sort(),
+    situacao: () => { const mapas = abertas.map((m) => ({ ...m.info, rotulo: m.rotulo, antigo: !temNomes(m) })); return { mapas, mapa: mapas[0] || null, baixando: andamento ? andamento.pct : null, cidade: fila.length ? bonito(fila[0]) : '', fila: fila.slice(1).map(bonito), erro }; },
+    fechar: () => { parado = true; for (const m of abertas) try { m.db.close(); } catch { /* já fechado */ } abertas = []; } };
 }
 
 module.exports = { criarMapa, ordenarRota, distancia, nomeDeRua, nomeDeBairro, bonitoNome };

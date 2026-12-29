@@ -74,17 +74,22 @@ test('o modelo salvo vale para os três papéis', async () => {
     const bairro = (await m.pedir('GET', '/bairros')).find((b) => b.nome === 'Bairro Modelo');
     const cli = await m.pedir('POST', '/clientes', { nome: 'Cliente Exemplo', telefone: '51900000000', endereco: { rua: 'Rua de Exemplo', numero: '100', complemento: 'Ap 302', bairro_id: bairro.id, referencia: 'Casa azul' } });
     const entrega = () => m.pedir('POST', '/vendas', { chave: m.chave(), tipo: 'entrega', cliente_id: cli.id, endereco_id: cli.enderecos[0].id, forma_id: m.forma('Dinheiro'), troco_para: 10000, itens: [{ produto_id: m.prod('X-Burger'), qtd: 1 }] });
+    m.s.banco.salvarConfig({ endereco_online: 'https://pedidos.exemplo.com.br' });
     let v = await entrega(), p = m.papel('Conta: Entrega%'), t = textos(p.linhas); assert.equal(p.impressora, 'Caixa');
     for (const x of ['Cliente Exemplo', '(51) 90000-0000', 'Rua de Exemplo, 100, Ap', '302', 'Bairro Modelo', 'Ref.: Casa azul', 'COBRAR R$ 36,00 EM DINHEIRO', 'LEVAR TROCO DE R$ 64,00', 'Sem valor fiscal']) assert.ok(t.includes(x), `${x} em ${t.join(' | ')}`);
-    assert.ok(t.some((x) => x?.startsWith('ENTREGA'))); const [mapa, codigo] = p.linhas.filter((l) => l.desenho); assert.ok(t.includes('ABRIR O MAPA') && t.includes(`MOTOBOY: LEVAR ENTREGA ${v.id}`)); assert.ok(Papel.larguraMm(codigo) >= 25);
-    const lido = QRCode.create(`MC-PEDIDO:${v.id}`, { errorCorrectionLevel: 'M' }).modules, ponto = Papel.lerBits(codigo.desenho); assert.equal(lido.size, codigo.desenho.l); assert.ok(lido.data.every((x, i) => !!x === !!ponto(i % lido.size, Math.floor(i / lido.size))));
-    assert.ok(Papel.desenhoValido(mapa.desenho)); assert.ok(Papel.vezes(mapa) >= 4, 'cada quadradinho com meio milímetro ou mais');
+    assert.ok(t.some((x) => x?.startsWith('ENTREGA'))); const desenhos = p.linhas.filter((l) => l.desenho), [codigo] = desenhos; assert.equal(desenhos.length, 1, 'um código só'); assert.ok(!t.includes('ABRIR O MAPA') && t.includes(`MOTOBOY: LEVAR ENTREGA ${v.id}`)); assert.ok(Papel.larguraMm(codigo) >= 25);
+    const lido = QRCode.create(`https://pedidos.exemplo.com.br/#levar-${v.id}`, { errorCorrectionLevel: 'M' }).modules, ponto = Papel.lerBits(codigo.desenho); assert.equal(lido.size, codigo.desenho.l); assert.ok(lido.data.every((x, i) => !!x === !!ponto(i % lido.size, Math.floor(i / lido.size))));
+    assert.ok(Papel.desenhoValido(codigo.desenho)); assert.ok(Papel.vezes(codigo) >= 6, 'cada quadradinho com 0,75 mm ou mais');
+    // Sem internet, vai o endereço da rede. E o código do mapa some também de um modelo salvo na versão 0.6.0
+    m.s.banco.salvarConfig({ endereco_online: '', modelo_motoboy: JSON.stringify([{ id: 'titulo', on: 1, t: 'e', p: 'c', d: 'b' }, { id: 'mapa', on: 1, t: 'e', p: 'c', d: 'n' }, { id: 'codigo', on: 1, t: 'g', p: 'c', d: 'n' }]) });
+    const rede = (await m.pedir('GET', '/celulares')).enderecos[0], esperado = QRCode.create(rede ? `${rede}/#levar-${v.id}` : `MC-PEDIDO:${v.id}`, { errorCorrectionLevel: 'M' }).modules, novos = (await m.pedir('GET', `/vendas/${v.id}/nota`)).linhas.filter((l) => l.desenho);
+    assert.equal(novos.length, 1); const pt = Papel.lerBits(novos[0].desenho); assert.ok(esperado.data.every((x, i) => !!x === !!pt(i % esperado.size, Math.floor(i / esperado.size)))); m.s.banco.salvarConfig({ modelo_motoboy: '' });
     await m.pedir('POST', `/vendas/${v.id}/pagar`, { chave: m.chave(), forma_id: m.forma('Pix'), recebido: 3600 }); m.s.impressao.conta(m.s.vendas.ler(v.id));
     t = textos(m.papel('Conta: Entrega%').linhas); assert.ok(t.includes('JÁ ESTÁ PAGO')); assert.ok(!t.some((x) => x?.includes('COBRAR')));
 
     // Muda os três e confere cada um
     const bal = [...Papel.padrao('balcao').reverse(), Papel.minha('minhafrase1', 'Peça pelo telefone')].map((x) => (x.id === 'nome' ? { ...x, on: false } : x));
-    await m.pedir('POST', '/ajustes', { modelo_balcao: JSON.stringify(bal), modelo_cozinha: Papel.guardar('cozinha', mudar('cozinha', 'itens', { t: 'n', obsD: 'n' })), modelo_motoboy: Papel.guardar('motoboy', mudar('motoboy', 'mapa', { on: false }).map((x) => (x.id === 'codigo' ? { ...x, on: false } : x))) });
+    await m.pedir('POST', '/ajustes', { modelo_balcao: JSON.stringify(bal), modelo_cozinha: Papel.guardar('cozinha', mudar('cozinha', 'itens', { t: 'n', obsD: 'n' })), modelo_motoboy: Papel.guardar('motoboy', mudar('motoboy', 'codigo', { on: false })) });
     v = await m.pedir('POST', '/vendas', { chave: m.chave(), tipo: 'balcao', itens: [{ produto_id: m.prod('Pudim'), qtd: 2 }] });
     await m.pedir('POST', `/vendas/${v.id}/pagar`, { chave: m.chave(), forma_id: m.forma('Dinheiro'), recebido: 5000 }); m.s.impressao.conta(m.s.vendas.ler(v.id));
     t = textos(m.papel('Conta: Balcão%').linhas); assert.equal(t[0], 'Sem valor fiscal'); assert.equal(t.at(-1), 'Peça pelo telefone'); assert.ok(!t.includes('Lancheria Exemplo')); assert.ok(t.some((x) => /^Troco +R\$ 22,00$/.test(x)));

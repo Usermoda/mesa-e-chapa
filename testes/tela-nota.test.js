@@ -15,10 +15,10 @@ test('caixa: mostra a nota, Enter imprime, Esc não, e dá para desligar', async
   try {
     const antes = await contas(a); await ir(p, 'caixa'); await vender(p); await nota(p).getByText(/1x Pudim/).waitFor();
     if (process.env.FOTOS) await p.screenshot({ path: `${process.env.FOTOS}/nota-receber.png` });
-    assert.equal(await contas(a), antes); await p.keyboard.press('Enter'); await p.getByText('A nota foi para a impressora.').waitFor(); await p.getByText('Pagamento recebido!').waitFor({ state: 'detached' }); assert.equal(await contas(a), antes + 1);
+    assert.equal(await contas(a), antes); await p.waitForTimeout(450); await p.keyboard.press('Enter'); await p.getByText('A nota foi para a impressora.').waitFor(); await p.getByText('Pagamento recebido!').waitFor({ state: 'detached' }); assert.equal(await contas(a), antes + 1);
     await vender(p); await nota(p).waitFor(); await p.keyboard.press('Escape'); await p.getByText('Pagamento recebido!').waitFor({ state: 'detached' }); assert.equal(await contas(a), antes + 1);
     // Conta aberta: o botão Imprimir também mostra antes
-    await p.evaluate(() => { location.hash = 'caixa'; }); await abrirConta(p, 'Mesa 4'); await botao(p, 'Imprimir').click(); await nota(p).waitFor(); if (process.env.FOTOS) await p.screenshot({ path: `${process.env.FOTOS}/nota-conta.png` });
+    await p.evaluate(() => { location.hash = 'caixa'; }); await abrirConta(p, 'Mesa 4'); await botao(p, 'Imprimir').focus(); await p.keyboard.press('Enter'); await nota(p).waitFor(); await p.keyboard.press('Enter'); await p.waitForTimeout(500); assert.equal(await contas(a), antes + 1); /* dois Enter seguidos não imprimem sem ver */ if (process.env.FOTOS) await p.screenshot({ path: `${process.env.FOTOS}/nota-conta.png` });
     await botao(p, 'Não imprimir').click(); await nota(p).waitFor({ state: 'detached' }); assert.equal(await contas(a), antes + 1);
     // Desligado: volta a imprimir direto
     await a.admin('POST', '/ajustes', { ver_nota: '0' }); await p.reload(); await ir(p, 'caixa'); await vender(p); assert.equal(await nota(p).count(), 0); assert.equal(await contas(a), antes + 2); await botao(p, 'Pronto').click();
