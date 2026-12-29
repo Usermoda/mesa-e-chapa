@@ -95,6 +95,7 @@ jobs:
           $dados = @{ nome_restaurante = 'Lancheria Exemplo'; qtd_mesas = 5; pin = '1234'; impressora_caixa = ''; impressora_cozinha = ''; exemplo = $true } | ConvertTo-Json
           Invoke-RestMethod http://localhost:8090/api/instalar -Method Post -ContentType 'application/json' -Body $dados | Out-Null
           Instalar-Antiga '0.2.0' # passa por cada versão publicada, como um cliente que atualizou sempre
+          Instalar-Antiga '0.3.0'
           $nova = Get-ChildItem release/*.exe | Select-Object -First 1
           $versao = (Get-Content package.json | ConvertFrom-Json).version
           foreach ($vez in 1, 2) { # na segunda vez, a versão nova está aberta e só minimiza ao fechar
