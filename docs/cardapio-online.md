@@ -60,6 +60,15 @@ O aviso não leva nome, endereço, itens nem motivo. Ele vai fechado pelo servi�
 
 > Ainda não foi testado num iPhone nem num Android de verdade.
 
+## Ícone no celular do cliente
+Quem coloca o cardápio na tela de início vê o **logo do restaurante** (Ajustes > Restaurante), e ele abre como aplicativo, sem a barra do navegador. Sem logo, o ícone é o hambúrguer do programa na cor do restaurante.
+
+- O ícone é feito sozinho quando um gestor ou o Admin abre o programa, e de novo quando o logo ou a cor mudam.
+- **No iPhone, quem já tinha o atalho precisa apagar e adicionar de novo.** O iPhone guarda o ícone e o jeito de abrir do dia em que o atalho foi criado.
+- Até a versão 0.7.1 a página não tinha ícone: o iPhone mostrava só a primeira letra do nome.
+
+Para adicionar no iPhone: abra o cardápio no **Safari**, toque em **Compartilhar** (o quadrado com a seta), depois em **Adicionar à Tela de Início** e **Adicionar**. Se aparecer a opção **Abrir como App da Web**, deixe ligada.
+
 ## Com o computador desligado
 Os pedidos dependem deste computador ligado e com internet. Quem já abriu a página antes vê o horário e o WhatsApp. Quem abre pela primeira vez vê um erro do Cloudflare.
 

@@ -6,6 +6,7 @@ import { Icone } from '/icones.js';
 import { ligarAtalhos, lerAtalhos, JanelaAtalhos } from '/atalhos.js';
 import { PedidoNovo } from '/pedido-novo.js';
 import { Convite } from '/convite.js';
+import { fazerIcone } from '/icone-online.js';
 import { Instalacao } from '/paginas/instalacao.js';
 import { Entrar, CriarSenha } from '/paginas/entrar.js';
 import { Garcom } from '/paginas/garcom.js';
@@ -95,6 +96,10 @@ function Principal() {
     raiz.style.setProperty('--cor', c.cor); raiz.style.setProperty('--sobre-cor', sobreCor(c.cor));
     raiz.className = 'letra-' + c.letra; document.title = c.nome_programa;
   }, [inicio]);
+
+  // Logo ou cor mudou (ou o programa acabou de ser atualizado): desenha o ícone do cardápio online. Se não der, tenta ao abrir de novo
+  const falta = inicio?.icone_falta;
+  useEffect(() => { if (falta) fazerIcone(falta, inicio.config).catch(() => {}); }, [falta]);
 
   const pedacoAviso = aviso && html`<${Recado} key=${aviso.vez} ...${aviso} />`;
   // Motoboy na rua, sem o Wi-Fi do restaurante: abre a rota guardada no celular

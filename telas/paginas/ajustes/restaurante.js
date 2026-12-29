@@ -40,6 +40,7 @@ export function Restaurante({ a }) {
           <input ref=${arquivo} type="file" accept="image/png,image/jpeg" hidden aria-label="Imagem do logo" onChange=${escolherLogo} />
           <button type="button" class="botao claro" onClick=${() => arquivo.current.click()}><${Icone} nome="camera" t="1.15" />${logo ? 'Trocar logo' : 'Escolher logo'}</button>`}
         ${logo && html`<button type="button" class="botao perigo" onClick=${() => { mudar('logo', ''); mudar('logo_papel', ''); }}><${Icone} nome="lixo" t="1.1" />Tirar</button>`}</div>
+      <p class="suave">O logo também vira o ícone do cardápio online no celular dos clientes.</p>
       <div class="coluna" style="gap:.6rem" role="group" aria-label="Cor principal"><span class="forte">Cor principal</span>
         <div class="linha quebra" style="gap:.9rem;padding:.2rem .3rem">
           ${CORES.map(([nome, c]) => html`<button type="button" aria-label=${nome} title=${nome} aria-pressed=${c === cor.toUpperCase()} onClick=${() => mudar('cor', c)}
