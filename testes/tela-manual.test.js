@@ -28,7 +28,7 @@ test('manual: botões citados existem, fotos existem e a tela funciona', async (
   assert.equal(parte.status, 206); assert.equal((await parte.arrayBuffer()).byteLength, 100); assert.equal(parte.headers.get('content-type'), 'video/mp4');
   assert.equal((await fetch(a.url + '/manual/video.mp4', { headers: { Range: 'bytes=999999999-' } })).status, 416);
   // Baixar o manual e o vídeo
-  for (const [botao, nome] of [['Baixar o manual', 'Manual do Mesa e Chapa.pdf'], ['Baixar o vídeo', 'Vídeo do Mesa e Chapa.mp4']]) {
+  for (const [botao, nome] of [['Baixar o manual', 'Manual do Mesa e Chapa.pdf'], ['Baixar o vídeo', 'Video do Mesa e Chapa.mp4']]) {
     const [baixado] = await Promise.all([p.waitForEvent('download'), p.getByRole('link', { name: botao }).click()]);
     assert.equal(baixado.suggestedFilename(), nome); assert.equal(await baixado.failure(), null);
   }
