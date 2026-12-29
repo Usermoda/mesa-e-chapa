@@ -204,7 +204,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
   // A função recebe { corpo, p (números do endereço), eu, req, busca }
   // =================================================================
   const ROTAS = [
-    ['GET', '/api/inicio', 0, ({ req, eu }) => ({ configurado: banco.config().configurado === '1', local: local(req), termos: TERMOS.versao, config: configPublica(), versao: sistema.versao || 'teste', marca: MARCA.nome, apk: temApk(), licenca: licenca(), versao_nova: local(req) && !!sistema.atualizacao?.().pronta,
+    ['GET', '/api/inicio', 0, ({ req, eu }) => ({ configurado: banco.config().configurado === '1', local: local(req), termos: TERMOS.versao, config: configPublica(), versao: sistema.versao || 'teste', marca: MARCA.nome, apk: temApk(), licenca: licenca(), versao_nova: (local(req) && sistema.atualizacao?.().pronta) || '',
       eu: eu || null, usuarios: banco.todos('SELECT id, nome, papel FROM funcionarios WHERE ativo = 1 ORDER BY id') })],
     ['GET', '/api/instalar/impressoras', 0, async ({ req }) => { exigir(local(req) && banco.config().configurado !== '1', 'Sem permissão.', 403); return (await sistema.impressoras?.()) || []; }],
     ['POST', '/api/instalar', 0, ({ req, corpo, res }) => {
