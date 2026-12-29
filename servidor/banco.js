@@ -183,6 +183,8 @@ const MIGRACOES = [
     forma_id INTEGER REFERENCES formas_pagamento(id), motivo TEXT NOT NULL DEFAULT '');
   CREATE INDEX entregas_do_motoboy ON entregas_motoboy (funcionario_id, resultado);
   `,
+  // Versão 0.4: a hora em que o motoboy chegou no cliente
+  'ALTER TABLE entregas_motoboy ADD COLUMN chegou_em TEXT',
 ];
 
 // Valores usados enquanto a pessoa não personaliza

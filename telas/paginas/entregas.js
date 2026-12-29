@@ -82,9 +82,11 @@ function Pagamento({ v }) {
 // Com quem está o pedido. Só aparece quando um motoboy pegou a entrega no aplicativo dele.
 function Motoboy({ m }) {
   if (!m?.nome) return null;
+  const chegou = m.chegou_em ? ` Chegou no cliente às ${hora(m.chegou_em)}.` : '';
   const texto = m.resultado === 'entregue' ? `${m.nome} entregou às ${hora(m.resultado_em)}${m.forma ? ` e recebeu em ${m.forma}` : ''}`
     : m.resultado === 'voltou' ? `${m.nome} não conseguiu entregar${m.motivo ? `: ${m.motivo}` : ''}` : `Com ${m.nome} desde ${hora(m.saiu_em)}`;
-  return html`<div class=${'entregas-motoboy ' + (m.resultado || '')}><${Icone} nome=${m.resultado === 'voltou' ? 'alerta' : 'moto'} t="1.15" /><span>${texto}</span></div>`;
+  const horas = m.resultado ? ` Saiu às ${hora(m.saiu_em)}.${chegou}` : chegou;
+  return html`<div class=${'entregas-motoboy ' + (m.resultado || '')}><${Icone} nome=${m.resultado === 'voltou' ? 'alerta' : 'moto'} t="1.15" /><span>${texto}${horas && html`<br /><small>${horas.trim()}</small>`}</span></div>`;
 }
 
 function Pedido({ v, acoes }) {
