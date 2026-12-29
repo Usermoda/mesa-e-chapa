@@ -122,12 +122,14 @@ jobs:
           app="$RUNNER_TEMP/montado/Build/Products/Debug-iphonesimulator/App.app"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' -c 'Print :MinimumOSVersion' -c 'Print :UIDeviceFamily' "$app/Info.plist"
           aparelho="$(xcrun simctl list devices available -j | node -e "const d = JSON.parse(require('fs').readFileSync(0)).devices; const l = Object.entries(d).filter(([k]) => k.includes('iOS')).flatMap(([, x]) => x).filter((x) => x.name.startsWith('iPhone')); console.log(l.at(-1).udid)")"
-          xcrun simctl boot "$aparelho" && xcrun simctl bootstatus "$aparelho" -b
+          xcrun simctl boot "$aparelho" && xcrun simctl bootstatus "$aparelho" -b > /dev/null
           xcrun simctl install "$aparelho" "$app"
           xcrun simctl launch "$aparelho" br.com.mesaechapa.cardapio
           sleep 30
           mkdir -p fotos && xcrun simctl io "$aparelho" screenshot fotos/iphone.png
           xcrun simctl spawn "$aparelho" launchctl list | grep -q br.com.mesaechapa.cardapio || { echo "::error::O aplicativo fechou sozinho."; exit 1; }
+          swift ios/ler-foto.swift fotos/iphone.png | tee tela.txt
+          grep -q 'código do restaurante' tela.txt || { echo "::error::O aplicativo não mostrou a primeira tela."; exit 1; }
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with: { name: cardapio-fotos-iphone, path: aplicativo-cliente/fotos, if-no-files-found: warn }
