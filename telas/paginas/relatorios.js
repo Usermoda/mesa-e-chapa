@@ -12,22 +12,21 @@ const ESTILO = `
 .rel-numeros .rel-principal { grid-column: span 2; } .letra-enorme .rel-numeros .rel-principal { grid-column: 1 / -1; }
 .rel-corpo { display: flex; flex-direction: column; gap: .8rem; } .rel-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: .8rem; align-items: start; } .rel-coluna { display: flex; flex-direction: column; gap: .8rem; min-width: 0; }
 .rel-linha { display: flex; align-items: center; justify-content: space-between; gap: .3rem 1rem; flex-wrap: wrap; border-bottom: 1px solid var(--fio); padding: .55rem 0; } .rel-linha > :first-child { overflow-wrap: anywhere; min-width: 0; } .rel-linha:last-child { border-bottom: 0; }
-.rel-item { padding: .45rem 0; } .rel-barra { height: .6rem; margin-top: .3rem; } .rel-barra div { height: 100%; min-width: 3px; background: var(--cor); border-radius: 0 4px 4px 0; }
 @media (min-width: 1181px) and (min-height: 621px) {
   html:not(.letra-enorme) .rel-corpo { height: 100%; } html:not(.letra-enorme) .rel-grade { flex: 1; min-height: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); align-items: stretch; }
   html:not(.letra-enorme) .rel-coluna { min-height: 0; overflow-y: auto; } html:not(.letra-enorme) .rel-coluna > .cartao { flex: none; } html:not(.letra-enorme) .rel-coluna > .rel-cheio { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; } html:not(.letra-enorme) .rel-cheio .rel-lista { min-height: 0; overflow-y: auto; padding-right: .3rem; } }
 @media (max-width: 760px) { .rel-periodo { order: 2; flex-basis: 100%; } .rel-datas { order: 3; } .rel-numeros > div { padding: .6rem .8rem; } .rel-numeros .valor { font-size: 1.2rem; } .rel-numeros .total { font-size: 1.8rem; } }`;
 
-const DIA = (s) => `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}`;
+export const DIA = (s) => `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}`;
 // Conta dias para trás a partir de hoje, no formato 2026-12-28
 function diasAtras(n) { const d = new Date(), z = (x) => String(x).padStart(2, '0'); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; }
-const PERIODOS = [['hoje', 'Hoje', () => [hoje(), hoje()]], ['ontem', 'Ontem', () => [diasAtras(1), diasAtras(1)]], ['semana', '7 dias', () => [diasAtras(6), hoje()]], ['mes', 'Este mês', () => [hoje().slice(0, 8) + '01', hoje()]]];
+export const PERIODOS = [['hoje', 'Hoje', () => [hoje(), hoje()]], ['ontem', 'Ontem', () => [diasAtras(1), diasAtras(1)]], ['semana', '7 dias', () => [diasAtras(6), hoje()]], ['mes', 'Este mês', () => [hoje().slice(0, 8) + '01', hoje()]]];
 const TIPOS = { mesa: 'Mesas', balcao: 'Balcão', entrega: 'Entrega', retirada: 'Retirada' };
 const nomeVenda = (v, palavra) => (v.tipo === 'mesa' ? `${palavra} ${v.mesa}` : { balcao: 'Balcão', entrega: 'Entrega', retirada: 'Retirada' }[v.tipo]) + (v.canal ? ` (${v.canal} ${v.externo_numero})` : '');
 const diferenca = (c) => { const d = c.contado - c.esperado; return d === 0 ? 'Certo' : d < 0 ? `Faltou ${reais(-d)}` : `Sobrou ${reais(d)}`; };
 
 // Barra simples: o tamanho mostra a comparação e o valor fica escrito ao lado
-const Barra = ({ nome, valor, maior, children }) => html`<div class="rel-item"><div class="linha entre"><span style="overflow-wrap:anywhere;min-width:0">${nome}</span><span class="valor">${children}</span></div><div class="rel-barra" aria-hidden="true"><div style=${`width:${Math.max(0, valor / maior * 100)}%`}></div></div></div>`;
+export const Barra = ({ nome, valor, maior, children }) => html`<div style="padding:.45rem 0"><div class="linha entre"><span style="overflow-wrap:anywhere;min-width:0">${nome}</span><span class="valor">${children}</span></div><div class="rel-barra" aria-hidden="true" style="height:.6rem;margin-top:.3rem"><div style=${`height:100%;min-width:3px;background:var(--cor);border-radius:0 4px 4px 0;width:${Math.max(0, valor / maior * 100)}%`}></div></div></div>`;
 
 // ---------- Planilha ----------
 // Texto que começa com = + - @ poderia virar fórmula no Excel: ganha um ' na frente.

@@ -5,6 +5,8 @@
 //   2. abre a janela com as telas (pasta "telas");
 //   3. entrega ao servidor o que só o Windows sabe fazer: imprimir, guardar
 //      senhas, escolher pasta, liberar a rede e atualizar.
+// Se este computador é só um terminal, ele não liga servidor nenhum: abre as telas
+// do computador principal (veja terminal.js).
 // =====================================================================
 const { app, BrowserWindow, Menu, Notification, Tray, dialog, nativeImage, powerMonitor, powerSaveBlocker, safeStorage, session, shell } = require('electron');
 const fs = require('node:fs');
@@ -13,6 +15,8 @@ const { criarServidor } = require('../servidor/servidor');
 const { criarImpressora, listarImpressoras } = require('./impressora');
 const { liberarFirewall } = require('./firewall');
 const { criarAtualizacao } = require('./atualizar');
+const { lerTerminal, gravarTerminal, abrirTerminal } = require('./terminal');
+const { procurar } = require('../servidor/rede');
 
 const NOME = 'Mesa e Chapa';
 // Para testar no computador do programador dá para trocar a porta: PORTA=9000 npm start
@@ -20,7 +24,8 @@ const PORTA = app.isPackaged ? 8090 : Number(process.env.PORTA || 8090);
 const ENDERECO = `http://localhost:${PORTA}`;
 const ICONE = path.join(__dirname, '..', 'telas', 'icones', '192.png');
 
-let janela = null, bandeja = null, servidor = null, atualizacao = null;
+let janela = null, bandeja = null, servidor = null, atualizacao = null, terminal = null;
+let acordado; // número do pedido ao Windows para não dormir
 let saindo = false; // true quando o Windows está desligando ou uma versão nova vai entrar
 
 app.setAppUserModelId('br.com.mesaechapa.app'); // liga a janela ao atalho do Windows
@@ -37,16 +42,37 @@ async function iniciar() {
   protegerSessao();
   atualizacao = criarAtualizacao(() => { montarBandeja(); servidor?.avisar('inicio'); });
   criarJanela(); // antes do servidor: a impressão precisa dela
-  await ligarServidor();
-  janela.loadURL(ENDERECO).catch((e) => console.error('Tela:', e.message));
+  const guardado = lerTerminal(PASTA());
+  if (guardado) ligarTerminal(guardado);
+  else { await ligarServidor(); janela.loadURL(ENDERECO).catch((e) => console.error('Tela:', e.message)); }
   ligarComWindows();
   montarBandeja();
-  powerSaveBlocker.start('prevent-app-suspension'); // se o computador dormir, os celulares param
+}
+
+// ---------- Terminal ----------
+const PASTA = () => app.getPath('userData');
+function ligarTerminal(dados) {
+  terminal = abrirTerminal({ janela, pasta: PASTA(), terminal: dados, trocar: () => deixarDeSerTerminal().catch(falhouAoAbrir) });
+}
+// Escolhido na primeira configuração. O banco vazio que foi criado aqui fica parado, sem uso
+async function virarTerminal(dados) {
+  try { gravarTerminal(PASTA(), dados); await servidor.fechar(); servidor = null; ligarTerminal(dados); montarBandeja(); } catch (e) { falhouAoAbrir(e); }
+}
+// Volta para a primeira tela, onde a pessoa escolhe de novo o que este computador é
+async function deixarDeSerTerminal() {
+  terminal.parar(); terminal = null; gravarTerminal(PASTA(), null);
+  await ligarServidor(); await janela.loadURL(ENDERECO); montarBandeja();
+}
+async function perguntarTroca() {
+  mostrar();
+  const { response } = await dialog.showMessageBox(janela, { type: 'question', title: NOME, noLink: true, message: 'Escolher outro computador principal?',
+    detail: 'Este computador volta para a primeira tela. Nenhuma venda é apagada: tudo está guardado no computador principal.', buttons: ['Escolher outro', 'Cancelar'], defaultId: 1, cancelId: 1 });
+  if (response === 0 && terminal) deixarDeSerTerminal().catch(falhouAoAbrir);
 }
 
 // ---------- Servidor ----------
 async function ligarServidor() {
-  servidor = criarServidor({ arquivoBanco: path.join(app.getPath('userData'), 'restaurante.db'), porta: PORTA, sistema: {
+  servidor = criarServidor({ arquivoBanco: path.join(PASTA(), 'restaurante.db'), porta: PORTA, sistema: {
     versao: app.getVersion(),
     // O Windows cifra os segredos: só este usuário, neste computador, consegue ler
     cofre: { guardar: (texto) => safeStorage.encryptString(texto).toString('base64'), abrir: (guardado) => safeStorage.decryptString(Buffer.from(guardado, 'base64')) },
@@ -58,9 +84,12 @@ async function ligarServidor() {
     instalarAtualizacao: instalarSemPerguntar,
     reiniciar: religar,
     pedidoNovo: avisarPedido,
+    virarTerminal,
+    procurarPrincipais: () => procurar({ porta: PORTA }),
   } });
   servidor.impressao.definirImpressora(criarImpressora(() => janela));
   await servidor.ouvir();
+  acordado ??= powerSaveBlocker.start('prevent-app-suspension'); // se o computador dormir, os celulares param
 }
 
 // Usado depois de restaurar uma cópia: desliga o servidor e liga com os dados novos
@@ -100,7 +129,7 @@ function criarJanela() {
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: false } }); // minimizado, o som continua no ritmo certo; a tela é tratada como um site comum. "autoplay": o som de pedido novo toca sem ninguém tocar na tela antes
   const paginas = janela.webContents;
   // A janela só mostra o nosso programa: nada de abrir outros sites
-  const soNosso = (evento) => { if (new URL(evento.url).origin !== ENDERECO) evento.preventDefault(); };
+  const soNosso = (evento) => { if (new URL(evento.url).origin !== (terminal ? terminal.origem() : ENDERECO)) evento.preventDefault(); };
   paginas.on('will-navigate', soNosso);
   paginas.on('will-redirect', soNosso);
   paginas.on('will-attach-webview', (evento) => evento.preventDefault());
@@ -165,6 +194,7 @@ function montarBandeja() {
   }
   const itens = [{ label: 'Abrir', click: mostrar }];
   if (process.platform === 'win32' && app.isPackaged) itens.push({ label: 'Iniciar com o Windows', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked }) });
+  if (terminal) itens.push({ label: 'Escolher outro computador principal', click: perguntarTroca });
   if (atualizacao.estado().pronta) itens.push({ label: 'Instalar a versão nova agora', click: instalarAgora });
   bandeja.setContextMenu(Menu.buildFromTemplate(itens));
 }
@@ -172,7 +202,7 @@ function montarBandeja() {
 async function instalarAgora() {
   mostrar();
   const { response } = await dialog.showMessageBox(janela, { type: 'question', title: NOME, noLink: true, message: 'Instalar a versão nova agora?',
-    detail: 'O programa fecha e abre de novo sozinho. Os celulares param por alguns minutos.', buttons: ['Instalar agora', 'Depois'], defaultId: 1, cancelId: 1 });
+    detail: terminal ? 'O programa fecha e abre de novo sozinho. Só este computador para.' : 'O programa fecha e abre de novo sozinho. Os celulares param por alguns minutos.', buttons: ['Instalar agora', 'Depois'], defaultId: 1, cancelId: 1 });
   if (response !== 0) return;
   instalarSemPerguntar();
 }
@@ -182,7 +212,7 @@ async function instalarAgora() {
 async function instalarSemPerguntar() {
   if (saindo || !atualizacao.estado().pronta) return;
   saindo = true;
-  await desligar();
+  if (servidor) await desligar();
   atualizacao.instalarAgora();
 }
-setInterval(() => { try { if (servidor?.parado(10) && powerMonitor.getSystemIdleTime() > 600) instalarSemPerguntar(); } catch (e) { console.error('Atualização:', e.message); } }, 5 * 60_000).unref();
+setInterval(() => { try { if ((terminal || servidor?.parado(10)) && powerMonitor.getSystemIdleTime() > 600) instalarSemPerguntar(); } catch (e) { console.error('Atualização:', e.message); } }, 5 * 60_000).unref();

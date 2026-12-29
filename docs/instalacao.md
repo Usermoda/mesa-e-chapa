@@ -7,7 +7,7 @@
 
 ## No computador
 1. Abra o instalador. O Windows pode mostrar **"O Windows protegeu o computador"**, porque o instalador ainda não tem assinatura digital. Toque em **Mais informações** e **Executar assim mesmo**.
-2. Siga os passos: restaurante, acesso do Admin, impressoras, cardápio e celulares.
+2. Diga que este é o computador **principal** e siga os passos: restaurante, acesso do Admin, impressoras, cardápio e celulares.
 3. **Anote as senhas provisórias** do Vendedor e do Garçom. No primeiro acesso, pelo Wi-Fi, cada um escolhe o seu usuário e a sua senha.
 4. Em **Ajustes > Impressoras**, imprima um teste em cada impressora. Em **Ajustes > Modelos de impressão**, escolha o que sai em cada papel, onde e de que tamanho.
 5. Em **Ajustes > Cópia de segurança**, escolha um pendrive ou pasta e crie uma senha. Sem essa senha, ninguém abre a cópia.
@@ -21,6 +21,9 @@ Aponte a câmera para o código de **Ajustes > Celulares**.
 - **Usar no navegador**: abre na hora e mostra como deixar o ícone na tela inicial. É o caminho para iPhone.
 
 Se o celular não abrir, use o botão **Liberar no Windows** e confira se a rede está como **Privada**.
+
+## Outros computadores
+Instale o programa e escolha **É um terminal**. Ele acha o principal na rede e abre as telas de lá: serve para a gerência (retaguarda) ou para um segundo caixa. Veja [filiais.md](filiais.md).
 
 ## Tipos de usuário
 | Tipo | Pode |

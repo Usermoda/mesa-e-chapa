@@ -283,6 +283,24 @@ const MIGRACOES = [
       if (n) db.prepare('UPDATE impressoes SET venda_id = ? WHERE id = ?').run(Number(n), i.id);
     }
   },
+  // Versão 0.8: matriz e filiais (servidor/lojas.js)
+  `
+  -- Na matriz: cada filial. A chave que ela usa nunca é guardada, só o hash. "situacao" é o último retrato que ela mandou
+  CREATE TABLE lojas (
+    id INTEGER PRIMARY KEY, nome TEXT NOT NULL, chave_hash TEXT NOT NULL UNIQUE,
+    cardapio INTEGER NOT NULL DEFAULT 1,      -- 1 = usa o cardápio da matriz
+    preco_proprio INTEGER NOT NULL DEFAULT 0, -- 1 = a filial escolhe os preços dela
+    criada_em TEXT NOT NULL, visto_em TEXT NOT NULL DEFAULT '', situacao TEXT NOT NULL DEFAULT '{}', ativo INTEGER NOT NULL DEFAULT 1);
+  -- As somas de cada dia de cada filial. Não tem nenhum dado de cliente
+  CREATE TABLE loja_dias (
+    loja_id INTEGER NOT NULL REFERENCES lojas(id), dia TEXT NOT NULL,
+    vendas INTEGER NOT NULL, total INTEGER NOT NULL, entregas INTEGER NOT NULL, descontos INTEGER NOT NULL,
+    detalhe TEXT NOT NULL, PRIMARY KEY (loja_id, dia));
+  -- Na filial: de qual item da matriz este veio. Vazio = é só desta loja
+  ALTER TABLE categorias ADD COLUMN matriz_id INTEGER;
+  ALTER TABLE produtos ADD COLUMN matriz_id INTEGER;
+  ALTER TABLE opcoes ADD COLUMN matriz_id INTEGER;
+  `,
 ];
 
 // Valores usados enquanto a pessoa não personaliza
@@ -314,6 +332,10 @@ const CONFIG_PADRAO = {
   fid_vezes: '5', fid_dias: '30', fid_valor: '1000', fid_valor_sumido: '1500', fid_validade: '15',
   // Mapa das entregas: a cidade do restaurante e de onde o motoboy sai
   mapa_uf: '', mapa_cidade: '', origem_rua: '', origem_numero: '', origem_bairro: '',
+  // Cadastro da loja. Rua, número e bairro são os de "origem", aí de cima
+  loja_telefone: '', loja_cep: '', loja_complemento: '', loja_cidade: '', loja_uf: '',
+  // Matriz e filiais (servidor/lojas.js). nome_loja diferencia uma loja da outra: "Centro". As que começam com matriz_ são da filial
+  tipo_loja: 'unica', nome_loja: '', loja_id: '', matriz_endereco: '', matriz_chave: '', matriz_nome: '', matriz_cardapio: '', matriz_precos: '0',
   taxa_km: '', // faixas da entrega por quilometragem (servidor/taxa.js). Vazio = ninguém usa
 };
 

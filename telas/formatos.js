@@ -43,6 +43,7 @@
       mascara: (n) => encaixar('00.000.000/0000-00', n),
       problema: (n) => (n.length !== 14 ? tamanho('CNPJ', n, 14) : /^(.)\1+$/.test(n) || !confere(n, [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2], [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]) ? 'CNPJ inválido' : ''),
     },
+    cep: { so: numeros, limite: () => 8, limpar: numeros, mascara: (n) => encaixar('00000-000', n), problema: (n) => (n.length === 8 ? '' : tamanho('CEP', n, 8)) },
     ibge: { so: numeros, limite: () => 7, limpar: numeros, mascara: (n) => n, problema: (n) => (n.length === 7 ? '' : tamanho('código', n, 7)) },
   };
 
