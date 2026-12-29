@@ -280,11 +280,11 @@ function criarFidelidade(banco) {
     });
   }
   const agoraNao = (clienteId) => { exigir(executar('UPDATE clientes SET oferta_em = ? WHERE id = ?', dia(), clienteId).linhas, 'Cliente não encontrado.', 404); return { ok: true }; };
-  const querOfertas = (clienteId, quer) => { exigir(executar('UPDATE clientes SET ofertas = ? WHERE id = ?', quer ? 1 : 0, clienteId).linhas, 'Cliente não encontrado.', 404); return { ok: true }; };
+  const querOfertas = (clienteId, quer) => { exigir(executar("UPDATE clientes SET ofertas_em = CASE WHEN ? = 0 THEN '' WHEN ofertas = 1 THEN ofertas_em ELSE ? END, ofertas = ? WHERE id = ?", quer ? 1 : 0, agora(), quer ? 1 : 0, clienteId).linhas, 'Cliente não encontrado.', 404); return { ok: true }; };
 
   // ---------- LGPD ----------
   // Tudo que guardamos da pessoa aqui, para entregar a ela
-  const exportar = (clienteId) => ({ aceita_ofertas: !!um('SELECT ofertas FROM clientes WHERE id = ?', clienteId)?.ofertas,
+  const exportar = (clienteId) => ({ aceita_ofertas: !!um('SELECT ofertas FROM clientes WHERE id = ?', clienteId)?.ofertas, aceitou_ofertas_em: um('SELECT ofertas_em FROM clientes WHERE id = ?', clienteId)?.ofertas_em || '',
     pedidos_contados: um('SELECT COUNT(*) AS n FROM fidelidade_pedidos WHERE cliente_id = ?', clienteId).n,
     cupons: todos('SELECT * FROM cupons WHERE cliente_id = ? ORDER BY id', clienteId).map((c) => ({ codigo: c.codigo, texto: descrever(c), vale_ate: c.vale_ate, criado_em: c.criado_em })) });
   // Os cupons ficam sem dono e desligados. A venda antiga guarda só o código, que é sorteado.

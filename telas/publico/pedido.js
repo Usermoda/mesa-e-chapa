@@ -106,7 +106,7 @@ function Cupom({ c }) {
 
 // ---------- Conferir, escolher o pagamento e enviar ----------
 export function Conferir({ conta }) {
-  const { loja, sacola, mudarSacola, dados, pedidos, mudarPedidos, recarregar, ir } = usePagina();
+  const { loja, sacola, mudarSacola, dados, mudarDados, pedidos, mudarPedidos, recarregar, ir } = usePagina();
   const [formaId, mudarForma] = useState(() => lerGuardado('forma', null)), [troco, mudarTroco] = useState(''), [obs, mudarObs] = useState(''), [erro, porErro] = useState(''), meio = useRef();
   const cupom = useCupom({ loja, dados, conta }), total = conta.total - cupom.desconto;
   const forma = loja.formas.find((f) => f.id === formaId), dinheiro = forma?.tipo === 'dinheiro', para = dinheiro && troco.trim() ? centavos(troco) : 0;
@@ -119,14 +119,14 @@ export function Conferir({ conta }) {
   const enviar = async () => {
     porErro('');
     const { bairro_id, rua, numero, complemento, referencia } = conta.endereco || {};
-    const pedido = { tipo: dados.tipo, nome: dados.nome, telefone: dados.telefone, ofertas: !!dados.ofertas, endereco: conta.endereco ? { bairro_id, rua, numero, complemento, referencia } : null, forma_id: forma.id, troco_para: para, recado: obs.trim(), cupom: cupom.codigo, total,
+    const pedido = { tipo: dados.tipo, nome: dados.nome, telefone: dados.telefone, endereco: conta.endereco ? { bairro_id, rua, numero, complemento, referencia } : null, forma_id: forma.id, troco_para: para, recado: obs.trim(), cupom: cupom.codigo, total,
       itens: conta.itens.map((i) => ({ produto_id: i.produto.id, qtd: i.qtd, opcoes: i.opcoes, obs: i.obs })) };
     // Mesmo pedido, mesma chave, até se a página for fechada no meio: tentar de novo não faz dois pedidos
     const conteudo = JSON.stringify(pedido); let envio = lerGuardado('envio', null);
     if (envio?.conteudo !== conteudo) { envio = { conteudo, chave: novaChave() }; guardar('envio', envio, false); }
     try {
-      const p = await pedir('/pedidos', { chave: envio.chave, ...pedido });
-      guardar('forma', forma.id); guardar('envio', null, false);
+      const p = await pedir('/pedidos', { chave: envio.chave, ...pedido, ofertas: !!dados.ofertas }); // fora do conteúdo: recarregar a página desmarca a caixa, e o pedido ainda é o mesmo
+      guardar('forma', forma.id); guardar('envio', null, false); mudarDados({ ofertas: false });
       mudarPedidos([{ codigo: p.codigo, numero: p.numero, em: new Date().toISOString(), total: p.total, andando: true }, ...pedidos.filter((x) => x.codigo !== p.codigo)].slice(0, 20));
       cupom.tirar(); mudarSacola([]); ir('pedido/' + p.codigo);
     } catch (e) {

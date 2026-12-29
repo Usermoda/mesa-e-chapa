@@ -191,6 +191,8 @@ test('ofertas: só recebe quem marcou, e só depois de o pedido ser aceito', asy
   await pedir({ ofertas: 'sim' }); assert.equal(aceita(), 0); // só vale o "true" da caixa marcada
   const n = await pedir({ ofertas: true }, false); assert.equal(aceita(), 0); await m.vendedor('POST', `/entregas/${n}`, { para: 'cozinha' }); assert.equal(aceita(), 1);
   await pedir({}); assert.equal(aceita(), 1); // deixar desmarcada depois não tira a autorização
+  const { id, ofertas_em } = m.s.banco.um('SELECT id, ofertas_em FROM clientes'); assert.match(ofertas_em, /^20/);
+  await m.vendedor('POST', `/clientes/${id}/ofertas`, { quer: false }); await pedir({}); assert.equal(aceita(), 0); // pediu para parar: o pedido seguinte não religa
   await m.s.fechar();
 });
 

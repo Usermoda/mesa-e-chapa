@@ -62,6 +62,7 @@ for (const [largura, altura] of [[320, 568], [390, 760], [1280, 720]]) test(`cli
   await a.admin('POST', `/entregas/${v.id}`, { para: 'rua' }); await p.getByText('Seu pedido está a caminho').waitFor({ timeout: 12000 }); await a.foto('caminho');
   // Volta amanhã: o endereço está guardado e a sacola, vazia
   await p.goto(a.loja); await p.locator('.loja-andando').waitFor(); await a.colocar('Pudim'); await a.botao('Ver meu pedido (1)', false).click(); await a.ver('Confira o pedido'); await a.ver('Rua Inventada, 25');
+  assert.ok(!(await p.evaluate(() => JSON.parse(localStorage.dados).ofertas))); // a caixa de ofertas não volta marcada
   assert.equal(await a.botao('Dinheiro').getAttribute('aria-pressed'), 'true'); await a.semSobra();
   // Apagar os dados
   await p.goto(a.loja + '/#meus'); await a.semSobra(); await a.foto('meus'); await a.botao('Apagar meus dados').click(); await a.botao('Apagar').click(); await a.ver('Você tem um pedido em andamento.');

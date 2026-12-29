@@ -390,7 +390,8 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     ['POST', '/api/clientes', 2, ({ corpo }) => banco.transacao(() => {
       const tel = soNumeros(corpo.telefone);
       exigir(!banco.um('SELECT 1 FROM clientes WHERE telefone = ?', tel), 'Este telefone já tem cadastro.', 409);
-      const id = banco.executar('INSERT INTO clientes (nome, telefone, criado_em, ofertas) VALUES (?,?,?,?)', texto(corpo.nome, 'Nome', 80), tel, agora(), corpo.ofertas === true ? 1 : 0).id;
+      const id = banco.executar('INSERT INTO clientes (nome, telefone, criado_em) VALUES (?,?,?)', texto(corpo.nome, 'Nome', 80), tel, agora()).id;
+      if (corpo.ofertas === true) fidelidade.querOfertas(id, true);
       if (corpo.endereco) salvarEndereco(id, corpo.endereco);
       return cliente(id);
     })],

@@ -40,7 +40,7 @@ function Loja() {
   useEffect(() => { if (!marca) return; const r = document.documentElement; r.style.setProperty('--cor', marca.cor); r.style.setProperty('--sobre-cor', sobreCor(marca.cor)); document.title = marca.nome; }, [marca?.cor, marca?.nome]);
 
   const mudarSacola = (nova) => { porSacola(nova); guardar('sacola', nova); };
-  const mudarDados = (novos) => { const d = { ...dados, ...novos }; porDados(d); guardar('dados', d, d.lembrar); };
+  const mudarDados = (novos) => { const d = { ...dados, ...novos }; porDados(d); guardar('dados', { ...d, ofertas: false }, d.lembrar); }; // "quero ofertas" vale só para este pedido: quem pediu para parar não volta sem marcar de novo
   const mudarPedidos = (l) => { porPedidos(l); guardar('pedidos', l); };
   const ir = (t = '') => { location.hash = t; };
   const pagina = { loja: loja || marca, sacola, mudarSacola, dados, mudarDados, limparDados: () => { porSacola([]); porDados(DADOS); porPedidos([]); }, pedidos, mudarPedidos, ir, recarregar };

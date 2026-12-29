@@ -237,6 +237,7 @@ const MIGRACOES = [
   CREATE INDEX venda_cupom ON vendas(cupom_id) WHERE cupom_id IS NOT NULL;
   -- ofertas = 1: a pessoa autorizou receber ofertas. Começa em 0: sem autorização, ninguém é chamado (LGPD). oferta_em = último dia em que foi chamada
   ALTER TABLE clientes ADD COLUMN ofertas INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE clientes ADD COLUMN ofertas_em TEXT NOT NULL DEFAULT ''; -- quando autorizou, para o restaurante poder provar
   ALTER TABLE clientes ADD COLUMN oferta_em TEXT NOT NULL DEFAULT '';
   `,
   // Versão 0.7: cardápio online, onde o cliente pede de casa
