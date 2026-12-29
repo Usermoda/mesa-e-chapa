@@ -86,3 +86,11 @@ test('no celular as teclas não aparecem e o dinheiro também abre o campo', () 
   await p.getByRole('button', { name: /Ver o pedido/ }).click(); await p.getByRole('button', { name: 'Receber' }).click();
   await p.getByRole('button', { name: 'Dinheiro' }).click(); await p.waitForTimeout(120); assert.match(await focado(p), /Quanto o cliente entregou/);
 }));
+
+test('nota na tela: Enter duas vezes ao receber não imprime nem esconde o troco', () => usar({}, async (a, p, tecla) => {
+  await p.waitForTimeout(200); await p.keyboard.type('pudim'); await tecla('Enter'); await naJanela(p); await tecla('Enter', 'F10'); await p.getByText('Como vai pagar?').waitFor();
+  await tecla('1'); await p.waitForTimeout(120); await p.keyboard.type('50'); await tecla('Enter'); await p.getByText('Pagamento recebido!').waitFor();
+  await tecla('Enter'); await p.waitForTimeout(150); assert.equal(await p.getByText('Dê de troco').count(), 1); await p.getByRole('img', { name: 'Nota como vai sair no papel' }).waitFor(); await foto(a, 'atalho-nota');
+  await p.waitForTimeout(400); await tecla('Enter'); await p.getByRole('dialog').waitFor({ state: 'detached' });
+  await p.waitForTimeout(100); assert.equal(await focado(p), 'Procurar no cardápio'); // pronto para a próxima venda
+}));

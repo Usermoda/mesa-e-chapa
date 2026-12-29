@@ -33,3 +33,11 @@ O programa do Windows (Electron) liga um servidor na porta 8090. A janela do com
 | Uber Direct | Só guarda os dados de acesso |
 | Termos de uso | O aceite está programado em `servidor/termos.js`, esperando o texto final |
 | Licença | Lugar reservado em `servidor/licenca.js`. Nada é bloqueado |
+
+## Atalhos de teclado
+
+Tudo passa por `telas/atalhos.js`. Para dar um atalho a um botão, basta escrever `data-tecla="Alt+L"` nele: a tecla aparece no próprio botão e na janela **Atalhos** (Alt+H). `F1` a `F9` trocam de tela (objeto `TECLA`, em `telas/app.js`), `F10` aperta o botão principal, `Enter` confirma a janela aberta e as setas andam entre os botões. As teclas só aparecem em telas largas com mouse.
+
+## Mesas juntas
+
+A conta fica em uma mesa só (`vendas.mesa`). As outras ficam em `mesas_juntas`, ligadas à mesma venda, e pedir em qualquer uma cai nessa conta. Quando a conta é paga ou cancelada, elas ficam livres sozinhas, porque só vale a ligação com venda aberta.

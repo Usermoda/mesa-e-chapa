@@ -97,6 +97,7 @@ jobs:
           Instalar-Antiga '0.2.0' # passa por cada versão publicada, como um cliente que atualizou sempre
           Instalar-Antiga '0.3.0'
           Instalar-Antiga '0.4.0'
+          Instalar-Antiga '0.5.0'
           $nova = Get-ChildItem release/*.exe | Select-Object -First 1
           $versao = (Get-Content package.json | ConvertFrom-Json).version
           foreach ($vez in 1, 2) { # na segunda vez, a versão nova está aberta e só minimiza ao fechar

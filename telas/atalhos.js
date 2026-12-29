@@ -71,12 +71,12 @@ function apertou(e) {
   }
   if (e.altKey) return;
 
-  // 2. Enter numa janela. Apertado duas vezes sem querer não pula a tela do troco
+  // 2. Enter numa janela (campo dentro de um <form> já tem o Enter dele). Apertado duas vezes sem querer não pula a tela do troco
   if (tecla === 'Enter' && janela && alvo.matches('.botao.grande')) {
     if (e.repeat || (janela === ultimaJanela && Date.now() - ultimoEnter < 400)) e.preventDefault(); else { ultimoEnter = Date.now(); ultimaJanela = janela; }
     return;
   }
-  if (tecla === 'Enter' && janela && !alvo.matches('button, a, textarea, select, [type=search], [type=checkbox], [type=radio]')) {
+  if (tecla === 'Enter' && janela && !alvo.form && !alvo.matches('button, a, textarea, select, [type=search], [type=checkbox], [type=radio]')) {
     e.preventDefault();
     if (e.repeat || (janela === ultimaJanela && Date.now() - ultimoEnter < 400)) return;
     const b = principal(janela, !digitando); ultimoEnter = Date.now(); ultimaJanela = janela;
