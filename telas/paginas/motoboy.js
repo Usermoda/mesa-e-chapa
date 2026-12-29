@@ -3,7 +3,7 @@
 // Tudo funciona sem conexão: cada toque é guardado no celular com a hora e enviado depois.
 // A página não rola: só a lista do meio. Os botões ficam sempre à vista.
 // =====================================================================
-import { html, useState, useEffect, useRef, useApp, useDados, api, reais, hora, telefone, recado, Acao, Janela, Espera } from '/base.js';
+import { html, useState, useEffect, useRef, useApp, useDados, api, reais, hora, telefone, recado, Acao, Janela, Espera, NaoEsqueca } from '/base.js';
 import { Icone } from '/icones.js';
 import { Escanear, pedidoDoCodigo } from '/paginas/motoboy-comanda.js';
 import { lerGuardado, guardar, guardarQuem, esquecer, guardarTela, soltarTela, temAlgo } from '/paginas/motoboy-guardado.js';
@@ -70,6 +70,7 @@ export function Motoboy() {
   const [tela, porTela] = useState(null);         // os arquivos da tela estão guardados?
   const [saindo, porSaindo] = useState(false);
   const [escaneando, escanear] = useState(false);
+  const [conferindo, conferir] = useState(false); // as bebidas, antes de sair
   const mudar = (fn) => { atual.current = fn(atual.current); guardar(eu.id, atual.current); porG(atual.current); };
 
   // Os escolhidos ficam marcados na própria lista: só deles o celular guarda nome, telefone e itens
@@ -195,6 +196,7 @@ export function Motoboy() {
   const escolhendo = !g.minhas.length || pegando;
   const esperando = g.esperando, temLista = !!dados || !!g.lista_em;
   const escolhidos = esperando.filter((p) => p.marcado).map((p) => p.id);
+  const comBebida = esperando.filter((p) => p.marcado && p.destaque); // confere antes de sair
   const [agora, ...depois] = g.minhas;
 
   const avisos = g.avisos.length > 0 && html`<section class="aviso erro coluna" role="alert">${g.avisos.map((x) => html`<div key=${x}>${x}</div>`)}<button type="button" class="botao claro" onClick=${() => mudar((x) => ({ ...x, avisos: [] }))}>Entendi</button></section>`;
@@ -211,16 +213,18 @@ export function Motoboy() {
         ${esperando.map((p) => { const sim = escolhidos.includes(p.id); return html`<button key=${p.id} type="button" role="checkbox" aria-checked=${sim} aria-label=${'Pedido ' + p.id} class="cartao mb-pedido" onClick=${() => marcar(sim ? escolhidos.filter((x) => x !== p.id) : [...escolhidos, p.id])}>
           <span class="mb-marca" aria-hidden="true">${sim && html`<${Icone} nome="certo" t="1.2" />`}</span><span class="cresce"><span class="linha entre"><b>Pedido ${p.id}</b><span class="suave">${hora(p.aberta_em)}</span></span>${doAplicativo(p)}
           <span class="mb-endereco" style="display:block">${p.endereco}</span><span class="suave">${longe(p)}</span>
-          ${p.na_cozinha && html`<br /><span class="etiqueta amarela">Confira se a cozinha terminou</span>`}${p.voltou && html`<br /><span class="etiqueta vermelha">Voltou: ${p.voltou}</span>`}</span></button>`; })}</main>
+          ${p.na_cozinha && html`<br /><span class="etiqueta amarela">Confira se a cozinha terminou</span>`}${p.voltou && html`<br /><span class="etiqueta vermelha">Voltou: ${p.voltou}</span>`}<${NaoEsqueca} d=${p.destaque} /></span></button>`; })}</main>
       <footer class="tela-pe mb-pe"><div class="linha">${pegando && html`<button type="button" class="botao claro grande" onClick=${() => { pegar(false); marcar([]); }}>Voltar</button>`}
         ${esperando.length > 0 && html`<button type="button" class="botao claro grande" style=${escolhidos.length ? 'flex:none' : ''} aria-label="Escanear comandas" onClick=${() => escanear(true)}><${Icone} nome="camera" t="1.25" />${!escolhidos.length && 'Escanear'}</button>`}
-        <${Acao} classe="grande" disabled=${!escolhidos.length} fazer=${sairComPedidos}>${!escolhidos.length ? 'Marque os pedidos' : escolhidos.length === 1 ? 'Sair com 1 pedido' : `Sair com ${escolhidos.length} pedidos`}<//></div></footer>`
+        <${Acao} classe="grande" disabled=${!escolhidos.length} fazer=${async () => { if (comBebida.length) conferir(true); else await sairComPedidos(); }}>${!escolhidos.length ? 'Marque os pedidos' : escolhidos.length === 1 ? 'Sair com 1 pedido' : `Sair com ${escolhidos.length} pedidos`}<//></div></footer>`
     : html`<main key=${vez(agora)} class="tela-meio mb-lista">${avisos}<${Agora} key=${vez(agora)} p=${agora} />
         ${depois.length > 0 && html`<h2>Depois</h2>${depois.map((p, i) => html`<div key=${vez(p)} class="cartao linha"><span class="mb-numero">${i + 2}</span><div class="cresce"><b>${curto(p)}</b><div class="suave">Pedido ${p.id}, ${longe(p)}</div>${doAplicativo(p)}</div><button type="button" class="botao claro" aria-label=${`Ir agora ao pedido ${p.id}`} onClick=${() => primeiro(p)}>Ir agora</button></div>`)}
           <h2>Rota inteira no mapa</h2>${partesDaRota(g.minhas).map((x, _, todas) => html`<${Fora} key=${x.de} href=${x.link} classe="claro largo">${todas.length === 1 ? 'Ver a rota inteira' : x.de === x.ate ? `Ver a entrega ${x.de}` : `Ver da entrega ${x.de} até a ${x.ate}`}<//>`)}`}
         ${esperando.length > 0 && html`<button type="button" class="botao claro largo" onClick=${() => pegar(true)}>Levar mais pedidos (${esperando.length} esperando)</button>`}</main>
       <footer class="tela-pe mb-pe"><div class="linha"><button type="button" class="botao claro" onClick=${() => terminar({ p: agora, como: 'voltou' })}>Não deu</button>${agora.chegou_em ? html`<button key="e" type="button" class="botao grande" onClick=${() => terminar({ p: agora, como: 'entregue' })}><${Icone} nome="certo" t="1.25" />Entreguei</button>` : html`<button key="c" type="button" class="botao grande" onClick=${() => chegar(agora)}><${Icone} nome="lugar" t="1.25" />Cheguei</button>`}</div></footer>`}
     ${fim && html`<${Terminar} ...${fim} formas=${g.formas} concluir=${concluir} fechar=${() => terminar(null)} />`}
+    ${conferindo && html`<${Janela} titulo="Pegou tudo?" fechar=${() => conferir(false)} pe=${html`<${Acao} classe="grande largo" fazer=${async () => { await sairComPedidos(); conferir(false); }}>Peguei tudo, sair<//>`}>
+      ${comBebida.map((p) => html`<div key=${p.id} class="coluna" style="gap:.3rem"><b>Pedido ${p.id}</b><${NaoEsqueca} d=${p.destaque} /></div>`)}<//>`}
     ${escaneando && html`<${Escanear} lido=${lido} quantos=${escolhidos.length} online=${dados?.online} fechar=${() => escanear(false)} />`}
     ${saindo && html`<${Janela} titulo="Sair da conta?" fechar=${() => porSaindo(false)}><p>${g.minhas.length ? 'Você ainda tem entregas para fazer. Se sair, elas somem deste celular até você entrar de novo no Wi-Fi do restaurante.' : `Você está como ${eu.nome}.`}</p><${Acao} classe="perigo grande largo" fazer=${sairDaConta}>Sair<//><//>`}
   </div>`;
@@ -251,6 +255,7 @@ function Agora({ p }) {
     <div class="mb-dois"><${Fora} href=${noWaze(p)} classe="claro">Waze<//>${p.telefone ? html`<a class="botao claro" href=${'tel:' + p.telefone.replace(/[^\d+]/g, '')} aria-label=${'Ligar para ' + telefone(p.telefone)}><${Icone} nome="telefone" t="1.1" />Ligar</a>` : html`<span></span>`}</div>
     ${p.falta > 0 ? html`<div class="forte" style="color:var(--laranja);font-size:1.2rem">Cobrar ${reais(p.falta)}<br />${p.pagamento}${troco > 0 && html`<br />Levar ${reais(troco)} de troco (para ${reais(p.troco_para)})`}</div>` : html`<div class="forte" style="color:#0B6B45">Já está pago</div>`}
     <div>${p.itens.map((i) => html`<div><b>${i.qtd}x</b> ${i.nome}${i.detalhes && html` <span class="suave">(${i.detalhes})</span>`}</div>`)}</div>
+    <${NaoEsqueca} d=${p.destaque} />
     ${p.recado && html`<div><b>Recado:</b> ${p.recado}</div>`}</section>`;
 }
 

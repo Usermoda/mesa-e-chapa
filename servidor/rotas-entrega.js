@@ -39,7 +39,7 @@ function criarEntregador(banco, vendas, mapa, taxas) {
       // Texto para o aplicativo de mapa: só o endereço, sem nome, telefone nem complemento
       busca: [[e.rua, e.numero].filter(Boolean).join(', '), e.bairro, e.cidade].filter(Boolean).join(', '),
       posicao, km: posicao && inicio ? emKm(inicio, posicao) : null,
-      itens: v.itens.filter((i) => !i.cancelado_em).map((i) => ({ qtd: i.qtd, nome: i.nome, detalhes: i.detalhes })), recado: v.recado,
+      itens: v.itens.filter((i) => !i.cancelado_em).map((i) => ({ qtd: i.qtd, nome: i.nome, detalhes: i.detalhes })), destaque: v.destaque, recado: v.recado,
       total: v.total, falta: v.falta, pagamento: v.pagamento_previsto, troco_para: v.troco_para };
   }
 

@@ -269,7 +269,8 @@ export const ASSUNTOS = [
       passos: [
         'Toque nos pedidos que vai levar.',
         'Ou toque na câmera e aponte para o código que sai no fim da comanda.',
-        'Toque em sair. A hora da saída fica anotada e a rota aparece.',
+        'Toque em sair. Se houver bebida, a tela mostra quais são: confira e toque em **Peguei tudo, sair**.',
+        'A hora da saída fica anotada e a rota aparece.',
       ],
       dica: 'A câmera comum do celular também lê o código e já abre o programa com o pedido marcado. Se não ler, digite o número do pedido.',
     }, {
@@ -287,7 +288,7 @@ export const ASSUNTOS = [
   {
     id: 'cardapio', grupo: 'Para quem cuida', nome: 'Mudar o cardápio', icone: 'cardapio', papel: 'gestor', tela: 'ajustes/cardapio',
     resumo: 'Produtos, preços, fotos e as escolhas do cliente, como "Sem cebola".',
-    busca: 'produto preço foto categoria opção em falta',
+    busca: 'produto preço foto categoria opção em falta bebida destacar esquecer',
     partes: [{
       titulo: 'Criar ou mudar um produto', foto: 'cardapio',
       passos: [
@@ -296,6 +297,13 @@ export const ASSUNTOS = [
         'Para mudar o preço, o nome ou a foto, toque em **Mudar** no produto.',
       ],
       dica: 'Acabou hoje? Toque em **Tem hoje** no produto. Ele muda para **Em falta** até você tocar de novo.',
+    }, {
+      titulo: 'Não esquecer as bebidas da entrega',
+      passos: [
+        'Em **Categorias**, toque em **Mudar** na categoria.',
+        'Em **Destacar na entrega?**, escolha **Sim**. As de bebida já vêm ligadas.',
+        'Os itens dela saem numa faixa preta na comanda, na tela **Entregas** e no celular do motoboy.',
+      ],
     }],
   },
   {

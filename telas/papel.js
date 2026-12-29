@@ -67,6 +67,7 @@
       parte('nome', 'Nome do restaurante', 'n', 'c', 'b', { on: false }),
       parte('titulo', 'Número da entrega', 'e', 'c', 'b', { fixo: true }),
       parte('hora', 'Data e hora', 'n', 'c', 'n'),
+      parte('destaque', 'Bebidas para não esquecer', 'a', 'c', 'p', { quando: 'Só sai quando houver. Escolha o que destacar em Cardápio, Categorias' }),
       linha(1),
       parte('cliente', 'Nome do cliente', 'g', 'e', 'b'),
       parte('fone', 'Telefone', 'a', 'e', 'n'),
@@ -217,7 +218,7 @@
   const EXEMPLOS = {
     balcao: { titulo: 'Balcão 12', hora: '28/12/2026 20:15', quem: 'Atendente: Ana', itens: ITENS, taxas: [['Desconto', '-R$ 2,00']], total: [['TOTAL', 'R$ 90,00']], pago: [['Pago: Dinheiro', 'R$ 100,00']], troco: [['Troco', 'R$ 10,00']], fidelidade: ['Você já fez 3 de 5 pedidos', '[X][X][X][ ][ ]', 'Faltam 2 para ganhar R$ 10,00 de desconto'], fiscal: 'Sem valor fiscal' },
     cozinha: { setor: 'COZINHA', titulo: 'BALCÃO 12', hora: '20:15 - Ana', cliente: 'Cliente Exemplo', itens: ITENS.slice(0, 3).map(({ valor, ...i }) => i), recado: 'RECADO: batata bem crocante' },
-    motoboy: { titulo: 'ENTREGA 27', hora: '28/12/2026 20:15', cliente: 'Cliente Exemplo', fone: '(51) 90000-0000', endereco: 'Rua Exemplo, 123, Ap 302', bairro: 'Bairro Centro', ref: 'Ref.: portão verde, ao lado da padaria',
+    motoboy: { titulo: 'ENTREGA 27', hora: '28/12/2026 20:15', destaque: ['NÃO ESQUEÇA A BEBIDA', '2x Refrigerante lata'], cliente: 'Cliente Exemplo', fone: '(51) 90000-0000', endereco: 'Rua Exemplo, 123, Ap 302', bairro: 'Bairro Centro', ref: 'Ref.: portão verde, ao lado da padaria',
       itens: ITENS, taxas: [['Entrega (Centro)', 'R$ 9,00']], total: [['TOTAL', 'R$ 101,00']], codigo: { l: 29, a: 29, bits: '/lpL+IKsGgi6EQroukyi6Lq8ouiCe5II/qqr+AA5cACqSOiQtU2GSBpj9bhodr9Qf7tlmBFbZchWvH+4XNFhcAropRglVYGonxvpWEDutLCyk7+AAPt4mP40utiCcWiwusFP2LoYAlC6xyuIgkk90P6UP7g=' }, fidelidade: ['Você já fez 3 de 5 pedidos', '[X][X][X][ ][ ]', 'Faltam 2 para ganhar R$ 10,00 de desconto'], cobrar: 'COBRAR R$ 101,00 EM DINHEIRO', troco: 'LEVAR TROCO DE R$ 19,00', fiscal: 'Sem valor fiscal' },
   };
   const exemplo = (tipo, cfg) => ({ ...EXEMPLOS[tipo], nome: cfg.nome_restaurante, rodape: cfg.rodape_cupom, logo: lerLogo(cfg.logo_papel, tipo) });
