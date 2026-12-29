@@ -336,6 +336,7 @@ test('sem o endereço do restaurante: diz o que falta, e o pedido que já estava
   const a = await iniciar(t), onde = (rua) => a.admin('POST', '/ajustes', { origem_rua: rua, origem_numero: rua && '10', origem_bairro: '' }); await onde('');
   await a.pedido('Rua do Centro', '200'); const semMapa = await a.pedido('Rua Inexistente', '1', { bairro: 'Outro Lugar' });
   await a.ver(/Falta o endereço do restaurante\. O gestor arruma no computador, em Ajustes, Mapa das entregas\./); await foto(a, 'falta-endereco'); await a.semRolar();
+  await a.pagina.getByRole('checkbox', { name: 'Pedido ' + semMapa.id }).waitFor(); // a lista chega um pouco depois do aviso
   assert.equal(await a.pagina.getByText('Sem posição no mapa').count(), 1); // só no endereço que não está mesmo no mapa
   assert.match(await a.pagina.getByRole('checkbox', { name: 'Pedido ' + semMapa.id }).innerText(), /Sem posição no mapa/);
   await onde('Rua Que Nao Existe Mesmo'); await a.ver(/O endereço do restaurante não foi achado no mapa\./);
