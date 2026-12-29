@@ -421,6 +421,14 @@ export const ASSUNTOS = [
       ],
       dica: 'Entrega em mais de uma cidade? Na mesma janela, toque em **Outra cidade**. Entrega grátis? Digite 0 na taxa.',
     }, {
+      titulo: 'Uma taxa para os bairros até X km',
+      passos: [
+        'Em **Até (km)**, digite a distância. Exemplo: 2,5. Ficam na lista só os bairros até lá.',
+        'Toque em **Pôr taxa**, digite o valor e confirme.',
+        'Para os seguintes, preencha também **De (km)**. Exemplo: de 2,5 até 5.',
+      ],
+      dica: 'Aqui a distância vai até o meio do bairro, e o bairro todo paga o mesmo. Para a taxa mudar conforme o endereço do cliente, use **Taxa por km**.',
+    }, {
       titulo: 'Cobrar por quilometragem',
       passos: [
         'Toque em **Taxa por km**. Se o programa ainda não sabe onde fica o restaurante, ele pede o endereço.',

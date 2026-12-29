@@ -10,7 +10,8 @@ import { Icone } from '/icones.js';
 import { EnderecoRestaurante } from '/paginas/ajustes/mapa.js';
 
 export const kmTexto = (n) => String(n).replace('.', ',') + ' km';
-const lerKm = (t) => (/^\d{1,3}(,\d)?$/.test(t.trim().replace('.', ',')) ? Number(t.trim().replace(',', '.')) || null : null);
+// "2,5", "2.5" e "2,50" viram 2.5. O que não dá para entender vira null
+export const lerKm = (t) => (/^\d{1,3}(,(\d0?)?)?$/.test(t.trim().replace('.', ',')) ? Number(t.trim().replace(',', '.')) || null : null);
 // As faixas salvas, ou null: { faixas: [[3, 500], [6, 800]], alem: 1200 }
 export const lerFaixas = (cfg) => { try { return JSON.parse(cfg.taxa_km); } catch { return null; } };
 export const taxaDoKm = (regra, km) => (regra.faixas.find(([ate]) => km <= ate) || [0, regra.alem])[1];
@@ -51,14 +52,14 @@ export function FaixasKm({ a, pronto, fechar }) {
 }
 
 // ---------- Vários bairros de uma vez ----------
-export function MudarVarios({ a, bairros, comecarPorKm, detalhe, pronto, fechar }) {
+export function MudarVarios({ a, titulo = 'Mudar vários bairros', bairros, comecarPorKm, detalhe, pronto, fechar }) {
   const regra = lerFaixas(a.cfg), [porKm, cobrar] = useState(!!comecarPorKm), [taxa, mudarTaxa] = useState(''), [marcados, marcar] = useState(comecarPorKm ? [] : bairros.map((b) => b.id)), [erro, mostrarErro] = useState('');
   const n = marcados.length, falta = porKm && !regra ? 'Coloque antes as faixas de km' : !n ? 'Escolha os bairros' : !porKm && centavos(taxa) === null ? 'Digite a taxa' : '';
   const salvar = async () => { mostrarErro(''); try {
     await api('/bairros/taxas', { taxas: marcados.map((id) => (porKm ? { id, por_km: true } : { id, taxa: centavos(taxa), por_km: false })) });
     await pronto(marcados); recado(n === 1 ? '1 bairro mudou' : `${n} bairros mudaram`); fechar();
   } catch (e) { mostrarErro(e.message); } };
-  return html`<${Janela} titulo="Mudar vários bairros" fechar=${fechar} pe=${html`${erro && html`<p class="aviso erro" role="alert">${erro}</p>`}<${Acao} classe="grande largo" disabled=${!!falta} fazer=${salvar}>${falta || (n === 1 ? 'Mudar 1 bairro' : `Mudar ${n} bairros`)}<//>`}>
+  return html`<${Janela} titulo=${titulo} fechar=${fechar} pe=${html`${erro && html`<p class="aviso erro" role="alert">${erro}</p>`}<${Acao} classe="grande largo" disabled=${!!falta} fazer=${salvar}>${falta || (n === 1 ? 'Mudar 1 bairro' : `Mudar ${n} bairros`)}<//>`}>
     <${ComoCobrar} porKm=${porKm} mudar=${cobrar} />
     ${porKm ? regra && html`<p class="suave">${resumoFaixas(regra)}</p>` : html`<${CampoDinheiro} nome="Taxa para todos os marcados (R$)" ajuda="Se a entrega é grátis, digite 0." valor=${taxa} mudar=${mudarTaxa} />`}
     <div class="linha entre quebra"><h3>Quais bairros?</h3><button type="button" class="botao claro" onClick=${() => marcar(n ? [] : bairros.map((b) => b.id))}>${n ? 'Desmarcar todos' : 'Marcar todos'}</button></div>

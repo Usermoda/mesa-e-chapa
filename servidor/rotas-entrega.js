@@ -55,7 +55,9 @@ function criarEntregador(banco, vendas, mapa, taxas) {
       WHERE m.funcionario_id = ? AND m.resultado = 'entregue' AND v.status = 'aberta' ORDER BY m.venda_id`, eu.id)
       .map((l) => ({ id: l.venda_id, forma: l.forma, valor: vendas.ler(l.venda_id).falta })).filter((l) => l.valor > 0);
     const longe = (p) => p.km ?? Infinity;
-    return { tem_mapa: !!mapa.situacao().mapa, restaurante: !!inicio, inicio: inicio && { lat: inicio.lat, lng: inicio.lng }, formas: todos('SELECT id, nome, tipo FROM formas_pagamento WHERE ativo = 1 ORDER BY id'),
+    // Sem saber onde fica o restaurante não há distância. Diz ao motoboy o que o gestor precisa arrumar
+    const falta = inicio ? '' : !c.origem_rua ? 'endereco' : !mapa.situacao().mapa ? 'mapa' : 'achar';
+    return { falta, inicio: inicio && { lat: inicio.lat, lng: inicio.lng }, formas: todos('SELECT id, nome, tipo FROM formas_pagamento WHERE ativo = 1 ORDER BY id'),
       minhas: minhas.map((l) => ({ ...parada(l.venda_id, c, inicio), saiu_em: l.saiu_em, chegou_em: l.chegou_em })),
       esperando: esperando.map((l) => ({ ...parada(l.id, c, inicio), voltou: l.motivo || '' })).sort((a, b) => (longe(a) === longe(b) ? a.id - b.id : longe(a) - longe(b))),
       acertar };
