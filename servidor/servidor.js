@@ -94,7 +94,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
   };
   const batida = setInterval(() => { for (const r of ouvintes) r.write(': vivo\n\n'); }, 25_000); batida.unref();
 
-  const impressao = criarImpressao(banco, avisar);
+  const impressao = criarImpressao(banco, avisar, () => banco.config().endereco_online || enderecosCelular()[0]);
   const notas = criarFiscal(banco);
   const estoque = criarEstoque(banco);
   const vendas = criarVendas(banco, impressao, notas, estoque);
@@ -233,6 +233,8 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
 
   const enderecosRede = () => Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === 'IPv4' && !i.internal && !i.address.startsWith('169.254.'))
     .map((i) => i.address).sort((a, b) => Number(b.startsWith('192.168.')) - Number(a.startsWith('192.168.')));
+
+  const enderecosCelular = () => { const p = servidor.address()?.port; return p ? enderecosRede().map((ip) => `http://${ip}:${p}`) : []; };
 
   // =================================================================
   // ROTAS: [método, endereço, nível mínimo (0 = sem entrar), função]
@@ -486,7 +488,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
       banco.salvarConfig({ pasta_copia: pasta, senha_copia: cofre.guardar(s) }); return copia.fazer();
     }],
     ['GET', '/api/celulares', 2, async () => {
-      const lista = enderecosRede().map((ip) => `http://${ip}:${servidor.address().port}`), online = banco.config().endereco_online;
+      const lista = enderecosCelular(), online = banco.config().endereco_online;
       const qr = (endereco) => (endereco ? QRCode.toDataURL(`${endereco}/baixar`, { width: 320, margin: 2 }) : '');
       return { enderecos: lista, apk: temApk(), qr: await qr(lista[0]), online, qr_online: await qr(online) };
     }],

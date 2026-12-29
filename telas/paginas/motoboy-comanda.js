@@ -8,8 +8,9 @@ import { html, useState, useEffect, useRef, Janela, Campo, Acao } from '/base.js
 import { Icone } from '/icones.js';
 import { temCamera, ligarCamera, lerFoto } from '/leitor.js';
 
-// "MC-PEDIDO:123" vira 123. O número é o mesmo do título do papel (impresso em servidor/impressao.js)
-export function pedidoDoCodigo(texto) { const m = /^MC-PEDIDO:(\d{1,9})$/i.exec(String(texto).trim()); return m ? Number(m[1]) : null; }
+// "http://192.168.0.10:8090/#levar-123" vira 123. O número é o mesmo do título do papel (impresso em servidor/impressao.js).
+// Só o número importa: o endereço do computador pode ter mudado. "MC-PEDIDO:123" é das comandas impressas até a versão 0.6.0
+export function pedidoDoCodigo(texto) { const m = /^(?:MC-PEDIDO:|https?:\/\/[^\s#]+#levar-)(\d{1,9})$/i.exec(String(texto).trim()); return m ? Number(m[1]) : null; }
 
 // lido(texto) devolve { ok, texto } com o que mostrar para a pessoa
 export function Escanear({ lido, quantos, fechar }) {

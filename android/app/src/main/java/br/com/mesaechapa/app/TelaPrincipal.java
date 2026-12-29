@@ -77,6 +77,7 @@ public final class TelaPrincipal extends Activity {
     private FrameLayout raiz;
     private WebView web;          // null quando estamos em uma tela nativa
     private Camera camera;        // janela que lê o código das comandas; null quando está fechada
+    private String levar = "";    // número do pedido, quando o motoboy abriu pelo código da comanda
     private int tentativa;        // muda a cada tela: resposta atrasada de uma tela antiga é ignorada
     private boolean voltarAoInicio; // na troca de endereço, voltar cancela e reabre o endereço salvo
     private ConnectivityManager redes;
@@ -126,9 +127,16 @@ public final class TelaPrincipal extends Activity {
     private boolean vincular(Intent pedido) {
         Uri link = pedido == null ? null : pedido.getData();
         if (link == null || !link.isHierarchical()) return false;
+        String atual = Regras.normalizar(memoria.getString("origem", ""));
+        levar = Regras.pedido(link.getQueryParameter("levar"));
+        if (!levar.isEmpty() && atual != null) { // já está ligado ao restaurante: fica no mesmo endereço e só marca o pedido
+            if (web == null) { conectar(atual); return true; }
+            web.evaluateJavascript("location.replace('#levar-" + levar + "')", null);
+            levar = "";
+            return true;
+        }
         String nova = Regras.normalizar(link.getQueryParameter("endereco"));
         if (nova == null) return false; // só aceita endereço da rede do restaurante ou https
-        String atual = Regras.normalizar(memoria.getString("origem", ""));
         if (nova.equals(atual) && web != null) return true; // já está aberto nele
         // Endereço da internet pergunta sempre: um site qualquer também consegue abrir este link
         if (nova.equals(atual) || (atual == null && !Regras.pelaInternet(nova))) { conectar(nova); return true; }
@@ -271,7 +279,8 @@ public final class TelaPrincipal extends Activity {
         web.addJavascriptInterface(new PonteCamera(), "CameraAndroid");
         raiz.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         impressora.liberada = true; // o Porteiro só deixa abrir páginas desta origem
-        web.loadUrl(origem + "/");
+        web.loadUrl(origem + "/" + (levar.isEmpty() ? "" : "#levar-" + levar));
+        levar = "";
     }
 
     private void fecharWeb() {

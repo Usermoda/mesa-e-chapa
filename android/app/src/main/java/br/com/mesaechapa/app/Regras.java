@@ -29,6 +29,9 @@ final class Regras {
         return "http://" + m.group(1) + (porta == 80 ? "" : ":" + porta);
     }
 
+    /** Número do pedido que veio no link da comanda. Qualquer outra coisa vira vazio, porque o número vai para dentro da página. */
+    static String pedido(String texto) { return texto != null && texto.matches("[0-9]{1,9}") ? texto : ""; }
+
     /** Endereço da internet (túnel do restaurante), e não da rede local? */
     static boolean pelaInternet(String origem) { return origem != null && origem.startsWith("https://"); }
 
