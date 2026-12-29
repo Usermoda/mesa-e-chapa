@@ -30,7 +30,7 @@ function criarPedidosOnline(banco, vendas, fidelidade, taxas, chegou = () => {},
   const { um, todos, executar, transacao } = banco;
   // O pedido como o cliente vê, para o aviso que vai ao celular dele
   const avisos = criarAvisosCelular(banco, (vendaId) => {
-    const v = um('SELECT v.id, v.tipo, v.status, v.entrega_status, o.codigo FROM vendas v JOIN pedidos_online o ON o.venda_id = v.id WHERE v.id = ?', vendaId);
+    const v = um('SELECT v.id, v.numero, v.tipo, v.status, v.entrega_status, o.codigo FROM vendas v JOIN pedidos_online o ON o.venda_id = v.id WHERE v.id = ?', vendaId);
     return v && { ...v, etapa: etapaDe(v) };
   }, opcoesAviso);
   const contar = criarContador();
@@ -182,7 +182,7 @@ function criarPedidosOnline(banco, vendas, fidelidade, taxas, chegou = () => {},
   function acompanhar(codigo) {
     const o = achar(codigo), v = vendas.ler(o.venda_id), cfg = banco.config(), naPorta = entregueEm(v.id);
     const etapa = etapaDe(v), h = (x) => (x || '').slice(11, 16);
-    return { codigo, numero: v.id, tipo: v.tipo, etapa, motivo: etapa === 'cancelado' ? v.motivo_cancelamento : '',
+    return { codigo, numero: v.numero, tipo: v.tipo, etapa, motivo: etapa === 'cancelado' ? v.motivo_cancelamento : '',
       horas: { novo: h(v.aberta_em), cozinha: h(o.aceito_em), rua: h(o.saiu_em), entregue: h(naPorta || o.entregue_em) }, previsao: ['novo', 'cancelado', 'entregue'].includes(etapa) ? '' : previsao(o.aceito_em, v.tipo === 'entrega' ? cfg.online_prazo : cfg.online_prazo_buscar),
       itens: v.itens.filter((i) => !i.cancelado_em).map(({ nome, qtd, preco, detalhes }) => ({ nome, qtd, valor: preco * qtd, detalhes })),
       taxa: v.taxa_entrega, desconto: v.desconto, cupom: v.cupom && { nome: v.cupom.nome, desconto: v.cupom.desconto }, total: v.total, falta: v.falta, pagamento: v.pagamento_previsto, troco_para: v.troco_para };
@@ -214,7 +214,7 @@ function criarPedidosOnline(banco, vendas, fidelidade, taxas, chegou = () => {},
     const cadastro = novo && doTelefone(v.cliente_telefone);
     const situacao = v.entrega_status === 'rua' ? 'saiu para entrega.' : v.tipo === 'retirada' ? 'está pronto. Já pode vir buscar!' : 'foi aceito e está sendo feito.';
     return { avisos: avisos.recebe(v.id), // recebe os avisos no celular? "mensagem" serve para avisar pelo WhatsApp quem não recebe
-      mensagem: `Olá! Aqui é do ${cfg.nome_restaurante}. Seu pedido ${v.id} ${situacao}${cfg.online_endereco && o ? `\nAcompanhe: ${cfg.online_endereco}/#pedido/${o.codigo}` : ''}`,
+      mensagem: `Olá! Aqui é do ${cfg.nome_restaurante}. Seu pedido ${v.numero} ${situacao}${cfg.online_endereco && o ? `\nAcompanhe: ${cfg.online_endereco}/#pedido/${o.codigo}` : ''}`,
       // "primeiro": este celular ainda não teve nenhum pedido aceito
       primeiro: novo && !(o?.aparelho_id && um('SELECT 1 FROM pedidos_online WHERE aparelho_id = ? AND aceito_em IS NOT NULL', o.aparelho_id)),
       cadastro: cadastro ? cadastro.nome : '' };

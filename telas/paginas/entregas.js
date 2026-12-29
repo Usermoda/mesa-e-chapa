@@ -50,12 +50,12 @@ export function Entregas() {
 
   const andar = async (v, para) => { await api('/entregas/' + v.id, { para }); await recarregar(); };
   // Só marca como entregue quando está tudo pago. Se falta, abre o Receber antes.
-  const entregar = async (v) => { if (v.falta > 0) abrirReceber({ venda: v, entregar: true }); else { await andar(v, 'entregue'); recado(`Pedido ${v.id} entregue.`); } };
+  const entregar = async (v) => { if (v.falta > 0) abrirReceber({ venda: v, entregar: true }); else { await andar(v, 'entregue'); recado(`Pedido ${v.rotulo} entregue.`); } };
   const recebeu = async () => {
     const { venda, entregar: marcar } = receber; abrirReceber(null);
     try {
       const v = await api('/vendas/' + venda.id); // confere no servidor quanto ainda falta
-      if (marcar && v.falta === 0 && v.entrega_status !== 'entregue') { await andar(v, 'entregue'); recado(`Pedido ${v.id} entregue.`); } else await recarregar();
+      if (marcar && v.falta === 0 && v.entrega_status !== 'entregue') { await andar(v, 'entregue'); recado(`Pedido ${v.rotulo} entregue.`); } else await recarregar();
     } catch (e) { recado(e.message, true); }
   };
   const acoes = { andar, entregar, receber: (venda) => abrirReceber({ venda, entregar: false }), cancelar: abrirCancelar, recusar: abrirRecusar };
@@ -77,7 +77,7 @@ export function Entregas() {
     })}</div>
     ${receber && html`<${Receber} venda=${receber.venda} fechar=${() => { abrirReceber(null); recarregar(); }} pronto=${recebeu} />`}
     ${recusar && html`<${Recusar} v=${recusar} fechar=${() => abrirRecusar(null)} pronto=${recarregar} />`}
-    ${cancelar && html`<${Confirmar} titulo=${`Cancelar o pedido ${cancelar.id}?`} texto=${cancelar.pago > 0 ? `O cliente já pagou ${reais(cancelar.pago)}. Devolva o dinheiro para ele.` : 'A cozinha recebe o aviso do cancelamento.'} botao="Cancelar pedido" pedirMotivo fechar=${() => abrirCancelar(null)}
+    ${cancelar && html`<${Confirmar} titulo=${`Cancelar o pedido ${cancelar.rotulo}?`} texto=${cancelar.pago > 0 ? `O cliente já pagou ${reais(cancelar.pago)}. Devolva o dinheiro para ele.` : 'A cozinha recebe o aviso do cancelamento.'} botao="Cancelar pedido" pedirMotivo fechar=${() => abrirCancelar(null)}
       fazer=${async (motivo) => { try { await api(`/vendas/${cancelar.id}/cancelar`, { motivo }); await recarregar(); recado('Pedido cancelado.'); } catch (e) { recado(e.message, true); } }} />`}
   </div>`;
 }
@@ -86,8 +86,8 @@ export function Entregas() {
 const MOTIVOS = ['Muitos pedidos agora', 'Acabou um dos itens', 'Não entregamos neste endereço', 'Já estamos fechando'];
 export function Recusar({ v, fechar, pronto }) {
   const [motivo, mudar] = useState('');
-  const recusar = async () => { await api(`/entregas/${v.id}/recusar`, { motivo: motivo.trim() }); await pronto(); recado(`Pedido ${v.id} recusado.`); fechar(); };
-  return html`<${Janela} titulo=${`Recusar o pedido ${v.id}?`} fechar=${fechar} pe=${html`<${Acao} classe="perigo grande largo" disabled=${!motivo.trim()} fazer=${recusar}>Recusar o pedido<//>`}>
+  const recusar = async () => { await api(`/entregas/${v.id}/recusar`, { motivo: motivo.trim() }); await pronto(); recado(`Pedido ${v.rotulo} recusado.`); fechar(); };
+  return html`<${Janela} titulo=${`Recusar o pedido ${v.rotulo}?`} fechar=${fechar} pe=${html`<${Acao} classe="perigo grande largo" disabled=${!motivo.trim()} fazer=${recusar}>Recusar o pedido<//>`}>
     <p>O cliente vê o motivo na página dele.</p><div class="coluna" style="gap:.5rem">${MOTIVOS.map((m) => html`<button key=${m} type="button" class="escolha" style="text-align:left" aria-pressed=${motivo === m} onClick=${() => mudar(m)}>${m}</button>`)}</div>
     <${Campo} nome="Ou escreva outro motivo" valor=${MOTIVOS.includes(motivo) ? '' : motivo} mudar=${mudar} maxlength="100" /><//>`;
 }
@@ -113,16 +113,16 @@ function Motoboy({ m }) {
 function Pedido({ v, acoes }) {
   const { eu } = useApp();
   const etapa = v.entrega_status, retirada = v.tipo === 'retirada', itens = v.itens.filter((i) => !i.cancelado_em);
-  const nome = html`<div class="linha entre quebra" style="gap:0 .6rem"><h3>Pedido ${v.id}</h3><span class="valor forte">${reais(v.total)}</span></div>
+  const nome = html`<div class="linha entre quebra" style="gap:0 .6rem"><h3>Pedido ${v.rotulo}</h3><span class="valor forte">${reais(v.total)}</span></div>
     ${v.canal && html`<div><span class="etiqueta amarela">${v.canal}: pedido ${v.externo_numero}</span></div>`}
     ${v.online && html`<div class="linha quebra" style="gap:.35rem"><span class="etiqueta azul">Cardápio online</span>${v.online.primeiro && html`<span class="etiqueta amarela">Primeiro pedido</span>`}</div>`}`;
-  if (faltaAcertar(v)) return html`<article class="cartao entregas-pedido" aria-label=${'Pedido ' + v.id} style="border:2px solid var(--amarelo)">${nome}<div>${v.cliente?.nome || 'Cliente'}</div><${Motoboy} m=${v.motoboy} />
+  if (faltaAcertar(v)) return html`<article class="cartao entregas-pedido" aria-label=${'Pedido ' + v.rotulo} style="border:2px solid var(--amarelo)">${nome}<div>${v.cliente?.nome || 'Cliente'}</div><${Motoboy} m=${v.motoboy} />
     <div class="entregas-linha"><${Icone} nome="dinheiro" t="1.15" /><div>${v.falta > 0 ? html`<b style="color:var(--laranja)">Falta receber ${reais(v.falta)} do motoboy</b><br />${v.motoboy.forma || v.pagamento_previsto}` : html`<b>Já está pago</b>`}</div></div>
     <${Acao} classe="largo" style="min-height:48px" fazer=${() => acoes.entregar(v)}>${v.falta > 0 ? 'Receber do motoboy' : 'Fechar o pedido'}<//></article>`;
-  if (etapa === 'entregue') return html`<article class="cartao entregas-pedido" aria-label=${'Pedido ' + v.id} style="gap:.3rem">${nome}<div>${v.cliente?.nome || 'Cliente'}</div><div class="suave">${retirada ? 'Veio buscar' : v.bairro}</div><${Motoboy} m=${v.motoboy} /></article>`;
+  if (etapa === 'entregue') return html`<article class="cartao entregas-pedido" aria-label=${'Pedido ' + v.rotulo} style="gap:.3rem">${nome}<div>${v.cliente?.nome || 'Cliente'}</div><div class="suave">${retirada ? 'Veio buscar' : v.bairro}</div><${Motoboy} m=${v.motoboy} /></article>`;
   const entregaAgora = etapa === 'rua' || (etapa === 'cozinha' && retirada);
   const receberJa = etapa === 'cozinha' && !retirada && v.falta > 0, novoOnline = !!v.online && etapa === 'novo', podeCancelar = !v.canal && !novoOnline && pode(eu, 'gestor');
-  return html`<article class="cartao entregas-pedido" aria-label=${'Pedido ' + v.id}>${nome}
+  return html`<article class="cartao entregas-pedido" aria-label=${'Pedido ' + v.rotulo}>${nome}
     <${Motoboy} m=${v.motoboy} />
     <div class="entregas-linha"><${Icone} nome="pessoa" t="1.15" /><div><b>${v.cliente?.nome || 'Cliente'}</b>${v.cliente?.telefone && html`<br /><span class="valor">${telefone(v.cliente.telefone)}</span>`}${v.online?.cadastro && v.online.cadastro !== v.cliente?.nome && html`<br /><span class="suave">Telefone já cadastrado: ${v.online.cadastro}</span>`}<br /><span class="suave">Pediu às ${hora(v.aberta_em)}</span></div></div>
     <div class="entregas-linha"><${Icone} nome=${retirada ? 'sacola' : 'lugar'} t="1.15" /><div>${retirada ? html`<b>O cliente vem buscar</b>` : html`<b>${v.bairro}</b><br />${v.endereco}`}</div></div>

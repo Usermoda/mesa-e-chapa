@@ -272,6 +272,17 @@ const MIGRACOES = [
     db.exec('ALTER TABLE categorias ADD COLUMN destacar INTEGER NOT NULL DEFAULT 0');
     for (const c of db.prepare('SELECT id, nome FROM categorias').all()) if (pareceBebida(c.nome)) db.prepare('UPDATE categorias SET destacar = 1 WHERE id = ?').run(c.id);
   },
+  // Versão 0.7.3: o número do pedido volta para 1 todo dia (servidor/sequencia.js). Os pedidos antigos ficam com o número que já tinham
+  (db) => {
+    db.exec(`ALTER TABLE vendas ADD COLUMN numero INTEGER NOT NULL DEFAULT 0; -- 0 = mesa, que não usa número de pedido
+      UPDATE vendas SET numero = id;
+      CREATE INDEX vendas_aberta_em ON vendas (aberta_em);
+      ALTER TABLE impressoes ADD COLUMN venda_id INTEGER; -- de qual venda é o papel. O título não serve mais para achar, porque o número se repete`);
+    for (const i of db.prepare('SELECT id, titulo FROM impressoes').all()) {
+      const n = /: (?:Balcão|Entrega|Retirada) (\d+)$/.exec(i.titulo)?.[1];
+      if (n) db.prepare('UPDATE impressoes SET venda_id = ? WHERE id = ?').run(Number(n), i.id);
+    }
+  },
 ];
 
 // Valores usados enquanto a pessoa não personaliza
@@ -284,6 +295,8 @@ const CONFIG_PADRAO = {
   modelo_balcao: '', modelo_cozinha: '', modelo_motoboy: '', logo_papel: '',
   // Ajustes do caixa
   pedir_inicial: '1', comprovante_auto: '1', ver_nota: '1', abrir_gaveta: '0', fechamento_cego: '1', desconto_max: '5', avisar_retirada: '50000',
+  // Quando o número do pedido volta para 1 (servidor/sequencia.js): 'dia', no horário escolhido, ou 'caixa', ao abrir o caixa
+  zerar_pedidos: 'dia', zerar_hora: '05:00',
   // Endereço do túnel, para usar pela internet. Vazio = só na rede do restaurante
   endereco_online: '',
   // Cardápio online (servidor/pedidos-online.js). Valores em centavos; horários em servidor/horarios.js

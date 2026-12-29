@@ -221,6 +221,6 @@ test('avisos: sem permissão, a página aberta toca e muda o título; bloqueado 
   const outro = await contexto.browser().newContext({ viewport: { width: 390, height: 760 }, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1' }), i = await outro.newPage(); t.after(() => outro.close());
   await i.addInitScript(() => { delete window.PushManager; }); await i.goto(`${a.loja}/#pedido/${codigo}`); await i.getByText('Receber avisos no iPhone').click(); await i.getByText('Adicionar à Tela de Início').waitFor(); if (process.env.CAPTURAS) await i.screenshot({ path: `${process.env.CAPTURAS}/online-iphone.png` });
   // No restaurante: a mensagem pronta para quem não recebe
-  await a.pagina.evaluate(() => { location.hash = 'entregas'; }); const zap = a.pagina.getByRole('link', { name: 'Avisar no WhatsApp' }).first(); await zap.waitFor(); const u = new URL(await zap.getAttribute('href')); assert.equal(u.pathname, '/5551988880000'); assert.match(u.searchParams.get('text'), new RegExp(`Seu pedido ${v.id} saiu para entrega`));
+  await a.pagina.evaluate(() => { location.hash = 'entregas'; }); const zap = a.pagina.getByRole('link', { name: 'Avisar no WhatsApp' }).first(); await zap.waitFor(); const u = new URL(await zap.getAttribute('href')); assert.equal(u.pathname, '/5551988880000'); assert.match(u.searchParams.get('text'), new RegExp(`Seu pedido ${v.numero ?? v.rotulo} saiu para entrega`));
   assert.deepEqual(a.erros, []);
 });

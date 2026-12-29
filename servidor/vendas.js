@@ -7,7 +7,7 @@ const { agora } = require('./banco');
 const { criarDestaque } = require('./destaque');
 const { exigir, texto, inteiro, comCidade, chave: validarChave } = require('./util');
 
-function criarVendas(banco, impressao, fiscal, estoque, fidelidade, taxas) {
+function criarVendas(banco, impressao, fiscal, estoque, fidelidade, taxas, sequencia) {
   const { um, todos, executar, transacao } = banco;
   const anotar = (eu, acao, detalhe = '') => executar('INSERT INTO registro (em, funcionario_id, acao, detalhe) VALUES (?,?,?,?)', agora(), eu.id, acao, detalhe);
   const ligado = (chave, nome) => exigir(banco.config()[chave] === '1', `${nome} está desligado em Ajustes.`);
@@ -20,6 +20,7 @@ function criarVendas(banco, impressao, fiscal, estoque, fidelidade, taxas) {
   function ler(id) {
     const v = um('SELECT * FROM vendas WHERE id = ?', id);
     exigir(v, 'Esta conta não existe.', 404);
+    v.rotulo = sequencia.rotulo(v); // o número do pedido como aparece nas telas e no papel. v.id só serve por dentro
     v.itens = todos('SELECT id, produto_id, nome, preco, qtd, detalhes, cancelado_em, motivo, (SELECT em FROM envios WHERE id = envio_id) AS pedido_em FROM venda_itens WHERE venda_id = ? ORDER BY id', id);
     if (v.tipo === 'entrega') v.destaque = destaque(v.itens.filter((i) => !i.cancelado_em)); // o que não pode ficar para trás
     v.pagamentos = todos(`SELECT p.id, p.valor, p.troco, p.em, f.nome AS forma, f.tipo FROM pagamentos p JOIN formas_pagamento f ON f.id = p.forma_id
@@ -119,9 +120,9 @@ function criarVendas(banco, impressao, fiscal, estoque, fidelidade, taxas) {
         taxa = online ? e.taxa : taxas.calcular(e, { ...e, nome: e.bairro }).taxa;
         endereco = enderecoTexto({ ...e, bairro });
       }
-      const id = executar(`INSERT INTO vendas (chave, tipo, cliente_id, endereco, bairro, cidade, taxa_entrega, entrega_status, pagamento_previsto, troco_para, funcionario_id, aberta_em, origem, cliente_nome, cliente_telefone)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, dados.chave, dados.tipo, cliente?.id ?? null, endereco, bairro, cidade, taxa,
-        dados.tipo === 'balcao' ? null : online ? 'novo' : 'cozinha', forma, inteiro(dados.troco_para ?? 0, 'troco'), eu.id, agora(), online ? 'online' : '', online?.nome ?? '', online?.telefone ?? '').id;
+      const id = executar(`INSERT INTO vendas (chave, tipo, cliente_id, endereco, bairro, cidade, taxa_entrega, entrega_status, pagamento_previsto, troco_para, funcionario_id, aberta_em, origem, cliente_nome, cliente_telefone, numero)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, dados.chave, dados.tipo, cliente?.id ?? null, endereco, bairro, cidade, taxa,
+        dados.tipo === 'balcao' ? null : online ? 'novo' : 'cozinha', forma, inteiro(dados.troco_para ?? 0, 'troco'), eu.id, agora(), online ? 'online' : '', online?.nome ?? '', online?.telefone ?? '', sequencia.proximo()).id;
       const envio = incluirItens(id, dados, eu);
       if (dados.cupom) fidelidade.porNaVenda(ler(id), dados.cupom, online);
       if (dados.tipo !== 'balcao' && !online) { impressao.pedido(envio); if (!dados.ver_nota) impressao.conta(ler(id)); } // balcão só vai para a cozinha depois de pagar
@@ -347,9 +348,9 @@ function criarVendas(banco, impressao, fiscal, estoque, fidelidade, taxas) {
       const cfg = banco.config(), limpo = (x) => x.normalize('NFD').replace(/[^a-z-]/gi, '').toLowerCase();
       const itens = p.itens.reduce((s, i) => s + i.preco * i.qtd, 0);
       const id = executar(`INSERT INTO vendas (tipo, canal, externo_id, externo_numero, cliente_nome, cliente_telefone, endereco, bairro, cidade, taxa_entrega,
-        ajuste_canal, pago_online, entrega_status, pagamento_previsto, troco_para, funcionario_id, aberta_em) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'novo',?,?,?,?)`,
+        ajuste_canal, pago_online, entrega_status, pagamento_previsto, troco_para, funcionario_id, aberta_em, numero) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'novo',?,?,?,?,?)`,
         p.tipo, p.canal, p.id, p.numero, p.cliente, p.telefone, p.endereco, p.bairro, p.cidade && limpo(p.cidade) !== limpo(`${cfg.mapa_cidade} - ${cfg.mapa_uf}`) ? p.cidade : '', p.taxa,
-        p.total - itens - p.taxa, p.pago_online, p.pagamento, p.troco_para, gerente.id, agora()).id;
+        p.total - itens - p.taxa, p.pago_online, p.pagamento, p.troco_para, gerente.id, agora(), sequencia.proximo()).id;
       const envio = executar('INSERT INTO envios (chave, venda_id, recado, funcionario_id, em) VALUES (?,?,?,?,?)', `${p.canal}-${p.id}`, id, p.recado, gerente.id, agora()).id;
       for (const i of p.itens) {
         const produto = i.codigo ? um('SELECT id FROM produtos WHERE codigo = ? AND ativo = 1', i.codigo) : null;
@@ -435,7 +436,7 @@ function criarVendas(banco, impressao, fiscal, estoque, fidelidade, taxas) {
       formas: todos(`SELECT f.nome, SUM(p.valor) AS total FROM pagamentos p JOIN formas_pagamento f ON f.id = p.forma_id JOIN vendas v ON v.id = p.venda_id WHERE ${onde} AND p.estornado_em IS NULL GROUP BY f.id
         UNION ALL SELECT 'Pago no ' || canal, SUM(pago_online) FROM vendas v WHERE ${onde} AND pago_online > 0 GROUP BY canal`, ...p, ...p),
       produtos: todos(`SELECT i.nome, SUM(i.qtd) AS qtd, SUM(i.qtd * i.preco) AS total FROM venda_itens i JOIN vendas v ON v.id = i.venda_id WHERE ${onde} AND i.cancelado_em IS NULL GROUP BY i.nome ORDER BY qtd DESC, total DESC LIMIT 20`, ...p),
-      ultimas: todos(`SELECT v.id, v.tipo, v.mesa, v.canal, v.externo_numero, v.total, v.status, v.encerrada_em FROM vendas v WHERE v.status IN ('paga','cancelada') AND v.encerrada_em BETWEEN ? AND ? ORDER BY v.id DESC LIMIT 100`, ...p),
+      ultimas: todos(`SELECT v.id, v.numero, v.tipo, v.mesa, v.canal, v.externo_numero, v.total, v.status, v.encerrada_em FROM vendas v WHERE v.status IN ('paga','cancelada') AND v.encerrada_em BETWEEN ? AND ? ORDER BY v.id DESC LIMIT 100`, ...p),
       caixas: todos('SELECT id, aberto_em, fechado_em, esperado, contado FROM caixas WHERE fechado_em BETWEEN ? AND ? ORDER BY id DESC', ...p),
     };
   }

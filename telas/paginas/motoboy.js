@@ -42,6 +42,7 @@ export function partesDaRota(paradas) {
 const Fora = ({ href, classe = '', children }) => html`<a class=${'botao ' + classe} href=${href} target="_blank" rel="noopener noreferrer">${children}</a>`;
 
 const agoraTexto = () => { const d = new Date(), z = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`; };
+const nome = (p) => p.rotulo ?? p.id; // o número que está na comanda. Lista guardada no celular antes da 0.7.3 só tem o id
 const vez = (p) => `${p.id}@${p.saiu_em}`; // o mesmo pedido pode sair duas vezes
 // Sem km há dois motivos: o endereço do cliente não está no mapa, ou falta o do restaurante (aí o aviso no alto da lista explica)
 const FALTA = { endereco: 'Falta o endereço do restaurante.', mapa: 'Falta baixar o mapa da cidade do restaurante.', achar: 'O endereço do restaurante não foi achado no mapa.' };
@@ -92,7 +93,7 @@ export function Motoboy() {
 
   // ---------- Mandar o que foi marcado na rua, um por vez e na ordem ----------
   // Se a resposta se perder no caminho, o mesmo item vai de novo: o servidor reconhece e não repete.
-  const enviar = async ({ tipo, id, vez: qual, ...corpo }) => {
+  const enviar = async ({ tipo, id, rotulo, vez: qual, ...corpo }) => {
     const enviado_em = agoraTexto();
     if (tipo !== 'saida') return { aviso: (await api('/motoboy/' + id, { ...corpo, enviado_em })).aviso, qual };
     const p = (await api('/motoboy/sair', { pedidos: [id], ...corpo, enviado_em })).minhas.find((m) => m.id === id);
@@ -106,7 +107,7 @@ export function Motoboy() {
         try { ({ aviso, qual } = await enviar(item)); }
         catch (e) {
           if (!e.status || e.status === 401 || e.status >= 500) return; // sem conexão: continua guardado
-          recusou = true; aviso = e.message.includes(`pedido ${item.id} `) ? e.message : `Pedido ${item.id}: ${e.message}`;
+          recusou = true; aviso = e.message.includes(`pedido ${nome(item)} `) ? e.message : `Pedido ${nome(item)}: ${e.message}`;
           // A saída não valeu: o resto desse pedido também não vai valer. Conta o que ele tinha marcado, para o caixa resolver.
           const fim = item.tipo === 'saida' && atual.current.fila.find((f) => f.vez === item.vez && ['entregue', 'voltou'].includes(f.resultado));
           if (fim) { const forma = atual.current.formas.find((f) => f.id === fim.forma_id)?.nome; aviso += fim.resultado === 'entregue' ? ` Você marcou que entregou${forma ? ` e recebeu em ${forma}` : ''}.` : ' Você marcou que não deu para entregar.'; }
@@ -154,7 +155,7 @@ export function Motoboy() {
       const em = agoraTexto();
       mudar((x) => {
         const novos = x.esperando.filter((p) => ids.includes(p.id)).map((p) => ({ ...p, saiu_em: em, chegou_em: null }));
-        return { ...x, esperando: x.esperando.filter((p) => !ids.includes(p.id)), minhas: ordenar(x.inicio, [...x.minhas, ...novos]), fila: [...x.fila, ...novos.map((p) => ({ tipo: 'saida', id: p.id, vez: vez(p), em }))] };
+        return { ...x, esperando: x.esperando.filter((p) => !ids.includes(p.id)), minhas: ordenar(x.inicio, [...x.minhas, ...novos]), fila: [...x.fila, ...novos.map((p) => ({ tipo: 'saida', id: p.id, rotulo: p.rotulo, vez: vez(p), em }))] };
       });
     }
     guardarQuem(eu, config); marcar([]); pegar(false);
@@ -162,26 +163,31 @@ export function Motoboy() {
   };
   const chegar = (p) => {
     const em = agoraTexto();
-    mudar((x) => ({ ...x, minhas: x.minhas.map((m) => (vez(m) === vez(p) ? { ...m, chegou_em: em } : m)), fila: [...x.fila, { id: p.id, vez: vez(p), em, resultado: 'chegou' }] }));
+    mudar((x) => ({ ...x, minhas: x.minhas.map((m) => (vez(m) === vez(p) ? { ...m, chegou_em: em } : m)), fila: [...x.fila, { id: p.id, rotulo: p.rotulo, vez: vez(p), em, resultado: 'chegou' }] }));
     sincronizar();
   };
   const concluir = (p, corpo) => {
-    mudar((x) => ({ ...x, minhas: x.minhas.filter((m) => vez(m) !== vez(p)), feitas: [...x.feitas, vez(p)], fila: [...x.fila, { id: p.id, vez: vez(p), em: agoraTexto(), ...corpo }] }));
-    terminar(null); recado(corpo.resultado === 'entregue' ? `Pedido ${p.id} entregue.` : `Pedido ${p.id}: anotado.`); sincronizar();
+    mudar((x) => ({ ...x, minhas: x.minhas.filter((m) => vez(m) !== vez(p)), feitas: [...x.feitas, vez(p)], fila: [...x.fila, { id: p.id, rotulo: p.rotulo, vez: vez(p), em: agoraTexto(), ...corpo }] }));
+    terminar(null); recado(corpo.resultado === 'entregue' ? `Pedido ${nome(p)} entregue.` : `Pedido ${nome(p)}: anotado.`); sincronizar();
   };
   const primeiro = (p) => mudar((x) => ({ ...x, minhas: [p, ...x.minhas.filter((m) => vez(m) !== vez(p))] }));
   const sairDaConta = async () => { await sincronizar(); if (atual.current.fila.length) throw new Error('Há entregas para mandar ao caixa. Chegue perto do Wi-Fi do restaurante primeiro.'); await sair(); esquecer(eu.id); soltarTela(); };
 
-  // Leu o QR Code de uma comanda (ou digitou o número): marca o pedido
-  const lido = async (texto) => {
-    const id = pedidoDoCodigo(texto), tem = (lista) => atual.current[lista].some((p) => p.id === id);
-    if (!id) return { ok: false, texto: /google\.com\/maps/i.test(texto) ? 'Este é o código do mapa, de uma comanda antiga. Aponte para o outro, no fim do papel.' : 'Este código não é de uma comanda de entrega.' };
-    if (tem('minhas')) return { ok: true, texto: `O pedido ${id} já está na sua rota.` };
-    if (!tem('esperando')) { try { receber(await api('/motoboy')); } catch { /* sem conexão: vale a lista guardada */ } } // pode ter acabado de chegar
-    if (!tem('esperando')) return { ok: false, texto: `O pedido ${id} não está esperando entrega.` };
-    const ids = atual.current.esperando.filter((p) => p.marcado).map((p) => p.id);
-    if (!ids.includes(id)) marcar([...ids, id]);
-    return { ok: true, texto: `Pedido ${id} marcado. ${ids.length + (ids.includes(id) ? 0 : 1)} no total.` };
+  // Leu o QR Code de uma comanda, ou digitou o número (digitado): marca o pedido.
+  // O código traz o id, que nunca se repete. O número digitado se repete a cada sequência: vale o pedido da sequência de agora
+  const lido = async (texto, digitado = 0) => {
+    const id = digitado ? 0 : pedidoDoCodigo(texto);
+    if (!digitado && !id) return { ok: false, texto: /google\.com\/maps/i.test(texto) ? 'Este é o código do mapa, de uma comanda antiga. Aponte para o outro, no fim do papel.' : 'Este código não é de uma comanda de entrega.' };
+    const deAgora = (p) => nome(p) === String(digitado) || p.rotulo === undefined;
+    const iguais = (lista) => atual.current[lista].filter((p) => (digitado ? (p.numero ?? p.id) === digitado : p.id === id)), melhor = (lista) => iguais(lista).find(deAgora) || iguais(lista)[0];
+    const naRota = (p) => ({ ok: true, texto: `O pedido ${nome(p)} já está na sua rota.` });
+    if (id && melhor('minhas')) return naRota(melhor('minhas'));
+    if (digitado ? !iguais('esperando').some(deAgora) : !melhor('esperando')) { try { receber(await api('/motoboy')); } catch { /* sem conexão: vale a lista guardada */ } } // pode ter acabado de chegar
+    const p = melhor('esperando');
+    if (!p) return melhor('minhas') ? naRota(melhor('minhas')) : { ok: false, texto: `${digitado ? `O pedido ${digitado}` : 'Este pedido'} não está esperando entrega.` };
+    const ids = atual.current.esperando.filter((x) => x.marcado).map((x) => x.id), outro = digitado && iguais('esperando').find((x) => x !== p);
+    if (!ids.includes(p.id)) marcar([...ids, p.id]);
+    return { ok: true, texto: `Pedido ${nome(p)} marcado. ${ids.length + (ids.includes(p.id) ? 0 : 1)} no total.${outro ? ` Atenção: também há o pedido ${nome(outro)}. Confira o endereço.` : ''}` };
   };
 
   // Leu a comanda com a câmera do celular, fora do aplicativo: a página abre em #levar-7 e o pedido já fica marcado
@@ -212,21 +218,21 @@ export function Motoboy() {
         ${!temLista && html`<${Espera} erro=${erro} />`}
         ${temLista && !esperando.length && html`<div class="vazio"><${Icone} nome="moto" t="3.2" /><p class="forte" style="font-size:1.2rem">Nenhum pedido esperando.</p><p class="suave">Quando chegar, aparece aqui sozinho${comServidor ? '' : ', com a conexão do restaurante'}.</p></div>`}
         ${temLista && esperando.length > 0 && !g.inicio && html`<p class="aviso">Ainda não dá para ordenar por distância. ${FALTA[g.falta] || FALTA.endereco} O gestor arruma no computador, em Ajustes, Mapa das entregas.</p>`}
-        ${esperando.map((p) => { const sim = escolhidos.includes(p.id); return html`<button key=${p.id} type="button" role="checkbox" aria-checked=${sim} aria-label=${'Pedido ' + p.id} class="cartao mb-pedido" onClick=${() => marcar(sim ? escolhidos.filter((x) => x !== p.id) : [...escolhidos, p.id])}>
-          <span class="mb-marca" aria-hidden="true">${sim && html`<${Icone} nome="certo" t="1.2" />`}</span><span class="cresce"><span class="linha entre"><b>Pedido ${p.id}</b><span class="suave">${hora(p.aberta_em)}</span></span>${doAplicativo(p)}
+        ${esperando.map((p) => { const sim = escolhidos.includes(p.id); return html`<button key=${p.id} type="button" role="checkbox" aria-checked=${sim} aria-label=${'Pedido ' + nome(p)} class="cartao mb-pedido" onClick=${() => marcar(sim ? escolhidos.filter((x) => x !== p.id) : [...escolhidos, p.id])}>
+          <span class="mb-marca" aria-hidden="true">${sim && html`<${Icone} nome="certo" t="1.2" />`}</span><span class="cresce"><span class="linha entre"><b>Pedido ${nome(p)}</b><span class="suave">${hora(p.aberta_em)}</span></span>${doAplicativo(p)}
           <span class="mb-endereco" style="display:block">${p.endereco}</span><span class="suave">${longe(p)}</span>
           ${p.na_cozinha && html`<br /><span class="etiqueta amarela">Confira se a cozinha terminou</span>`}${p.voltou && html`<br /><span class="etiqueta vermelha">Voltou: ${p.voltou}</span>`}<${NaoEsqueca} d=${p.destaque} /></span></button>`; })}</main>
       <footer class="tela-pe mb-pe"><div class="linha">${pegando && html`<button type="button" class="botao claro grande" onClick=${() => { pegar(false); marcar([]); }}>Voltar</button>`}
         ${esperando.length > 0 && html`<button type="button" class="botao claro grande" style=${escolhidos.length ? 'flex:none' : ''} aria-label="Escanear comandas" onClick=${() => escanear(true)}><${Icone} nome="camera" t="1.25" />${!escolhidos.length && 'Escanear'}</button>`}
         <${Acao} classe="grande" disabled=${!escolhidos.length} fazer=${async () => { if (comBebida.length) conferir(true); else await sairComPedidos(); }}>${!escolhidos.length ? 'Marque os pedidos' : escolhidos.length === 1 ? 'Sair com 1 pedido' : `Sair com ${escolhidos.length} pedidos`}<//></div></footer>`
     : html`<main key=${vez(agora)} class="tela-meio mb-lista">${avisos}<${Agora} key=${vez(agora)} p=${agora} />
-        ${depois.length > 0 && html`<h2>Depois</h2>${depois.map((p, i) => html`<div key=${vez(p)} class="cartao linha"><span class="mb-numero">${i + 2}</span><div class="cresce"><b>${curto(p)}</b><div class="suave">${[`Pedido ${p.id}`, longe(p)].filter(Boolean).join(', ')}</div>${doAplicativo(p)}</div><button type="button" class="botao claro" aria-label=${`Ir agora ao pedido ${p.id}`} onClick=${() => primeiro(p)}>Ir agora</button></div>`)}
+        ${depois.length > 0 && html`<h2>Depois</h2>${depois.map((p, i) => html`<div key=${vez(p)} class="cartao linha"><span class="mb-numero">${i + 2}</span><div class="cresce"><b>${curto(p)}</b><div class="suave">${[`Pedido ${nome(p)}`, longe(p)].filter(Boolean).join(', ')}</div>${doAplicativo(p)}</div><button type="button" class="botao claro" aria-label=${`Ir agora ao pedido ${nome(p)}`} onClick=${() => primeiro(p)}>Ir agora</button></div>`)}
           <h2>Rota inteira no mapa</h2>${partesDaRota(g.minhas).map((x, _, todas) => html`<${Fora} key=${x.de} href=${x.link} classe="claro largo">${todas.length === 1 ? 'Ver a rota inteira' : x.de === x.ate ? `Ver a entrega ${x.de}` : `Ver da entrega ${x.de} até a ${x.ate}`}<//>`)}`}
         ${esperando.length > 0 && html`<button type="button" class="botao claro largo" onClick=${() => pegar(true)}>Levar mais pedidos (${esperando.length} esperando)</button>`}</main>
       <footer class="tela-pe mb-pe"><div class="linha"><button type="button" class="botao claro" onClick=${() => terminar({ p: agora, como: 'voltou' })}>Não deu</button>${agora.chegou_em ? html`<button key="e" type="button" class="botao grande" onClick=${() => terminar({ p: agora, como: 'entregue' })}><${Icone} nome="certo" t="1.25" />Entreguei</button>` : html`<button key="c" type="button" class="botao grande" onClick=${() => chegar(agora)}><${Icone} nome="lugar" t="1.25" />Cheguei</button>`}</div></footer>`}
     ${fim && html`<${Terminar} ...${fim} formas=${g.formas} concluir=${concluir} fechar=${() => terminar(null)} />`}
     ${conferindo && html`<${Janela} titulo="Pegou tudo?" fechar=${() => conferir(false)} pe=${html`<${Acao} classe="grande largo" fazer=${async () => { await sairComPedidos(); conferir(false); }}>Peguei tudo, sair<//>`}>
-      ${comBebida.map((p) => html`<div key=${p.id} class="coluna" style="gap:.3rem"><b>Pedido ${p.id}</b><${NaoEsqueca} d=${p.destaque} /></div>`)}<//>`}
+      ${comBebida.map((p) => html`<div key=${p.id} class="coluna" style="gap:.3rem"><b>Pedido ${nome(p)}</b><${NaoEsqueca} d=${p.destaque} /></div>`)}<//>`}
     ${escaneando && html`<${Escanear} lido=${lido} quantos=${escolhidos.length} online=${dados?.online} fechar=${() => escanear(false)} />`}
     ${saindo && html`<${Janela} titulo="Sair da conta?" fechar=${() => porSaindo(false)}><p>${g.minhas.length ? 'Você ainda tem entregas para fazer. Se sair, elas somem deste celular até você entrar de novo no Wi-Fi do restaurante.' : `Você está como ${eu.nome}.`}</p><${Acao} classe="perigo grande largo" fazer=${sairDaConta}>Sair<//><//>`}
   </div>`;
@@ -250,7 +256,7 @@ const doAplicativo = (p) => p.canal && html`<span style="display:block"><span cl
 function Agora({ p }) {
   const troco = p.troco_para - p.falta;
   return html`<section class="cartao coluna" aria-label="Entrega de agora">
-    <div class="linha"><span class="mb-numero">1</span><div class="cresce"><b>Pedido ${p.id}</b>${doAplicativo(p)}<div class="suave">${longe(p)}</div><div class="suave">Saiu às ${hora(p.saiu_em)}${p.chegou_em && html`. <b>Chegou às ${hora(p.chegou_em)}</b>`}</div></div></div>
+    <div class="linha"><span class="mb-numero">1</span><div class="cresce"><b>Pedido ${nome(p)}</b>${doAplicativo(p)}<div class="suave">${longe(p)}</div><div class="suave">Saiu às ${hora(p.saiu_em)}${p.chegou_em && html`. <b>Chegou às ${hora(p.chegou_em)}</b>`}</div></div></div>
     <div class="mb-endereco">${p.endereco}</div>${p.resumido ? html`<p class="aviso">Nome, telefone e itens aparecem quando a conexão voltar.</p>` : html`<div>${p.cliente}</div>`}
     ${!p.posicao && html`<p class="aviso">Não achei este endereço no mapa guardado. Confira com o cliente antes de ir.</p>`}
     <${Fora} href=${noGoogle(p)} classe="grande largo"><${Icone} nome="lugar" t="1.25" />Abrir no Google Maps<//>
@@ -264,12 +270,12 @@ function Agora({ p }) {
 const MOTIVOS = ['Ninguém atendeu', 'Endereço errado', 'Cliente desistiu', 'Não deu tempo'];
 function Terminar({ p, como, formas, concluir, fechar }) {
   const [outra, mudarForma] = useState(false);
-  if (como === 'voltou') return html`<${Janela} titulo="O que aconteceu?" fechar=${fechar}><p>O pedido ${p.id} volta com você para o restaurante.</p>${MOTIVOS.map((m) => html`<button type="button" class="botao claro grande largo" onClick=${() => concluir(p, { resultado: 'voltou', motivo: m })}>${m}</button>`)}<//>`;
-  if (p.falta === 0) return html`<${Janela} titulo=${`Entregou o pedido ${p.id}?`} fechar=${fechar}><p>Já está pago, não precisa cobrar.</p><button type="button" class="botao grande largo" onClick=${() => concluir(p, { resultado: 'entregue' })}>Sim, entreguei</button><//>`;
+  if (como === 'voltou') return html`<${Janela} titulo="O que aconteceu?" fechar=${fechar}><p>O pedido ${nome(p)} volta com você para o restaurante.</p>${MOTIVOS.map((m) => html`<button type="button" class="botao claro grande largo" onClick=${() => concluir(p, { resultado: 'voltou', motivo: m })}>${m}</button>`)}<//>`;
+  if (p.falta === 0) return html`<${Janela} titulo=${`Entregou o pedido ${nome(p)}?`} fechar=${fechar}><p>Já está pago, não precisa cobrar.</p><button type="button" class="botao grande largo" onClick=${() => concluir(p, { resultado: 'entregue' })}>Sim, entreguei</button><//>`;
   // O pedido já diz como vai ser pago. A lista de formas é só para quando o cliente muda na hora.
   if (outra) return html`<${Janela} titulo="Como o cliente pagou?" fechar=${fechar}>${formas.map((f) => html`<button key=${f.id} type="button" class="botao claro grande largo" onClick=${() => concluir(p, { resultado: 'entregue', forma_id: f.id })}>${f.nome}</button>`)}<//>`;
   const troco = p.troco_para - p.falta;
-  return html`<${Janela} titulo=${`Entregou o pedido ${p.id}?`} fechar=${fechar}><div class="forte" style="font-size:1.35rem;line-height:1.3;color:var(--laranja)">Cobrar ${reais(p.falta)}<br />${p.pagamento}${troco > 0 && html`<br />Troco: ${reais(troco)}`}</div>
+  return html`<${Janela} titulo=${`Entregou o pedido ${nome(p)}?`} fechar=${fechar}><div class="forte" style="font-size:1.35rem;line-height:1.3;color:var(--laranja)">Cobrar ${reais(p.falta)}<br />${p.pagamento}${troco > 0 && html`<br />Troco: ${reais(troco)}`}</div>
     <button type="button" class="botao grande largo" onClick=${() => concluir(p, { resultado: 'entregue' })}><${Icone} nome="certo" t="1.25" />Sim, entreguei</button>
     <button type="button" class="botao claro largo" onClick=${() => mudarForma(true)}>Pagou de outro jeito</button><//>`;
 }
@@ -277,5 +283,5 @@ function Terminar({ p, como, formas, concluir, fechar }) {
 // O que ele recebeu e ainda não passou para o caixa
 function Acerto({ lista }) {
   const soma = {}; for (const a of lista) soma[a.forma] = (soma[a.forma] || 0) + a.valor;
-  return html`<section class="cartao coluna" aria-label="Acertar no caixa" style="border:2px solid var(--amarelo)"><h2>Acerte no caixa</h2>${Object.entries(soma).map(([f, v]) => html`<div class="linha entre forte"><span>${f}</span><span class="valor">${reais(v)}</span></div>`)}<p class="suave">${lista.length === 1 ? 'Pedido' : 'Pedidos'} ${lista.map((a) => a.id).join(', ')}. Some daqui quando o caixa receber. Devolva também o troco que sobrou.</p></section>`;
+  return html`<section class="cartao coluna" aria-label="Acertar no caixa" style="border:2px solid var(--amarelo)"><h2>Acerte no caixa</h2>${Object.entries(soma).map(([f, v]) => html`<div class="linha entre forte"><span>${f}</span><span class="valor">${reais(v)}</span></div>`)}<p class="suave">${lista.length === 1 ? 'Pedido' : 'Pedidos'} ${lista.map(nome).join(', ')}. Some daqui quando o caixa receber. Devolva também o troco que sobrou.</p></section>`;
 }

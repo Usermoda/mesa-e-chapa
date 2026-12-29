@@ -50,7 +50,7 @@ export function Entrar() {
   // Veio do código da comanda (#levar-7). O pedido é marcado depois de entrar, aqui ou no aplicativo
   const levar = /^#levar-(\d{1,9})$/.exec(location.hash)?.[1], temAplicativo = inicio.apk && /Android/i.test(navigator.userAgent) && !window.TelasAndroid;
   return html`<${Moldura} titulo="Entrar" ajuda="Digite o seu usuário e a sua senha." erro=${erro} botao="Entrar" fazer=${entrar}>
-    ${levar && html`<div class="aviso coluna"><span>Entre para levar o <b>pedido ${levar}</b>.</span>${temAplicativo && html`<a class="botao largo" href=${`mesaechapa://vincular?endereco=${encodeURIComponent(location.origin)}&levar=${levar}`}>Abrir no aplicativo</a>`}</div>`}
+    ${levar && html`<div class="aviso coluna"><span>Entre para levar <b>este pedido</b>.</span>${temAplicativo && html`<a class="botao largo" href=${`mesaechapa://vincular?endereco=${encodeURIComponent(location.origin)}&levar=${levar}`}>Abrir no aplicativo</a>`}</div>`}
     <${CampoUsuario} ajuda="No primeiro acesso, é o seu nome." valor=${usuario} mudar=${mudarUsuario} />
     <${CampoSenha} nome="Senha" valor=${senha} mudar=${mudarSenha} autocomplete="current-password" />
     <p class="suave">Esqueceu a senha? Peça uma nova ao Admin.${inicio.internet && ' O primeiro acesso é feito no Wi-Fi do restaurante.'}</p><//>`;
