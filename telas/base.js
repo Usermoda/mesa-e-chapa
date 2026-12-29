@@ -4,6 +4,7 @@
 import { h, html, render, Component, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from '/lib/preact.js';
 export { h, html, render, Component, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState };
 import { Icone } from '/icones.js';
+import '/formatos.js';
 
 // ---------- Conversar com o servidor ----------
 // Exemplo:  await api('/mesas')      await api('/mesas/4/conta', {})      await api('/usuarios/3', null, 'DELETE')
@@ -92,6 +93,20 @@ export function Acao({ fazer, classe = '', disabled, children, tipo = 'button', 
 
 // ---------- Campos ----------
 export const Campo = ({ nome, ajuda, valor, mudar, ...resto }) => html`<label class="campo">${nome}<input value=${valor} onInput=${(e) => mudar(e.target.value)} ...${resto} />${ajuda && html`<small>${ajuda}</small>`}</label>`;
+// Campo que põe o formato certo enquanto a pessoa digita e não deixa passar do tamanho.
+// tipo = telefone, cpf, cnpj ou ibge (as regras estão em formatos.js). O aviso só aparece quando ela sai do campo.
+export function CampoFormato({ formato, nome, ajuda, valor, mudar, ...resto }) {
+  const [saiu, sair] = useState(false), problema = saiu ? Formatos.problema(formato, valor) : '';
+  // O valor gravado tem só os números: mostra já com o formato
+  const mostrar = /^\d+$/.test(valor) && !Formatos.problema(formato, valor) ? Formatos.mascara(formato, Formatos.limpar(formato, valor)) : valor;
+  const digitou = (e) => {
+    const campo = e.target, r = Formatos.digitar(formato, campo.value, mostrar, campo.selectionStart ?? campo.value.length);
+    campo.value = r.texto; if (document.activeElement === campo) campo.setSelectionRange(r.cursor, r.cursor);
+    sair(false); mudar(r.texto);
+  };
+  return html`<label class="campo">${nome}<input value=${mostrar} inputmode=${formato === 'telefone' ? 'tel' : 'numeric'} type=${formato === 'telefone' ? 'tel' : 'text'} placeholder=${{ telefone: '(51) 90000-0000', cpf: '000.000.000-00', cnpj: '00.000.000/0000-00' }[formato]} autocomplete="off"
+    aria-invalid=${!!problema} ...${resto} onInput=${digitou} onBlur=${() => sair(true)} />${problema ? html`<small class="campo-erro" role="alert">${problema}.</small>` : ajuda && html`<small>${ajuda}</small>`}</label>`;
+}
 // Campo de senha com o botão de mostrar. "trava" evita que o celular mude a primeira letra para maiúscula
 const trava = { autocapitalize: 'none', autocorrect: 'off', spellcheck: false };
 export function CampoSenha({ nome, ajuda, valor, mudar, autocomplete = 'new-password', ...resto }) {

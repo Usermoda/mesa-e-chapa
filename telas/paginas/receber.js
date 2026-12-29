@@ -5,7 +5,7 @@
 //   fechar()       a pessoa saiu e ainda falta pagar (a venda continua aberta)
 //   pronto(venda)  tudo pago: chamado quando a pessoa sai da tela do troco
 // =====================================================================
-import { html, useState, useEffect, useRef, api, useDados, useApp, temTeclado, novaChave, reais, centavos, paraCampo, Acao, Campo, CampoDinheiro, Quantidade, Janela, Espera } from '/base.js';
+import { html, useState, useEffect, useRef, api, useDados, useApp, temTeclado, novaChave, reais, centavos, paraCampo, Acao, CampoFormato, CampoDinheiro, Quantidade, Janela, Espera } from '/base.js';
 import { Icone } from '/icones.js';
 import { Nota, BotoesNota } from '/paginas/papel-na-tela.js';
 import { BotaoImprimirAqui } from '/paginas/impressao-celular.js';
@@ -169,7 +169,7 @@ export function Receber({ venda, fechar, pronto }) {
           ${naMao === null ? html`<span>Digite o valor. Exemplo: 50,00</span>` : html`<span>${troco >= 0 ? 'Troco' : 'Vai faltar'}</span><strong class="valor" style="font-size:2.2rem;line-height:1.1">${reais(Math.abs(troco))}</strong>`}
         </div>`}
 
-      ${config.fiscal_pedir_cpf === '1' && html`<${Campo} nome="CPF na nota" ajuda="Só se o cliente pedir." inputmode="numeric" autocomplete="off" maxlength="14" placeholder="000.000.000-00" valor=${cpf} mudar=${mudarCpf} />`}
+      ${config.fiscal_pedir_cpf === '1' && html`<${CampoFormato} formato="cpf" nome="CPF na nota" ajuda="Só se o cliente pedir." valor=${cpf} mudar=${mudarCpf} />`}
 `;
     pe = html`<${Erro} texto=${erro} /><${Acao} classe="grande largo" disabled=${!podeReceber} fazer=${receber}>${!forma ? 'Escolha como vai pagar' : !podeReceber ? 'Confira o valor' : `Receber ${reais(Math.min(naMao, parte))}`}<//>`;
   }

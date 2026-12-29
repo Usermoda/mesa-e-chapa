@@ -69,7 +69,7 @@ for (const [largura, altura] of [[320, 568], [390, 760], [1280, 720]]) test(`cli
   await a.admin('POST', `/vendas/${v.id}/pagar`, { chave: 'teste-pagar-online', forma_id: (await a.admin('GET', '/cardapio')).formas[0].id, recebido: v.falta }); await a.admin('POST', `/entregas/${v.id}`, { para: 'entregue' });
   await a.botao('Apagar meus dados').click(); await a.botao('Apagar').click(); await a.ver('Nenhum pedido feito neste celular ainda.');
   assert.equal(await p.evaluate(() => localStorage.length + sessionStorage.length <= 2 && !JSON.stringify(localStorage).includes('Inventad')), true);
-  await p.goto(a.loja + '/#privacidade'); await a.ver('Onde ficam'); await a.semSobra();
+  await p.goto(a.loja + '/#privacidade'); await a.ver('Onde ficam'); await a.ver('Agora você está no Wi-Fi do restaurante'); assert.equal(await p.getByText('Cloudflare').count(), 0); await a.semSobra();
   assert.deepEqual(a.erros, []);
 });
 
@@ -162,7 +162,14 @@ for (const [largura, altura] of [[360, 640], [1366, 700]]) test(`Ajustes: liga o
   // Endereço que não chega aqui não liga
   await pagina.getByLabel('Endereço criado').fill('https://nao-existe.invalid'); await a.botao('Testar e ligar').click(); await pagina.locator('.aviso.erro').waitFor();
   // Com endereço ligado: código, copiar, imprimir e a página reserva
-  a.servidor.banco.salvarConfig({ online_endereco: 'https://cardapio.exemplo.com.br' }); await pagina.reload(); await a.ver('https://cardapio.exemplo.com.br'); await a.botao('Imprimir o código').click(); await a.ver('Imprimindo o cartaz');
+  a.servidor.banco.salvarConfig({ online_endereco: 'https://cardapio.exemplo.com.br' }); await pagina.reload(); await a.ver('https://cardapio.exemplo.com.br'); await a.botao('Na impressora do caixa').click(); await a.ver('Imprimindo o código');
+  // Divulgar: a mensagem leva o link no fim, e o cartaz sai sozinho numa folha A4
+  const zap = () => a.pagina.getByRole('link', { name: 'Abrir no WhatsApp' }).getAttribute('href').then((h) => new URL(h)); assert.match((await zap()).searchParams.get('text'), /^Olá! .*:\nhttps:\/\/cardapio.exemplo.com.br$/); assert.equal((await zap()).pathname, '/');
+  await pagina.getByLabel('Mensagem para o WhatsApp').fill('Peça já & economize\nTodo dia'); await pagina.getByLabel('Chamada do cartaz').fill('Peça de casa'); await a.semSobra(); await a.foto('divulgar'); await a.botao('Salvar').click(); await a.botao('Tudo salvo').waitFor();
+  assert.equal((await zap()).searchParams.get('text'), 'Peça já & economize\nTodo dia\nhttps://cardapio.exemplo.com.br'); assert.equal((await a.admin('GET', '/ajustes')).config.online_mensagem, 'Peça já & economize\nTodo dia');
+  await a.botao('Cartaz em folha A4').click(); await a.semSobra(); await a.foto('cartaz'); await pagina.evaluate(() => { window.print = () => { window.imprimiu = true; }; }); await a.botao('Imprimir').click(); assert.ok(await pagina.evaluate(() => window.imprimiu));
+  const pdf = await pagina.pdf({ preferCSSPageSize: true, printBackground: false }), cru = pdf.toString('latin1'); if (process.env.CAPTURAS) require('node:fs').writeFileSync(`${process.env.CAPTURAS}/cartaz-${largura}.pdf`, pdf);
+  assert.equal(cru.match(/\/Type \/Page\b/g).length, 1); assert.match(cru, /\/MediaBox \[0 0 59[45][.\d]* 84[12]/); await pagina.keyboard.press('Escape'); await pagina.getByRole('dialog').waitFor({ state: 'detached' }); assert.equal(await pagina.locator('.cartaz-folha').count(), 0);
   await pagina.getByText('Quando o computador está desligado').click(); await a.botao('Mostrar o código').click(); assert.match(await pagina.getByLabel('Código da página reserva').inputValue(), /11:00 às 14:00/); await a.semSobra(); await a.foto('endereco');
   await a.botao('Desligar o endereço').click(); await a.botao('Desligar').click(); await pagina.getByLabel('Endereço criado').waitFor();
   // Descrição e esconder do cardápio online

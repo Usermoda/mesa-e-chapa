@@ -35,6 +35,14 @@ Em **Ajustes > Bairros e taxas**, **Trazer da cidade** cadastra os bairros da ci
 
 **Mais de uma cidade:** na mesma janela, **Outra cidade** baixa mais um mapa. O bairro de outra cidade aparece com o nome dela ("Centro, Canoas") no pedido, no papel e na rota, e tem a própria taxa. A lista de taxas mostra todas as cidades ou só uma. Tirar uma cidade, em **Mapa das entregas**, tira também os bairros dela, menos os que têm cliente cadastrado.
 
+**Taxa por quilometragem:** em **Taxa por km**, crie as faixas ("até 3 km, R$ 5,00") e marque os bairros que cobram assim. Os outros continuam com a taxa fixa.
+
+- A distância vai do restaurante até o endereço do cliente, **em linha reta**, arredondada para 0,1 km. Pelas ruas o caminho é maior.
+- A conta é feita no computador do restaurante, com o mapa do IBGE. O endereço do cliente não é enviado a nenhum serviço.
+- Se só o bairro for achado, vale a distância até o meio dele. Se nada for achado, vale a taxa do bairro. A venda nunca trava.
+- O valor cobrado fica gravado no pedido: mudar as faixas depois não muda pedidos antigos.
+- O filtro **Distância** da lista usa as mesmas faixas e mede até o meio de cada bairro. **Mudar vários** muda de uma vez os bairros que estão na lista.
+
 **Bairro pela rua:** ao digitar a rua no endereço do cliente, o bairro e a taxa são preenchidos. Serve escrever sem acento, abreviado, só um pedaço ou com uma letra errada. Se a rua passa por mais de um bairro, o número ajuda; se ainda houver dúvida, a tela mostra as opções em vez de escolher. O bairro que a pessoa escolheu não muda sozinho.
 
 Os nomes vêm do IBGE sem acento. O programa corrige as palavras mais comuns; as outras podem ser corrigidas no lápis. Mapa baixado antes da versão 0.6 precisa ser baixado de novo, e a própria tela oferece.

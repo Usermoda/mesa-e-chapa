@@ -42,7 +42,8 @@ for (const [tamanho, largura, altura] of [['grande', 1280, 860], ['pequena', 360
     await titulo(p, 'Conte sobre o restaurante'); await botao(p, 'Continuar').click(); await alerta(p, 'Escreva o nome');
     await p.getByLabel('Nome do restaurante').fill('Lancheria Exemplo');
     await p.getByLabel('Quantas mesas?').fill('0'); await botao(p, 'Continuar').click(); await alerta(p, 'de 1 a 300');
-    await p.getByLabel('Quantas mesas?').fill('8'); await p.getByRole('alert').waitFor({ state: 'detached' }); await passo(2, 'Conte sobre o restaurante'); await p.keyboard.press('Enter');
+    await p.getByLabel('Quantas mesas?').fill('8'); await botao(p, 'Continuar').click(); await alerta(p, 'Escreva a rua'); await p.getByLabel('Rua', { exact: true }).fill('Rua do Centro'); await botao(p, 'Continuar').click(); await alerta(p, 'Escreva o número');
+    await p.getByLabel('Número', { exact: true }).fill('10'); await p.getByLabel('Bairro', { exact: true }).fill('Centro'); await p.getByRole('alert').waitFor({ state: 'detached' }); await passo(2, 'Conte sobre o restaurante'); await p.keyboard.press('Enter');
 
     await titulo(p, 'Crie o acesso do Admin'); assert.equal(await p.getByLabel(/^Usuário/).inputValue(), 'admin'); await p.getByLabel(/^Usuário/).fill('Dona Exemplo');
     await senhas2(p, '1234', '1234'); await botao(p, 'Continuar').click(); await alerta(p, 'pelo menos 8');
@@ -77,7 +78,7 @@ for (const [tamanho, largura, altura] of [['grande', 1280, 860], ['pequena', 360
     await botao(p, 'Liberar os celulares').click(); await p.getByText('os celulares estão liberados').waitFor(); assert.equal(liberou, 1);
     assert.equal(envios, 1);
     const c = a.servidor.banco.config();
-    assert.deepEqual([c.nome_restaurante, c.qtd_mesas, c.impressora_caixa], ['Lancheria Exemplo', '8', 'Térmica Caixa']);
+    assert.deepEqual([c.nome_restaurante, c.qtd_mesas, c.impressora_caixa, c.origem_rua, c.origem_numero, c.origem_bairro], ['Lancheria Exemplo', '8', 'Térmica Caixa', 'Rua do Centro', '10', 'Centro']);
     assert.equal(a.servidor.banco.um('SELECT impressora FROM setores').impressora, 'rede:192.168.0.50');
     assert.ok(a.servidor.banco.um('SELECT COUNT(*) AS n FROM produtos').n > 0);
 
@@ -100,7 +101,7 @@ test('termos: só continua com o aceite, que fica gravado', async (t) => {
   await botao(p, 'Continuar').click(); await alerta(p, 'aceita os termos'); await medir(p, 'instalacao-termos', botao(p, 'Continuar'));
   assert.equal(await p.getByRole('link', { name: 'Ler os termos de uso' }).getAttribute('href'), '/termos.html');
   await p.getByLabel('Li e aceito os termos de uso').check(); await botao(p, 'Continuar').click();
-  await p.getByLabel('Nome do restaurante').fill('Lancheria Exemplo'); await p.getByLabel('Quantas mesas?').fill('5'); await botao(p, 'Continuar').click();
+  await p.getByLabel('Nome do restaurante').fill('Lancheria Exemplo'); await p.getByLabel('Quantas mesas?').fill('5'); await p.getByLabel('Rua', { exact: true }).fill('Rua do Centro'); await p.getByLabel('Número', { exact: true }).fill('10'); await p.getByLabel('Bairro', { exact: true }).fill('Centro'); await botao(p, 'Continuar').click();
   await senhas2(p, 'panela azul 11', 'panela azul 11'); await botao(p, 'Continuar').click();
   await titulo(p, 'Escolha as impressoras'); await botao(p, 'Continuar').click();
   await p.getByRole('button', { name: 'Cardápio vazio' }).click();

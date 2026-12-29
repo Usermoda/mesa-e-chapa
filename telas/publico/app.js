@@ -4,7 +4,7 @@
 // =====================================================================
 import { html, render, useState, useEffect, useRef, useCallback, sobreCor } from '/base.js';
 import { Icone } from '/icones.js';
-import { pedir, lerGuardado, guardar, Pagina, usePagina, contas, WhatsApp, Horarios } from '/publico/base.js';
+import { pedir, lerGuardado, guardar, Pagina, usePagina, contas, useTaxaKm, WhatsApp, Horarios } from '/publico/base.js';
 import { Cardapio, Produto } from '/publico/cardapio.js';
 import { Onde, Conferir } from '/publico/pedido.js';
 import { Acompanhar, MeusPedidos, Privacidade } from '/publico/acompanhar.js';
@@ -31,7 +31,7 @@ function Loja() {
     recarregar().catch(() => {});
     const hash = () => mudarTela(lerTela()), voltou = () => { if (document.visibilityState === 'visible' && Date.now() - busca.current > 60_000) recarregar().catch(() => {}); };
     let relogio; const recado = (e) => { clearTimeout(relogio); avisar({ ...e.detail, vez: Date.now() }); relogio = setTimeout(() => avisar(null), e.detail.erro ? 6000 : 3000); };
-    window.addEventListener('hashchange', hash); document.addEventListener('visibilitychange', voltou); window.addEventListener('recado', recado);
+    window.addEventListener('hashchange', hash); document.addEventListener('visibilitychange', voltou); window.addEventListener('recado', recado); hash(); // o endereço pode ter mudado antes de começarmos a escutar
     const cada = setInterval(voltou, 60_000); // o restaurante pode fechar ou acabar um produto com a página aberta
     return () => { clearInterval(cada); window.removeEventListener('hashchange', hash); document.removeEventListener('visibilitychange', voltou); window.removeEventListener('recado', recado); };
   }, []);
@@ -39,6 +39,7 @@ function Loja() {
   const marca = loja || lerGuardado('loja', null);
   useEffect(() => { if (!marca) return; const r = document.documentElement; r.style.setProperty('--cor', marca.cor); r.style.setProperty('--sobre-cor', sobreCor(marca.cor)); document.title = marca.nome; }, [marca?.cor, marca?.nome]);
 
+  const km = useTaxaKm(loja, dados.tipo === 'entrega' ? dados.enderecos[dados.atual] : null);
   const mudarSacola = (nova) => { porSacola(nova); guardar('sacola', nova); };
   const mudarDados = (novos) => { const d = { ...dados, ...novos }; porDados(d); guardar('dados', { ...d, ofertas: false }, d.lembrar); }; // "quero ofertas" vale só para este pedido: quem pediu para parar não volta sem marcar de novo
   const mudarPedidos = (l) => { porPedidos(l); guardar('pedidos', l); };
@@ -47,7 +48,7 @@ function Loja() {
   const pedacoAviso = aviso && html`<div key=${aviso.vez} class=${'recado' + (aviso.erro ? ' erro' : '')} role=${aviso.erro ? 'alert' : 'status'}>${aviso.texto}</div>`;
 
   let corpo;
-  if (loja) { const Tela = TELAS[tela[0]] || Cardapio; corpo = html`<${Tela} key=${tela.join('/')} numero=${tela[1]} linha=${tela[2]} conta=${contas(loja, sacola, dados)} />`; }
+  if (loja) { const Tela = TELAS[tela[0]] || Cardapio; corpo = html`<${Tela} key=${tela.join('/')} numero=${tela[1]} linha=${tela[2]} conta=${contas(loja, sacola, dados, km)} />`; }
   else if (fora) corpo = html`<${Desligado} aviso=${fora} />`;
   else corpo = html`<p class="centro">Abrindo o cardápio...</p>`;
   return html`<${Pagina.Provider} value=${pagina}><div class="loja">${corpo}</div>${pedacoAviso}<//>`;

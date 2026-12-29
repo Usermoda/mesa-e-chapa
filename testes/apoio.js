@@ -16,7 +16,7 @@ async function abrir({ papel = 'admin', largura = 1280, altura = 800, instalar =
     const c = r.headers.get('set-cookie'); if (c) cookie = c.split(';')[0]; const j = await r.json(); if (!r.ok) throw new Error(`${metodo} ${rota}: ${j.erro}`); return j; }; };
   const admin = await cliente();
   if (instalar) {
-    const { provisorias } = await admin('POST', '/instalar', { nome_restaurante: 'Lancheria Exemplo', qtd_mesas: 12, senha: SENHAS.admin, impressora_caixa: 'Térmica Caixa', impressora_cozinha: 'Térmica Cozinha', exemplo: true });
+    const { provisorias } = await admin('POST', '/instalar', { nome_restaurante: 'Lancheria Exemplo', qtd_mesas: 12, origem_rua: 'Rua do Centro', origem_numero: '10', senha: SENHAS.admin, impressora_caixa: 'Térmica Caixa', impressora_cozinha: 'Térmica Cozinha', exemplo: true });
     for (const [i, p] of provisorias.entries()) { const x = await cliente(); await x('POST', '/entrar', { usuario: p.usuario, senha: p.senha }); await x('POST', '/minha-senha', { senha: i ? SENHAS.garcom : SENHAS.atendente }); }
     if (papel === 'motoboy') { // é o usuário 4, com o mapa da cidade inventada já baixado
       const p = await admin('POST', '/usuarios', { nome: 'Motoboy', papel }), x = await cliente(); await x('POST', '/entrar', { usuario: p.usuario, senha: p.senha }); await x('POST', '/minha-senha', { senha: SENHAS.motoboy });

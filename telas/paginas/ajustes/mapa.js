@@ -22,20 +22,26 @@ export function EscolherCidade({ estado, pediu }) {
     ${cidades ? html`<${Acao} classe="largo" disabled=${!codigo} fazer=${baixar}><${Icone} nome="baixar" t="1.15" />Baixar o mapa desta cidade<//>` : html`<${Acao} classe="claro largo" fazer=${buscar}>Escolher a cidade<//>`}`;
 }
 
+// Rua, número e bairro do restaurante. O bairro vem sozinho pela rua, se o mapa já foi baixado.
+export function EnderecoRestaurante({ valor, mudar, temMapa }) {
+  const aMao = useRef(!!valor('origem_bairro')); // o bairro foi escrito pela pessoa: o programa não troca sozinho
+  const campo = (k) => ({ valor: valor(k), mudar: (v) => mudar(k, v) });
+  const doMapa = (o, sozinho) => { if (sozinho && aMao.current) return; if (!sozinho) { aMao.current = true; mudar('origem_rua', o.rua); } if (o || valor('origem_bairro')) mudar('origem_bairro', o?.bairro || ''); };
+  const igual = (o) => { const b = semAcento(valor('origem_bairro').trim()), x = semAcento(o.bairro); return b && (x === b || x.startsWith(b + ' ')); };
+  return html`<${Campo} nome="Rua" maxlength="120" autocomplete="off" ...${campo('origem_rua')} />
+    <div class="aj-dois"><${Campo} nome="Número" maxlength="20" autocomplete="off" ...${campo('origem_numero')} /><${Campo} nome="Bairro" maxlength="80" autocomplete="off" valor=${valor('origem_bairro')} mudar=${(v) => { aMao.current = !!v; mudar('origem_bairro', v); }} /></div>
+    ${temMapa && html`<${AcharBairro} rua=${valor('origem_rua')} numero=${valor('origem_numero')} soAqui semTaxa eEste=${igual} escolher=${doMapa} />`}`;
+}
+
 export function Mapa({ a }) {
   const { dados, erro, recarregar } = useDados('/mapa');
   const [tirando, tirar] = useState(null);
-  const aMao = useRef(!!a.valor('origem_bairro')); // o bairro foi escrito pela pessoa: o programa não troca sozinho
   if (!dados) return html`<${Espera} erro=${erro} />`;
-  const campo = (k) => ({ valor: a.valor(k), mudar: (v) => a.mudar(k, v) }), { mapas, principal } = dados;
-  const doMapa = (o, sozinho) => { if (sozinho && aMao.current) return; if (!sozinho) { aMao.current = true; a.mudar('origem_rua', o.rua); } if (o || a.valor('origem_bairro')) a.mudar('origem_bairro', o?.bairro || ''); };
-  const igual = (o) => { const b = semAcento(a.valor('origem_bairro').trim()), x = semAcento(o.bairro); return b && (x === b || x.startsWith(b + ' ')); };
+  const { mapas, principal } = dados;
 
   return html`<${Parte} a=${a} pe=${html`<${Salvar} a=${a} />`}><div class="aj-blocos">
-    <div class="cartao coluna"><h3>De onde o motoboy sai?</h3><p class="suave">É o endereço do restaurante. A rota começa aqui.</p>
-      <${Campo} nome="Rua" maxlength="120" autocomplete="off" ...${campo('origem_rua')} />
-      <div class="aj-dois"><${Campo} nome="Número" maxlength="20" autocomplete="off" ...${campo('origem_numero')} /><${Campo} nome="Bairro" maxlength="80" autocomplete="off" valor=${a.valor('origem_bairro')} mudar=${(v) => { aMao.current = !!v; a.mudar('origem_bairro', v); }} /></div>
-      ${mapas.length > 0 && html`<${AcharBairro} rua=${a.valor('origem_rua')} numero=${a.valor('origem_numero')} soAqui semTaxa eEste=${igual} escolher=${doMapa} />`}
+    <div class="cartao coluna"><h3>De onde o motoboy sai?</h3><p class="suave">É o endereço do restaurante. A rota e a taxa por quilometragem começam aqui.</p>
+      <${EnderecoRestaurante} valor=${a.valor} mudar=${a.mudar} temMapa=${mapas.length > 0} />
       ${mapas.length > 0 && a.cfg.origem_rua && !a.falta && html`<p class=${dados.restaurante ? 'linha forte' : 'aviso erro'} role="status">${dados.restaurante && html`<${Icone} nome="lugar" />`}${{ numero: 'Achamos o restaurante no mapa.', rua: 'Achamos a rua do restaurante. A posição é aproximada.', bairro: 'Achamos só o bairro. Confira a rua.' }[dados.restaurante] || 'Não achamos este endereço no mapa. Confira a rua, o bairro e a cidade.'}</p>`}</div>
     <div class="cartao coluna"><h3>Cidades onde você entrega</h3>
       ${!mapas.length && html`<p>Baixe uma vez, com internet. A primeira é a cidade do restaurante. Depois a rota é montada aqui mesmo, sem mandar o endereço do cliente para ninguém.</p>`}

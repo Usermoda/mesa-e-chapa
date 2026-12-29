@@ -218,7 +218,7 @@ test('Clientes: busca, corrige, mexe nos endereços, baixa os dados e apaga', as
   await a.campo('Procurar cliente').fill('inventada'); await a.botao('Pessoa Inventada', false).click();
   // Telefone de outra pessoa não passa, e o que foi digitado continua na tela
   await a.campo('Telefone com DDD').fill('51900000000'); await a.botao('Salvar').click(); await a.ver('Este telefone já é de outro cliente.');
-  assert.equal(await a.campo('Telefone com DDD').inputValue(), '51900000000');
+  assert.equal(await a.campo('Telefone com DDD').inputValue(), '(51) 90000-0000');
   await a.campo('Telefone com DDD').fill('+55 (51) 95555-6666'); await a.campo('Nome').fill('Pessoa Corrigida'); await a.botao('Salvar').click(); await a.ver('Cadastro salvo.');
   assert.equal((await a.admin('GET', '/clientes/' + outro.id)).telefone, '51955556666');
   await a.botao('Colocar outro endereço').click();
@@ -237,6 +237,27 @@ test('Clientes: busca, corrige, mexe nos endereços, baixa os dados e apaga', as
   await assert.rejects(a.admin('GET', '/clientes/' + outro.id), /não encontrado/); a.semErros();
 });
 
+test('Clientes: adiciona pela tela, com ou sem endereço, e não repete o telefone', async (t) => {
+  const a = await iniciar(t, { largura: 1366, altura: 700, papel: 'atendente' }, 'clientes'), p = a.pagina;
+  await a.semSobra(); await foto(a, 'clientes-adicionar');
+  // Só nome e telefone. O telefone procurado já vem escrito
+  await a.campo('Procurar cliente').fill('51933334444'); await a.ver('Ninguém encontrado'); await p.keyboard.press('Alt+N');
+  assert.match(await a.campo('Telefone com DDD').inputValue(), /93333/); await a.campo('Nome do cliente').fill('Pessoa Nova');
+  // Começou o endereço: precisa terminar
+  await a.campo('Número').fill('5'); await a.botao('Falta a rua').waitFor(); await a.campo('Número').fill('');
+  await a.semSobra(); await foto(a, 'clientes-novo'); await a.botao('Salvar cliente').click(); await a.ver('Cliente salvo.'); await a.ver('Nenhum endereço salvo.');
+  assert.equal(await a.campo('Procurar cliente').inputValue(), ''); await a.botao('Pessoa Nova', false).waitFor();
+  // O mesmo telefone abre o cadastro que já existe
+  await a.botao('Adicionar cliente').click(); await a.campo('Nome do cliente').fill('Outro Nome'); await a.campo('Telefone com DDD').last().fill('(51) 93333-4444'); await a.botao('Salvar cliente').click();
+  await a.ver('Este telefone já tem cadastro: Pessoa Nova. Confira a ficha.');
+  assert.equal((await a.admin('GET', '/clientes?q=Outro')).length, 0);
+  // No celular, com endereço
+  await p.setViewportSize({ width: 360, height: 600 }); await a.botao('Voltar para a lista').click(); await a.semSobra(); await foto(a, 'clientes-adicionar');
+  await a.botao('Adicionar cliente').click(); await a.campo('Nome do cliente').fill('Pessoa Completa'); await a.campo('Telefone com DDD').fill('51944445555');
+  await a.campo('Rua').fill('Rua Inventada'); await a.campo('Número').fill('10'); await a.botao('Escolha o bairro').waitFor(); await p.getByRole('combobox').selectOption({ index: 1 });
+  await a.semSobra(); await foto(a, 'clientes-novo'); await a.botao('Salvar cliente').click(); await p.locator('.clientes-ficha').getByText('Rua Inventada, 10').waitFor(); a.semErros();
+});
+
 test('Clientes: com pedido em andamento não apaga; atendente não vê os botões da LGPD', async (t) => {
   const a = await iniciar(t, { largura: 1366, altura: 700 }, 'clientes');
   await a.botao('Cliente Exemplo', false).click(); await a.botao('Apagar cadastro').click(); await a.botao('Apagar para sempre').click();
@@ -248,7 +269,7 @@ test('Clientes: com pedido em andamento não apaga; atendente não vê os botõe
 
 test('A página não rola em nenhum tamanho, nem com letra enorme', async (t) => {
   const a = await iniciar(t, {}, 'delivery');
-  a.servidor.vendas.receberExterno(externo);
+  a.servidor.vendas.receberExterno(externo); await a.pagina.evaluate(() => localStorage.setItem('avisar-pedidos', '0')); // o cartão de pedido novo tem o teste dele
   for (const [largura, altura, letra] of [[1366, 700, 'normal'], [911, 460, 'normal'], [390, 780, 'normal'], [360, 600, 'normal'], [1920, 1000, 'normal'], [1366, 700, 'enorme'], [360, 600, 'enorme']]) {
     const nome = (x) => x + (letra === 'enorme' ? '-enorme' : '');
     await a.pagina.setViewportSize({ width: largura, height: altura }); await a.admin('POST', '/ajustes', { letra }); await a.pagina.reload(); await a.pagina.locator('.casca').waitFor();

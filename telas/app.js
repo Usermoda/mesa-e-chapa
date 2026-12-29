@@ -4,7 +4,7 @@
 import { html, render, useApp, useState, useEffect, useRef, useCallback, App, api, pode, esquecer, PAPEIS, recado, useDados, Janela, Acao, sobreCor } from '/base.js';
 import { Icone } from '/icones.js';
 import { ligarAtalhos, lerAtalhos, JanelaAtalhos } from '/atalhos.js';
-import { useCampainha } from '/campainha.js';
+import { PedidoNovo } from '/pedido-novo.js';
 import { Convite } from '/convite.js';
 import { Instalacao } from '/paginas/instalacao.js';
 import { Entrar, CriarSenha } from '/paginas/entrar.js';
@@ -62,7 +62,7 @@ function Principal() {
     const saiu = () => mudarInicio((i) => i && { ...i, eu: null });
     const hash = () => mudarTela(location.hash.slice(1));
     let relogio; const mostrar = (e) => { clearTimeout(relogio); mudarAviso({ ...e.detail, vez: Date.now() }); relogio = setTimeout(() => mudarAviso(null), e.detail.erro ? 6000 : 3000); };
-    window.addEventListener('saiu', saiu); window.addEventListener('hashchange', hash); window.addEventListener('recado', mostrar);
+    window.addEventListener('saiu', saiu); window.addEventListener('hashchange', hash); window.addEventListener('recado', mostrar); hash(); // o endereço pode ter mudado antes de começarmos a escutar
     return () => { window.removeEventListener('saiu', saiu); window.removeEventListener('hashchange', hash); window.removeEventListener('recado', mostrar); };
   }, []);
 
@@ -128,7 +128,6 @@ function Casca({ tela, sair }) {
   // "Depois" esconde a faixa por 4 horas; o botão do menu continua lá
   useEffect(() => { if (!adiada) return; const r = setTimeout(() => adiar(''), 4 * 3600e3); return () => clearTimeout(r); }, [adiada]);
   const { dados: entregas } = useDados('/entregas'), { dados: contas } = useDados('/vendas/abertas');
-  useCampainha((entregas || []).filter((v) => v.entrega_status === 'novo').map((v) => v.id), config.online_som === '1');
   const menu = MENU.filter(([, , , papel, , ligado]) => pode(eu, papel) && (!ligado || config[ligado] === '1'));
   const atual = menu.find(([id]) => id === (tela.startsWith('levar-') ? 'entregas' : tela.split('/')[0])) || menu[0], Tela = atual[4];
   // Bolinha amarela: quantas coisas esperam alguém naquela tela
@@ -146,6 +145,7 @@ function Casca({ tela, sair }) {
         <button type="button" class="so-teclado" data-tecla="Alt+H" onClick=${() => verAtalhos(lerAtalhos())}><${Icone} nome="teclado" />Atalhos</button>
         <button type="button" onClick=${sairAgora} aria-label=${`Sair. Você é ${eu.nome}, ${PAPEIS[eu.papel]}`}><${Icone} nome="sair" /><span>Sair<small>${eu.nome}</small></span></button></div></aside>
     <main class="palco"><${Tela} key=${atual[0]} /></main>
+    <${PedidoNovo} entregas=${entregas} tela=${atual[0]} />
     ${atalhos && html`<${JanelaAtalhos} lista=${atalhos} fechar=${() => verAtalhos(null)} />`}
     ${mais && html`<${Janela} titulo="Mais telas" fechar=${() => abrirMais(false)}>
       ${resto.map(([id, nome, icone]) => html`<button key=${id} type="button" class="escolha linha" style="min-height:3.2rem" aria-current=${id === atual[0] ? 'page' : undefined} onClick=${() => { ir(id); abrirMais(false); }}><${Icone} nome=${icone} />${nome}</button>`)}

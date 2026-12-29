@@ -16,8 +16,10 @@ export function Acompanhar({ numero: codigo }) {
     if (acabou) return;
     let vivo = true;
     const ver = async () => { if (document.visibilityState !== 'visible') return; try { const x = await pedir('/pedidos/' + codigo); if (vivo) { mudar(x); porErro(''); } } catch (e) { if (vivo) porErro(e.message); } };
-    ver(); const cada = setInterval(ver, 8000); document.addEventListener('visibilitychange', ver);
-    return () => { vivo = false; clearInterval(cada); document.removeEventListener('visibilitychange', ver); };
+    ver(); const cada = setInterval(ver, 8000);
+    // Voltou para a página ou a internet voltou: pergunta na hora
+    const volta = [[document, 'visibilitychange'], [window, 'pageshow'], [window, 'online']]; volta.forEach(([o, e]) => o.addEventListener(e, ver));
+    return () => { vivo = false; clearInterval(cada); volta.forEach(([o, e]) => o.removeEventListener(e, ver)); };
   }, [codigo, acabou]);
   useEffect(() => { if (acabou && pedidos.some((x) => x.codigo === codigo && x.andando)) mudarPedidos(pedidos.map((x) => (x.codigo === codigo ? { ...x, andando: false } : x))); }, [acabou]);
 
@@ -33,7 +35,7 @@ export function Acompanhar({ numero: codigo }) {
       <div class="cartao coluna" style="gap:.4rem">${p.itens.map((i, k) => html`<${Linha} key=${k} nome=${`${i.qtd} ${i.nome}${i.detalhes ? `, ${i.detalhes}` : ''}`} valor=${i.valor} />`)}
         ${p.taxa > 0 && html`<${Linha} nome="Entrega" valor=${p.taxa} />`}${p.desconto > 0 && html`<${Linha} nome="Desconto" valor=${'- ' + reais(p.desconto)} />`}
         ${p.cupom?.desconto > 0 && html`<${Linha} nome=${p.cupom.nome} valor=${'- ' + reais(p.cupom.desconto)} />`}
-        <${Linha} nome="Total" valor=${p.total} classe="forte loja-soma" /><span class="suave">${p.falta ? `Pagar ${retirada ? 'ao buscar' : 'na entrega'}: ${p.pagamento}${p.troco_para ? `, troco para ${reais(p.troco_para).replace(' ', '\u00a0')}` : ''}` : 'Já está pago'}</span></div></div>
+        <${Linha} nome="Total" valor=${p.total} classe="forte loja-soma" /><span class="suave">${p.falta && p.etapa === 'entregue' ? `Pagamento: ${p.pagamento}` : p.falta ? `Pagar ${retirada ? 'ao buscar' : 'na entrega'}: ${p.pagamento}${p.troco_para ? `, troco para ${reais(p.troco_para).replace(' ', '\u00a0')}` : ''}` : 'Já está pago'}</span></div></div>
     <div class="tela-pe coluna" style="gap:.5rem"><${WhatsApp} />${p.etapa === 'novo' && html`<button type="button" class="botao perigo largo" onClick=${() => perguntar(true)}>Cancelar o pedido</button>`}</div>
     ${pergunta && html`<${Confirmar} titulo="Cancelar o pedido?" texto="O restaurante ainda não aceitou, então não há nada para pagar." botao="Cancelar o pedido" fechar=${() => perguntar(false)} fazer=${desistir} />`}</div>`;
 }
@@ -60,7 +62,7 @@ export function Privacidade() {
     <p><b>${loja.nome}</b> é o responsável pelos seus dados neste cardápio.</p>
     <h2>O que guardamos</h2><p>Nome, celular, endereço e os pedidos que você fez. Servem para preparar, entregar e falar com você sobre o pedido.${loja.cupons ? ' Também contamos os seus pedidos para dar prêmios e descontos.' : ''}</p>
     <h2>Ofertas</h2><p>Só mandamos ofertas pelo WhatsApp se você marcou que quer receber. Para parar, é só responder NÃO ou pedir ao restaurante.</p>
-    <h2>Onde ficam</h2><p>No computador do restaurante e, se você quiser, neste celular. Entre os dois, os dados passam protegidos pela rede da empresa Cloudflare. O entregador vê o necessário para chegar até você.</p>
+    <h2>Onde ficam</h2><p>No computador do restaurante e, se você quiser, neste celular. ${location.protocol === 'https:' ? 'Entre os dois, os dados passam protegidos pela rede da empresa Cloudflare.' : 'Agora você está no Wi-Fi do restaurante: os dados vão direto para o computador dele, sem passar pela internet e sem a proteção extra (o cadeado) do endereço da internet.'} O entregador vê o necessário para chegar até você.</p>
     <h2>Neste celular</h2><p>Guardamos um código (cookie) que só serve para reconhecer os seus pedidos. Ele vale por até 1 ano. Não há propaganda nem rastreio de outros sites.</p>
     <h2>Seus direitos</h2><p>Você pode ver, corrigir ou apagar seus dados. Em <a href="#meus">Meus pedidos</a> há o botão para apagar. Para o resto, fale com o restaurante. Os valores das vendas continuam guardados, sem o seu nome, porque a lei exige.</p></div>
     <div class="tela-pe"><${WhatsApp} /></div></div>`;

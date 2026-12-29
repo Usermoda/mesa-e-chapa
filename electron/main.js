@@ -6,7 +6,7 @@
 //   3. entrega ao servidor o que só o Windows sabe fazer: imprimir, guardar
 //      senhas, escolher pasta, liberar a rede e atualizar.
 // =====================================================================
-const { app, BrowserWindow, Menu, Tray, dialog, nativeImage, powerMonitor, powerSaveBlocker, safeStorage, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, Notification, Tray, dialog, nativeImage, powerMonitor, powerSaveBlocker, safeStorage, session, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { criarServidor } = require('../servidor/servidor');
@@ -57,6 +57,7 @@ async function ligarServidor() {
     procurarAtualizacao: () => atualizacao.procurar(),
     instalarAtualizacao: instalarSemPerguntar,
     reiniciar: religar,
+    pedidoNovo: avisarPedido,
   } });
   servidor.impressao.definirImpressora(criarImpressora(() => janela));
   await servidor.ouvir();
@@ -96,7 +97,7 @@ function protegerSessao() {
 
 function criarJanela() {
   janela = new BrowserWindow({ width: 1280, height: 800, minWidth: 360, minHeight: 560, show: false, title: NOME, icon: ICONE, backgroundColor: '#F6F4EE',
-    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, autoplayPolicy: 'no-user-gesture-required' } }); // a tela é tratada como um site comum. "autoplay": o som de pedido novo toca sem ninguém tocar na tela antes
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: false } }); // minimizado, o som continua no ritmo certo; a tela é tratada como um site comum. "autoplay": o som de pedido novo toca sem ninguém tocar na tela antes
   const paginas = janela.webContents;
   // A janela só mostra o nosso programa: nada de abrir outros sites
   const soNosso = (evento) => { if (new URL(evento.url).origin !== ENDERECO) evento.preventDefault(); };
@@ -104,7 +105,7 @@ function criarJanela() {
   paginas.on('will-redirect', soNosso);
   paginas.on('will-attach-webview', (evento) => evento.preventDefault());
   // Só a conversa do WhatsApp com um cliente sai daqui, e abre no navegador do Windows
-  paginas.setWindowOpenHandler(({ url }) => { if (/^https:\/\/wa\.me\/\d{10,15}(\?text=|$)/.test(url)) shell.openExternal(url).catch(() => {}); return { action: 'deny' }; });
+  paginas.setWindowOpenHandler(({ url }) => { if (/^https:\/\/wa\.me\/(\d{10,15}(\?text=|$)|\?text=)/.test(url)) shell.openExternal(url).catch(() => {}); return { action: 'deny' }; });
   paginas.on('render-process-gone', () => { if (!saindo) janela.reload(); }); // se a tela travar, abre de novo
   if (!app.isPackaged) paginas.on('before-input-event', (_, tecla) => { if (tecla.type === 'keyDown' && tecla.key === 'F12') paginas.toggleDevTools(); });
 
@@ -112,6 +113,18 @@ function criarJanela() {
   // Fechar no X só minimiza: os celulares dependem deste programa ligado
   janela.on('close', (evento) => { if (!saindo) { evento.preventDefault(); janela.minimize(); } });
   janela.on('session-end', () => { saindo = true; if (servidor) desligar(); }); // o Windows está desligando
+}
+
+// Chegou pedido e o programa está minimizado ou atrás de outra janela: aviso do Windows e ícone piscando.
+// O som sai da tela (telas/campainha.js). Clicar no aviso abre o programa, que mostra o pedido.
+let avisoPedido = null;
+function avisarPedido(texto) {
+  if (!janela || janela.isFocused()) return;
+  janela.flashFrame(true); janela.once('focus', () => janela.flashFrame(false));
+  if (!Notification.isSupported()) return;
+  avisoPedido?.close();
+  avisoPedido = new Notification({ title: 'Pedido novo', body: texto, icon: ICONE, silent: true });
+  avisoPedido.on('click', mostrar); avisoPedido.show();
 }
 
 function mostrar() {

@@ -64,6 +64,7 @@ function usuarioLivre(nome, ocupado) {
 const DAQUI = ['127.0.0.1', '::1', '::ffff:127.0.0.1'];
 const dominio = (host) => { const h = String(host || '').replace(/:\d+$/, ''); return h.includes('.') && /[a-z]/i.test(h) && !/\.(local|lan|home|localhost)$/i.test(h) && !h.startsWith('['); };
 const daInternet = (req) => ['cf-connecting-ip', 'cf-ray', 'x-forwarded-for', 'forwarded'].some((k) => req.headers[k]) || dominio(req.headers.host);
+const nesteComputador = (req) => DAQUI.includes(req.socket.remoteAddress); // o túnel também chega por aqui
 const local = (req) => DAQUI.includes(req.socket.remoteAddress) && /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host || '') && !daInternet(req);
 
 // "https://Pedidos.MinhaLoja.com.br/" vira "https://pedidos.minhaloja.com.br"
@@ -113,4 +114,4 @@ function criarFila(maximo = 20) {
   };
 }
 
-module.exports = { hashSenha, conferirSenha, regraSenha, senhaProvisoria, paraUsuario, regraUsuario, usuarioLivre, daInternet, local, enderecoOnline, criarLimite, criarFila };
+module.exports = { hashSenha, conferirSenha, regraSenha, senhaProvisoria, paraUsuario, regraUsuario, usuarioLivre, daInternet, nesteComputador, local, enderecoOnline, criarLimite, criarFila };

@@ -23,7 +23,10 @@ test.before(async () => {
 });
 test.after(() => tela?.kill());
 
-const portaLivre = () => new Promise((ok) => { const s = net.createServer().listen(0, () => { const { port } = s.address(); s.close(() => ok(port)); }); });
+// O programa usa a porta e a seguinte (cardápio online). Sorteamos o par numa faixa baixa, longe das portas que o
+// sistema distribui sozinho: no Windows, a seguinte ia para o depurador do próprio Electron.
+const livre = (porta) => new Promise((ok) => { const s = net.createServer().once('error', () => ok(false)).listen(porta, '0.0.0.0', () => s.close(() => ok(true))); });
+const portaLivre = async () => { for (;;) { const p = 20000 + Math.floor(Math.random() * 10000); if (await livre(p) && await livre(p + 1)) return p; } };
 const argumentos = (dados) => [RAIZ, `--user-data-dir=${dados}`, ...(windows ? [] : ['--no-sandbox'])];
 const pastaNova = (t) => { const p = fs.mkdtempSync(path.join(os.tmpdir(), 'mesa-')); t.after(() => { try { fs.rmSync(p, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch { /* sobra só uma pasta temporária */ } }); return p; };
 
@@ -55,7 +58,7 @@ test('abre, protege a janela, responde e avisa quando a impressora não existe',
     cookie = r.headers.get('set-cookie')?.split(';')[0] || cookie;
     return r.json();
   };
-  await api('POST', '/instalar', { nome_restaurante: 'Lancheria Exemplo', qtd_mesas: 5, senha: 'panela azul 11', impressora_caixa: 'Não Existe', impressora_cozinha: 'Não Existe', exemplo: true });
+  await api('POST', '/instalar', { nome_restaurante: 'Lancheria Exemplo', qtd_mesas: 5, origem_rua: 'Rua do Centro', origem_numero: '10', senha: 'panela azul 11', impressora_caixa: 'Não Existe', impressora_cozinha: 'Não Existe', exemplo: true });
   await api('POST', '/impressoes/teste', { impressora: 'Não Existe', largura: 80 });
   let papel;
   for (let i = 0; i < 50 && (!papel || papel.status === 'pendente'); i++) { await new Promise((ok) => setTimeout(ok, 200)); papel = (await api('GET', '/impressoes')).lista[0]; }
@@ -74,6 +77,18 @@ test('abre, protege a janela, responde e avisa quando a impressora não existe',
   });
   assert.deepEqual(depois, { perguntou: false, minimizou: true, janelas: true });
   assert.equal((await fetch(url + '/api/inicio')).status, 200);
+
+  // Minimizado, um pedido do cardápio online toca o som de verdade, sem ninguém clicar antes, e pede a atenção no Windows
+  const semana = JSON.stringify(Array.from({ length: 7 }, () => [['00:00', '00:00']])); await api('POST', '/ajustes', { online_horarios: semana, online_ligado: '1' });
+  await pagina.context().addCookies([{ name: cookie.split('=')[0], value: cookie.split('=').slice(1).join('='), url }]); await pagina.goto(url);
+  await pagina.getByRole('button', { name: /Entregas/ }).first().waitFor();
+  assert.equal(await pagina.evaluate(async () => { window.toques = 0; window.addEventListener('campainha', () => window.toques++); return (await import('/campainha.js')).tocar(); }), true);
+  await programa.evaluate(({ BrowserWindow }) => { const j = BrowserWindow.getAllWindows()[0]; globalThis.piscou = 0; j.isFocused = () => false; const piscar = j.flashFrame.bind(j); j.flashFrame = (sim) => { if (sim) globalThis.piscou++; piscar(sim); }; j.minimize(); });
+  const cliente = `http://localhost:${porta + 1}/api`, loja = await (await fetch(cliente + '/loja')).json(), lanche = loja.produtos.find((x) => x.nome === 'X-Burger');
+  const pediu = await fetch(cliente + '/pedidos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chave: 'teste-programa-1', tipo: 'retirada', nome: 'Cliente Exemplo', telefone: '(51) 90000-0000', forma_id: loja.formas[0].id, troco_para: 0, recado: '', itens: [{ produto_id: lanche.id, qtd: 1, opcoes: [], obs: '' }], total: lanche.preco }) });
+  assert.equal(pediu.status, 200, await pediu.text());
+  await pagina.getByRole('alert', { name: 'Pedido novo' }).waitFor(); await pagina.waitForFunction(() => window.toques >= 3, null, { timeout: 15000 }); // o primeiro foi o teste; depois repete a cada 6 segundos
+  assert.equal(await programa.evaluate(() => globalThis.piscou), 1);
 
   // Quando o Windows desliga o programa, o servidor fecha direito
   const terminou = new Promise((ok) => programa.process().once('exit', ok));
@@ -106,6 +121,6 @@ test('Windows: gaveta com impressora inexistente falha com o motivo', { skip: !w
 
 test('regra do firewall: só a nossa porta, só rede privada, e nada além de números', () => {
   const { comandoRegra } = require('../electron/firewall');
-  assert.match(comandoRegra(8090), /-Protocol TCP -LocalPort 8090 -Profile Private$/);
+  assert.match(comandoRegra(8090), /-Protocol TCP -LocalPort 8090,8091 -Profile Private$/);
   for (const ruim of ['8090', '8090; calc', 0, 70_000, NaN]) assert.throws(() => comandoRegra(ruim), /Porta inválida/);
 });

@@ -143,7 +143,7 @@ test('caixa fechado: abre pelo topo ou na hora de receber; CPF errado avisa e n�
   await botao(p, 'Receber').click(); await janela(p).getByText('O caixa está fechado').waitFor();
   await janela(p).getByLabel(/Quanto dinheiro tem/).fill('100'); await janela(p).getByRole('button', { name: 'Abrir o caixa' }).click();
   await botao(p, 'Pix').click(); await p.getByLabel(/CPF na nota/).fill('111.111.111-11'); await botao(p, 'Receber R$ 36,00').click();
-  await janela(p).getByText('CPF inválido.').waitFor(); assert.equal((await abertas(a)).find((v) => v.mesa === 7).pago, 0);
+  await janela(p).getByText('CPF inválido.').first().waitFor(); assert.equal((await abertas(a)).find((v) => v.mesa === 7).pago, 0);
   await p.getByLabel(/CPF na nota/).fill('529.982.247-25'); await botao(p, 'Receber R$ 36,00').click(); await p.getByText('Pagamento recebido!').waitFor();
 }));
 

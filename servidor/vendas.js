@@ -2,10 +2,11 @@
 // REGRAS DE VENDA: mesa, balcão, entrega, retirada, caixa e pagamento.
 // O preço SEMPRE vem do banco. A tela só diz "qual produto e quantos".
 // =====================================================================
+const Formatos = require('../telas/formatos.js');
 const { agora } = require('./banco');
 const { exigir, texto, inteiro, comCidade, chave: validarChave } = require('./util');
 
-function criarVendas(banco, impressao, fiscal, estoque, fidelidade) {
+function criarVendas(banco, impressao, fiscal, estoque, fidelidade, taxas) {
   const { um, todos, executar, transacao } = banco;
   const anotar = (eu, acao, detalhe = '') => executar('INSERT INTO registro (em, funcionario_id, acao, detalhe) VALUES (?,?,?,?)', agora(), eu.id, acao, detalhe);
   const ligado = (chave, nome) => exigir(banco.config()[chave] === '1', `${nome} está desligado em Ajustes.`);
@@ -108,10 +109,11 @@ function criarVendas(banco, impressao, fiscal, estoque, fidelidade) {
         exigir(cliente, 'Cliente não encontrado.');
       }
       if (dados.tipo === 'entrega') {
-        const e = online ? online.endereco : um(`SELECT e.*, b.nome AS bairro, b.cidade, b.taxa FROM enderecos e JOIN bairros b ON b.id = e.bairro_id
+        const e = online ? online.endereco : um(`SELECT e.*, b.nome AS bairro, b.cidade, b.taxa, b.por_km FROM enderecos e JOIN bairros b ON b.id = e.bairro_id
           WHERE e.id = ? AND e.cliente_id = ? AND e.ativo = 1`, inteiro(dados.endereco_id, 'endereço', 1), cliente.id);
         exigir(e, 'Escolha o endereço da entrega.');
-        bairro = comCidade(e.bairro, e.cidade); cidade = e.cidade; taxa = e.taxa;
+        bairro = comCidade(e.bairro, e.cidade); cidade = e.cidade;
+        taxa = online ? e.taxa : taxas.calcular(e, { ...e, nome: e.bairro }).taxa;
         endereco = enderecoTexto({ ...e, bairro });
       }
       const id = executar(`INSERT INTO vendas (chave, tipo, cliente_id, endereco, bairro, cidade, taxa_entrega, entrega_status, pagamento_previsto, troco_para, funcionario_id, aberta_em, origem, cliente_nome, cliente_telefone)
@@ -170,9 +172,7 @@ function criarVendas(banco, impressao, fiscal, estoque, fidelidade) {
 
   // CPF para a nota: confere os dois números finais
   function cpf(v) {
-    const n = String(v).replace(/\D/g, '');
-    const digito = (t) => { const s = [...n.slice(0, t)].reduce((a, d, i) => a + d * (t + 1 - i), 0) * 10 % 11; return s === 10 ? 0 : s; };
-    exigir(n.length === 11 && !/^(\d)\1+$/.test(n) && digito(9) === Number(n[9]) && digito(10) === Number(n[10]), 'CPF inválido.');
+    const n = Formatos.limpar('cpf', v); exigir(n && !Formatos.problema('cpf', n), 'CPF inválido.');
     return n;
   }
 

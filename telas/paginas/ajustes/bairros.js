@@ -3,17 +3,22 @@ import { html, useState, useEffect, useRef, useDados, api, reais, centavos, para
 import { Icone } from '/icones.js';
 import { Ficha, Parte, Novo } from '/paginas/ajustes/comum.js';
 import { EscolherCidade, Baixando } from '/paginas/ajustes/mapa.js';
+import { OndeFica, FaixasKm, MudarVarios, ComoCobrar, lerFaixas, taxaDoKm, kmTexto, resumoFaixas } from '/paginas/ajustes/km.js';
 
 const ESTILO = `
 .bairro { display: flex; align-items: center; gap: .7rem; padding: .55rem .8rem; } .bairro > .cresce { min-width: 0; overflow-wrap: anywhere; line-height: 1.25; }
 .bairro input { width: 5.6rem; min-height: 2.9rem; text-align: right; font: inherit; color: inherit; background: #FFF; border: 1.5px solid var(--campo); border-radius: 10px; padding: 0 .6rem; } .bairro.mudou { border-color: var(--cor); box-shadow: inset 0 0 0 1px var(--cor); } .bairro.errado input { border-color: var(--vermelho); }
-.bairro-filtros { display: flex; gap: .7rem; align-items: flex-end; flex-wrap: wrap; width: 100%; } .bairro-filtros > .campo { flex: 1 1 14rem; } .bairro-filtros > .abas { flex: 0 1 auto; }
+.bairro-filtros { display: flex; gap: .7rem; align-items: flex-end; flex-wrap: wrap; width: 100%; } .bairro-filtros > .campo { flex: 1 1 9rem; } .bairro-filtros > .abas { flex: 0 1 auto; }
 .bairro-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 23rem), 1fr)); gap: .55rem; align-content: start; }
 .bairro-escolha { display: flex; gap: .7rem; align-items: center; min-height: 2.8rem; padding: .2rem .3rem; cursor: pointer; } .bairro-escolha input { width: 1.4rem; height: 1.4rem; accent-color: var(--cor); flex: none; }
+/* Taxa por quilometragem */
+.bairro-km { text-align: right; line-height: 1.2; flex: none; max-width: 8.5rem; } .bairro-km small { display: block; color: var(--suave); }
+.km-dois { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: .6rem; } .km-dois .escolha { text-align: left; font-weight: 450; padding: .6rem .8rem; } .km-dois small { color: var(--suave); font-size: .92rem; }
+.km-faixa { display: flex; gap: .6rem; align-items: flex-end; } .km-faixa .campo { flex: 1 1 0; min-width: 0; }
 .bairro-lugar { background: none; border: 0; padding: .2rem 0; font: inherit; font-size: .92rem; color: var(--suave); text-align: left; text-decoration: underline; cursor: pointer; min-height: 1.8rem; }
-@media (max-width: 640px) { .bairro-botoes { width: 100%; flex-wrap: nowrap; gap: .5rem; } .bairro-botoes .botao { flex: 1 1 auto; padding: .4rem .5rem; } .bairro-botoes .icone { display: none; } .bairro-filtros { gap: .4rem; } .bairro-filtros > .campo { flex: 1 1 40%; min-width: 0; } .bairro-filtros > .abas { flex: 1 1 100%; } }`;
+@media (max-width: 640px) { .bairro-botoes { width: 100%; flex-wrap: nowrap; gap: .5rem; } .bairro-botoes .botao { flex: 1 1 auto; padding: .4rem .5rem; } .bairro-botoes .icone { display: none; } .bairro-filtros { gap: .4rem; } .bairro-filtros > .campo { flex: 1 1 40%; min-width: 0; } .bairro-filtros > .abas { flex: 1 1 11rem; } .bairro-filtros > .abas button { padding: .3rem .4rem; } .bairro-filtros > .botao { padding: .3rem .6rem; } }`;
 
-const detalhe = (m) => [m.km !== null && `${String(m.km).replace('.', ',')} km`, m.ruas === 1 ? '1 rua' : `${m.ruas} ruas`].filter(Boolean).join(', ');
+const detalhe = (m) => [m.km !== null && kmTexto(m.km), m.ruas === 1 ? '1 rua' : `${m.ruas} ruas`].filter(Boolean).join(', ');
 
 const doRestaurante = (dados) => dados?.principal || 'Cidade do restaurante';
 
@@ -21,9 +26,10 @@ export function Bairros({ a }) {
   const { dados: mapa, recarregar } = useDados('/mapa/bairros'), principal = mapa?.principal || '';
   const [aberto, abrir] = useState(null), item = aberto === 'novo' ? null : aberto;
   const [trazendo, trazer] = useState(false), [vendo, ver] = useState(null);
-  const [busca, buscar] = useState(''), [porPerto, ordenar] = useState(false), [filtro, filtrar] = useState('todas');
+  const [busca, buscar] = useState(''), [porPerto, ordenar] = useState(false), [filtro, filtrar] = useState('todas'), [distancia, filtrarKm] = useState('');
+  const [janela, abrirJanela] = useState(''); // 'onde' | 'faixas' | 'varios' | 'varios-km'
   const [taxas, mudarTaxas] = useState({}); // o que foi digitado e ainda não foi salvo: { id do bairro: '8,00' }
-  const todos = a.dados.bairros, doMapa = (id) => mapa?.bairros.find((m) => m.id === id);
+  const todos = a.dados.bairros, doMapa = (id) => mapa?.bairros.find((m) => m.id === id), kmDe = (b) => mapa?.km[b.id] ?? null; // km até o meio do bairro
   // No cadastro, cidade vazia = a do restaurante. O filtro só aparece quando há mais de uma
   const outras = [...new Set([...todos.map((b) => b.cidade), ...(mapa?.mapas || []).map((m) => m.rotulo).filter((r) => r !== principal)])].filter(Boolean).sort((x, y) => x.localeCompare(y, 'pt-BR'));
   const cidade = filtro !== 'todas' && (filtro === '' || outras.includes(filtro)) ? filtro : 'todas', quantos = (c) => todos.filter((b) => b.cidade === c).length;
@@ -33,40 +39,57 @@ export function Bairros({ a }) {
   const { dados: todasRuas } = useDados(textoRua ? '/mapa/ruas?q=' + encodeURIComponent(textoRua) : null);
   const ruas = todasRuas?.filter((r) => cidade === 'todas' || r.cidade === (cidade || principal)).slice(0, 80);
 
-  const lista = todos.filter((b) => (cidade === 'todas' || b.cidade === cidade) && semAcento(b.nome).includes(semAcento(busca.trim())))
-    .sort((x, y) => (porPerto ? (doMapa(x.id)?.km ?? 1e6) - (doMapa(y.id)?.km ?? 1e6) : 0) || x.nome.localeCompare(y.nome, 'pt-BR') || x.cidade.localeCompare(y.cidade));
+  // Filtro de distância: os cortes são as faixas da taxa por km ou, sem elas, de 2 em 2 km
+  const regra = lerFaixas(a.cfg), cortes = regra ? regra.faixas.map(([km]) => km) : [2, 4, 6, 8, 10];
+  const noKm = (b) => { if (!distancia || !temDistancia) return true; const km = kmDe(b); if (distancia === 'sem') return km === null; const [de, ate] = distancia.split('-').map(Number); return km !== null && (km > de || de === 0) && km <= (ate || 1e6); };
+  const temDistancia = todos.some((b) => kmDe(b) !== null);
+  const distancias = [['', 'Todas'], ...cortes.map((km, i) => [`${cortes[i - 1] || 0}-${km}`, i ? `De ${cortes[i - 1].toString().replace('.', ',')} a ${kmTexto(km)}` : `Até ${kmTexto(km)}`]), [`${cortes.at(-1)}-0`, `Mais de ${kmTexto(cortes.at(-1))}`], ...(todos.some((b) => kmDe(b) === null) ? [['sem', 'Sem distância no mapa']] : [])];
+
+  const lista = todos.filter((b) => noKm(b) && (cidade === 'todas' || b.cidade === cidade) && semAcento(b.nome).includes(semAcento(busca.trim())))
+    .sort((x, y) => (porPerto ? (kmDe(x) ?? 1e6) - (kmDe(y) ?? 1e6) : 0) || x.nome.localeCompare(y.nome, 'pt-BR') || x.cidade.localeCompare(y.cidade));
   const mudadas = todos.filter((b) => taxas[b.id] !== undefined && centavos(taxas[b.id]) !== b.taxa), errada = mudadas.some((b) => centavos(taxas[b.id]) === null);
   const salvar = async () => {
     await api('/bairros/taxas', { taxas: mudadas.map((b) => ({ id: b.id, taxa: centavos(taxas[b.id]) })) });
     await a.recarregar(); mudarTaxas({}); recado(mudadas.length === 1 ? 'Taxa salva' : `${mudadas.length} taxas salvas`);
   };
   const pronto = async () => { await a.recarregar(); await recarregar(); };
-  const temDistancia = mapa?.bairros.some((m) => m.id && m.km !== null);
-  const deRua = (r) => { const m = mapa?.bairros.find((x) => x.chave === r.chave && x.cidade === r.cidade), b = todos.find((x) => x.id === m?.id); return b ? reais(b.taxa) : 'sem taxa'; };
+  const deRua = (r) => { const m = mapa?.bairros.find((x) => x.chave === r.chave && x.cidade === r.cidade), b = todos.find((x) => x.id === m?.id); return b ? (b.por_km ? 'por km' : reais(b.taxa)) : 'sem taxa'; };
+  // Para cobrar por km é preciso saber de onde medir. Sem o endereço do restaurante no mapa, ele vem antes
+  const seiOnde = ['numero', 'rua'].includes(mapa?.restaurante), abrirKm = () => abrirJanela(!mapa?.mapas.length ? 'sem-mapa' : seiOnde ? 'faixas' : 'onde');
   const nomeCidade = (c) => c || doRestaurante(mapa);
 
-  return html`<${Parte} a=${{ ...a, recarregar: pronto }} botao=${html`<div class="linha bairro-botoes"><button type="button" class="botao claro" onClick=${() => trazer(true)}><${Icone} nome="baixar" t="1.1" />Trazer da cidade</button><${Novo} abrir=${() => abrir('novo')}>Novo bairro<//></div>`}
+  return html`<${Parte} a=${{ ...a, recarregar: pronto }} botao=${html`<div class="linha bairro-botoes"><button type="button" class="botao claro" onClick=${() => trazer(true)}><${Icone} nome="baixar" t="1.1" />Trazer da cidade</button><button type="button" class="botao claro" onClick=${abrirKm}><${Icone} nome="lugar" t="1.1" />Taxa por km</button><${Novo} abrir=${() => abrir('novo')}>Novo bairro<//></div>`}
     barra=${todos.length > 0 && html`<div class="bairro-filtros"><${Campo} nome="Procurar bairro ou rua" type="search" valor=${busca} mudar=${buscar} />
       ${outras.length > 0 && html`<${Lista} nome="Cidade" valor=${cidade} mudar=${filtrar} opcoes=${[['todas', `Todas (${todos.length})`], ['', `${nomeCidade('')} (${quantos('')})`], ...outras.map((c) => [c, `${c} (${quantos(c)})`])]} />`}
-      ${temDistancia && html`<div class="abas" role="group" aria-label="Ordem"><button type="button" aria-pressed=${!porPerto} onClick=${() => ordenar(false)}>De A a Z</button><button type="button" aria-pressed=${porPerto} onClick=${() => ordenar(true)}>Mais perto</button></div>`}</div>`}
+      ${temDistancia && html`<${Lista} nome="Distância" valor=${distancia} mudar=${filtrarKm} opcoes=${distancias} />`}
+      ${temDistancia && html`<div class="abas" role="group" aria-label="Ordem"><button type="button" aria-pressed=${!porPerto} onClick=${() => ordenar(false)}>De A a Z</button><button type="button" aria-pressed=${porPerto} onClick=${() => ordenar(true)}>Mais perto</button></div>`}
+      ${lista.length > 1 && html`<button type="button" class="botao claro" onClick=${() => abrirJanela('varios')}>Mudar vários (${lista.length})</button>`}</div>`}
     pe=${mudadas.length > 0 && html`<div class="aj-pe"><${Acao} classe="grande" disabled=${errada} fazer=${salvar}>${errada ? 'Confira os valores' : mudadas.length === 1 ? 'Salvar 1 taxa' : `Salvar ${mudadas.length} taxas`}<//></div>`}>
     <style>${ESTILO}</style>
     ${!todos.length && html`<div class="vazio"><${Icone} nome="bairro" t="3" /><p>Nenhum bairro ainda. Sem bairro não dá para fazer entregas.</p></div>`}
+    ${todos.length > 0 && mapa?.mapas.length > 0 && !seiOnde && html`<div class="aviso linha quebra"><span class="cresce" style="flex-basis:14rem">Para ver a distância de cada bairro, diga onde fica o restaurante.</span><button type="button" class="botao claro" onClick=${() => abrirJanela('onde')}>Colocar o endereço</button></div>`}
     <div class="bairro-lista">${lista.map((b) => { const m = doMapa(b.id), t = taxas[b.id] ?? paraCampo(b.taxa), mudou = mudadas.includes(b), nome = b.cidade ? `${b.nome}, ${b.cidade}` : b.nome; return html`<div key=${b.id} class=${'cartao bairro' + (mudou ? ' mudou' : '') + (centavos(t) === null ? ' errado' : '')}>
-      <div class="cresce"><div class="forte">${b.nome}</div>${outras.length > 0 && cidade === 'todas' && html`<div class="suave">${nomeCidade(b.cidade)}</div>`}${m ? html`<button type="button" class="bairro-lugar" aria-label=${`Ver as ruas de ${nome}`} onClick=${() => ver(m)}>${detalhe(m)}</button>` : ''}${centavos(t) === 0 && html`<div class="suave">Entrega grátis</div>`}</div>
-      <label class="linha" style="gap:.35rem;font-weight:650">R$<input inputmode="decimal" autocomplete="off" aria-label=${`Taxa de ${nome}`} value=${t} onFocus=${(e) => e.target.select()} onInput=${(e) => { const v = e.target.value; mudarTaxas((x) => ({ ...x, [b.id]: v })); }} /></label>
+      <div class="cresce"><div class="forte">${b.nome}</div>${outras.length > 0 && cidade === 'todas' && html`<div class="suave">${nomeCidade(b.cidade)}</div>`}${m ? html`<button type="button" class="bairro-lugar" aria-label=${`Ver as ruas de ${nome}`} onClick=${() => ver(m)}>${detalhe({ ...m, km: kmDe(b) })}</button>` : kmDe(b) !== null ? html`<div class="suave">${kmTexto(kmDe(b))}</div>` : ''}${!b.por_km && centavos(t) === 0 && html`<div class="suave">Entrega grátis</div>`}</div>
+      ${b.por_km ? html`<div class="bairro-km"><b>Por km</b><small>${regra && seiOnde && kmDe(b) !== null ? `cerca de ${reais(taxaDoKm(regra, kmDe(b)))}` : `sem medir, ${reais(b.taxa)}`}</small></div>` : html`<label class="linha" style="gap:.35rem;font-weight:650">R$<input inputmode="decimal" autocomplete="off" aria-label=${`Taxa de ${nome}`} value=${t} onFocus=${(e) => e.target.select()} onInput=${(e) => { const v = e.target.value; mudarTaxas((x) => ({ ...x, [b.id]: v })); }} /></label>`}
       <button type="button" class="botao claro redondo" aria-label=${'Mudar ' + nome} onClick=${() => abrir(b)}><${Icone} nome="lapis" t="1.05" /></button></div>`; })}</div>
-    ${todos.length > 0 && !lista.length && !ruas?.length && html`<p class="suave">${busca ? 'Nenhum bairro com esse nome.' : 'Nenhum bairro desta cidade ainda. Toque em Trazer da cidade.'}</p>`}
+    ${todos.length > 0 && !lista.length && !ruas?.length && html`<p class="suave">${busca ? 'Nenhum bairro com esse nome.' : distancia ? 'Nenhum bairro nesta distância.' : 'Nenhum bairro desta cidade ainda. Toque em Trazer da cidade.'}</p>`}
     ${ruas?.length > 0 && html`<h3 style="margin:1rem 0 .4rem">Ruas</h3><div class="cartao">${ruas.map((r) => html`<div class="linha entre" style="padding:.3rem 0"><span>${r.nome}</span><span class="suave" style="text-align:right">${r.bairro}${r.cidade !== principal && `, ${r.cidade}`}, ${deRua(r)}</span></div>`)}</div>`}
     ${trazendo && html`<${Trazer} mapa=${mapa} inicial=${cidade === 'todas' ? '' : cidade} recarregar=${recarregar} pronto=${pronto} fechar=${() => trazer(false)} />`}
+    ${janela === 'sem-mapa' && html`<${Janela} titulo="Taxa por quilometragem" fechar=${() => abrirJanela('')}><p>Para medir a distância, baixe antes o mapa da cidade. É uma vez só, com internet.</p><button type="button" class="botao grande largo" onClick=${() => { abrirJanela(''); trazer(true); }}>Escolher a cidade</button><//>`}
+    ${janela === 'onde' && html`<${OndeFica} a=${a} mapa=${mapa} pronto=${pronto} fechar=${() => abrirJanela('')} />`}
+    ${janela === 'faixas' && html`<${FaixasKm} a=${a} pronto=${pronto} fechar=${(primeira) => abrirJanela(primeira && todos.length ? 'varios-km' : '')} />`}
+    ${janela.startsWith('varios') && html`<${MudarVarios} a=${a} bairros=${janela === 'varios' ? lista : [...todos].sort((x, y) => (kmDe(y) ?? -1) - (kmDe(x) ?? -1))} comecarPorKm=${janela === 'varios-km'} detalhe=${(b) => [b.cidade, kmDe(b) !== null && kmTexto(kmDe(b)), b.por_km ? 'por km' : reais(b.taxa)].filter(Boolean).join(', ')}
+      pronto=${async (ids) => { await pronto(); mudarTaxas((x) => Object.fromEntries(Object.entries(x).filter(([id]) => !ids.includes(Number(id))))); }} fechar=${() => abrirJanela('')} />`}
     ${vendo && html`<${Ruas} bairro=${vendo} fechar=${() => ver(null)} />`}
     ${aberto && html`<${Ficha} a=${{ ...a, recarregar: pronto }} tabela="bairros" item=${item} titulo=${item ? 'Mudar bairro' : 'Novo bairro'} fechar=${() => abrir(null)} apagar=${`Não vai mais dar para entregar em ${item?.nome}.`}
-      inicial=${{ nome: item?.nome || '', taxa: item ? paraCampo(item.taxa) : '', cidade: item ? item.cidade : cidade === 'todas' ? '' : cidade }}
-      montar=${(f) => { const taxa = centavos(f.taxa); if (taxa === null) throw new Error('Taxa: digite um valor, como 8,00.'); return { nome: f.nome.trim(), taxa, cidade: f.cidade }; }}
+      inicial=${{ nome: item?.nome || '', taxa: item ? paraCampo(item.taxa) : '', cidade: item ? item.cidade : cidade === 'todas' ? '' : cidade, por_km: item ? item.por_km : 0 }}
+      montar=${(f) => { const taxa = centavos(f.taxa); if (taxa === null) throw new Error('Taxa: digite um valor, como 8,00.'); return { nome: f.nome.trim(), taxa, cidade: f.cidade, por_km: f.por_km }; }}
       depois=${async (id) => mudarTaxas((x) => { const { [id]: _, ...resto } = x; return resto; })}
       campos=${(f, m) => html`<${Campo} nome="Nome do bairro" valor=${f.nome} mudar=${m('nome')} maxlength="80" />
         ${outras.length > 0 && html`<${Lista} nome="Cidade" valor=${f.cidade} mudar=${m('cidade')} opcoes=${['', ...outras].map((c) => [c, nomeCidade(c)])} />`}
-        <${CampoDinheiro} nome="Taxa de entrega (R$)" ajuda="Se a entrega é grátis, digite 0." valor=${f.taxa} mudar=${m('taxa')} />`} />`}<//>`;
+        <${ComoCobrar} porKm=${!!f.por_km} mudar=${(v) => m('por_km')(v ? 1 : 0)} />
+        ${!!f.por_km && html`<p class="suave">${regra ? resumoFaixas(regra) : 'Coloque antes as faixas, no botão Taxa por km.'}</p>`}
+        <${CampoDinheiro} nome=${f.por_km ? 'Taxa quando não der para medir (R$)' : 'Taxa de entrega (R$)'} ajuda=${f.por_km ? 'Vale se o endereço não estiver no mapa.' : 'Se a entrega é grátis, digite 0.'} valor=${f.taxa} mudar=${m('taxa')} />`} />`}<//>`;
 }
 
 function Ruas({ bairro, fechar }) {
