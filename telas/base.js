@@ -1,8 +1,8 @@
 // =====================================================================
 // PEÇAS USADAS POR TODAS AS TELAS
 // =====================================================================
-import { h, html, render, Component, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from '/lib/preact.js';
-export { h, html, render, Component, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState };
+import { h, html, render, Component, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from '/lib/preact.js';
+export { h, html, render, Component, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState };
 import { Icone } from '/icones.js';
 
 // ---------- Conversar com o servidor ----------
