@@ -31,8 +31,7 @@ function Loja() {
     recarregar().catch(() => {});
     const hash = () => mudarTela(lerTela()), voltou = () => { if (document.visibilityState === 'visible' && Date.now() - busca.current > 60_000) recarregar().catch(() => {}); };
     let relogio; const recado = (e) => { clearTimeout(relogio); avisar({ ...e.detail, vez: Date.now() }); relogio = setTimeout(() => avisar(null), e.detail.erro ? 6000 : 3000); };
-    window.addEventListener('hashchange', hash); document.addEventListener('visibilitychange', voltou); window.addEventListener('recado', recado);
-    hash(); // o endereço pode ter mudado enquanto a página abria
+    window.addEventListener('hashchange', hash); document.addEventListener('visibilitychange', voltou); window.addEventListener('recado', recado); hash(); // o endereço pode ter mudado antes de começarmos a escutar
     const cada = setInterval(voltou, 60_000); // o restaurante pode fechar ou acabar um produto com a página aberta
     return () => { clearInterval(cada); window.removeEventListener('hashchange', hash); document.removeEventListener('visibilitychange', voltou); window.removeEventListener('recado', recado); };
   }, []);
