@@ -119,6 +119,27 @@ test('delivery por bairro, balcão e dados do cliente', async () => {
   await m.s.fechar();
 });
 
+test('balcão: vai para a cozinha antes de pagar, uma vez só, e avisa a cozinha se cancelar', async () => {
+  const m = await montar(), itens = [{ produto_id: m.prod('Pudim').id, qtd: 1 }, { produto_id: m.prod('X-Burger').id, qtd: 1 }];
+  const papeis = async () => { await m.espera(); return (await m.admin('GET', '/impressoes')).lista.map((i) => i.titulo); };
+  const comandas = async () => (await papeis()).filter((t) => t.startsWith('Cozinha: Balcão')).length, cancelados = async () => (await papeis()).filter((t) => t.startsWith('CANCELADO: Balcão')).length;
+  const corpo = { chave: chave(), tipo: 'balcao', itens };
+  let v = await m.vendedor('POST', '/vendas', corpo); assert.equal(v.na_cozinha, false); assert.equal(await comandas(), 0);
+  // Mesmo envio de novo, agora pelo botão da cozinha: é a mesma venda, e a comanda sai uma vez
+  const outra = await m.vendedor('POST', '/vendas', { ...corpo, cozinha: true }); assert.equal(outra.id, v.id); assert.equal(outra.na_cozinha, true);
+  await m.vendedor('POST', '/vendas', { ...corpo, cozinha: true }); await m.vendedor('POST', `/vendas/${v.id}/cozinha`, {}); assert.equal(await comandas(), 1);
+  v = await m.vendedor('POST', `/vendas/${v.id}/itens/${v.itens[1].id}/cancelar`, { motivo: 'Desistiu' }); assert.equal(await cancelados(), 1);
+  await m.vendedor('POST', '/caixa/abrir', { valor: 0 });
+  v = await m.vendedor('POST', `/vendas/${v.id}/pagar`, { chave: chave(), forma_id: m.forma('Pix'), recebido: v.falta }); assert.equal(v.status, 'paga'); assert.equal(await comandas(), 1);
+  await m.vendedor('POST', `/vendas/${v.id}/cozinha`, {}, 409);
+  // Gravado sem enviar: cancelar um item não avisa a cozinha, e dá para enviar depois
+  v = await m.vendedor('POST', '/vendas', { chave: chave(), tipo: 'balcao', itens }); await m.vendedor('POST', `/vendas/${v.id}/itens/${v.itens[1].id}/cancelar`, { motivo: 'Desistiu' }); assert.equal(await cancelados(), 1);
+  await m.garcom('POST', `/vendas/${v.id}/cozinha`, {}, 403); v = await m.vendedor('POST', `/vendas/${v.id}/cozinha`, {}); assert.equal(v.na_cozinha, true); assert.equal(await comandas(), 2);
+  await m.admin('POST', `/vendas/${v.id}/cancelar`, { motivo: 'Desistiu' }); assert.equal(await cancelados(), 2);
+  const mesa = await m.garcom('POST', '/mesas/1/pedido', { chave: chave(), itens }); await m.vendedor('POST', `/vendas/${mesa.id}/cozinha`, {}, 400);
+  await m.s.fechar();
+});
+
 test('conta grátis e item cancelado depois de pagar parte', async () => {
   const m = await montar(); await m.vendedor('POST', '/caixa/abrir', { valor: 0 });
   const forma_id = m.forma('Pix'), itens = [{ produto_id: m.prod('Pudim').id, qtd: 1 }];
