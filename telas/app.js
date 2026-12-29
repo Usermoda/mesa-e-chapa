@@ -107,6 +107,11 @@ function Principal() {
 function Casca({ tela, sair }) {
   const { inicio, eu, config, ir } = useApp();
   const [mais, abrirMais] = useState(false);
+  const [adiada, adiar] = useState(''); // versão em que a pessoa tocou em "Depois"
+  const [atualizando, perguntar] = useState(false);
+  const nova = inicio.versao_nova;
+  // "Depois" esconde a faixa por 4 horas; o botão do menu continua lá
+  useEffect(() => { if (!adiada) return; const r = setTimeout(() => adiar(''), 4 * 3600e3); return () => clearTimeout(r); }, [adiada]);
   const { dados: entregas } = useDados('/entregas'), { dados: contas } = useDados('/vendas/abertas');
   const menu = MENU.filter(([, , , papel, , ligado]) => pode(eu, papel) && (!ligado || config[ligado] === '1'));
   const atual = menu.find(([id]) => id === tela.split('/')[0]) || menu[0], Tela = atual[4];
@@ -114,21 +119,26 @@ function Casca({ tela, sair }) {
   const esperando = { caixa: contas?.filter((v) => v.quer_conta).length, entregas: entregas?.filter((v) => v.entrega_status === 'novo').length };
   const botao = ([id, nome, icone], classe = '') => html`<button key=${id} type="button" class=${classe} aria-current=${id === atual[0] ? 'page' : undefined} onClick=${() => { ir(id); abrirMais(false); }}><${Icone} nome=${icone} />${nome}${esperando[id] > 0 && html`<span class="bolha" aria-label=${`${esperando[id]} esperando`}>${esperando[id]}</span>`}</button>`;
   const resto = menu.slice(NA_BARRA), sairAgora = () => sair().catch((e) => recado(e.message, true));
-  return html`<div class="casca">
+  return html`<div class="com-aviso">${nova && nova !== adiada && html`<div class="faixa-nova" role="status"><${Icone} nome="baixar" /><span>Atualização disponível<small> versão ${nova}</small></span>
+      <button type="button" class="botao" onClick=${() => perguntar(true)}>Atualizar</button><button type="button" class="botao claro" onClick=${() => adiar(nova)}>Depois</button></div>`}
+  <div class="casca">
     <aside class="lado"><div class="marca">${config.logo && html`<img src=${config.logo} alt="" />`}<span>${config.nome_restaurante}</span></div>
       <nav aria-label="Menu">${menu.map((m, i) => botao(m, i >= NA_BARRA ? 'no-mais' : ''))}
         <button type="button" class="so-celular" aria-current=${resto.includes(atual) ? 'page' : undefined} onClick=${() => abrirMais(true)}><${Icone} nome="menu" />Mais</button></nav>
       <div class="lado-pe">
-        ${inicio.versao_nova && html`<button type="button" onClick=${() => atualizar()}><${Icone} nome="baixar" />Atualizar o programa</button>`}
+        ${nova && nova === adiada && html`<button type="button" onClick=${() => perguntar(true)}><${Icone} nome="baixar" />Atualizar o programa</button>`}
         <button type="button" onClick=${sairAgora} aria-label=${`Sair. Você é ${eu.nome}, ${PAPEIS[eu.papel]}`}><${Icone} nome="sair" /><span>Sair<small>${eu.nome}</small></span></button></div></aside>
     <main class="palco"><${Tela} key=${atual[0]} /></main>
     ${mais && html`<${Janela} titulo="Mais telas" fechar=${() => abrirMais(false)}>
       ${resto.map(([id, nome, icone]) => html`<button key=${id} type="button" class="escolha linha" style="min-height:3.2rem" aria-current=${id === atual[0] ? 'page' : undefined} onClick=${() => { ir(id); abrirMais(false); }}><${Icone} nome=${icone} />${nome}</button>`)}
-      <button type="button" class="botao claro" onClick=${sairAgora}><${Icone} nome="sair" />Sair (${eu.nome})</button><//>`}</div>`;
+      <button type="button" class="botao claro" onClick=${sairAgora}><${Icone} nome="sair" />Sair (${eu.nome})</button><//>`}
+    ${atualizando && html`<${Janela} titulo="Atualizar agora?" fechar=${() => perguntar(false)} pe=${html`<${Acao} classe="grande largo" fazer=${async () => { await atualizar(); perguntar(false); }}>Atualizar agora<//>`}>
+      <p>O programa fecha e abre de novo sozinho em alguns minutos. Enquanto isso, os celulares também param. Termine antes o pedido que está na tela.</p>
+      ${contas?.length > 0 && html`<p class="aviso">${contas.length === 1 ? 'Há 1 conta aberta. Ela continua guardada.' : `Há ${contas.length} contas abertas. Elas continuam guardadas.`}</p>`}<//>`}</div></div>`;
 }
 // A versão nova já foi baixada. O programa fecha, instala e abre de novo sozinho.
 async function atualizar() {
-  try { await api('/atualizacao/instalar', {}); recado('Atualizando. O programa fecha e abre de novo sozinho.'); } catch (e) { recado(e.message, true); }
+  await api('/atualizacao/instalar', {}); recado('Atualizando. O programa fecha e abre de novo sozinho.');
 }
 
 const lugar = document.getElementById('app');
