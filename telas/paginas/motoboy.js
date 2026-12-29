@@ -5,9 +5,11 @@
 // =====================================================================
 import { html, useState, useEffect, useRef, useApp, useDados, api, reais, hora, telefone, recado, Acao, Janela, Espera } from '/base.js';
 import { Icone } from '/icones.js';
+import { Escanear, pedidoDoCodigo } from '/paginas/motoboy-comanda.js';
 import { lerGuardado, guardar, guardarQuem, esquecer, guardarTela, soltarTela, temAlgo } from '/paginas/motoboy-guardado.js';
 
 const ESTILO = `
+.aviso.certo { background: var(--cor-clara); border-color: var(--cor); color: var(--cor-escura); }
 .mb-topo { background: var(--lado); color: #FFF; flex-wrap: nowrap; } .mb-topo small { display: block; opacity: .8; font-weight: 450; }
 .mb-topo h1 { font-size: 1.3rem; } .mb-topo .botao { flex: none; }
 .mb-faixa { padding: .4rem 1rem; font-weight: 700; font-size: .9rem; background: var(--amarelo-claro); flex: none; } .mb-faixa.certo { background: var(--cor-clara); color: var(--cor-escura); }
@@ -67,6 +69,7 @@ export function Motoboy() {
   const [fim, terminar] = useState(null);         // { p, como: 'entregue' | 'voltou' }
   const [tela, porTela] = useState(null);         // os arquivos da tela estão guardados?
   const [saindo, porSaindo] = useState(false);
+  const [escaneando, escanear] = useState(false);
   const mudar = (fn) => { atual.current = fn(atual.current); guardar(eu.id, atual.current); porG(atual.current); };
 
   // Os escolhidos ficam marcados na própria lista: só deles o celular guarda nome, telefone e itens
@@ -166,6 +169,18 @@ export function Motoboy() {
   const primeiro = (p) => mudar((x) => ({ ...x, minhas: [p, ...x.minhas.filter((m) => vez(m) !== vez(p))] }));
   const sairDaConta = async () => { await sincronizar(); if (atual.current.fila.length) throw new Error('Há entregas para mandar ao caixa. Chegue perto do Wi-Fi do restaurante primeiro.'); await sair(); esquecer(eu.id); soltarTela(); };
 
+  // Leu o QR Code de uma comanda (ou digitou o número): marca o pedido
+  const lido = async (texto) => {
+    const id = pedidoDoCodigo(texto), tem = (lista) => atual.current[lista].some((p) => p.id === id);
+    if (!id) return { ok: false, texto: /google\.com\/maps/i.test(texto) ? 'Este é o código do mapa. Aponte para o outro, o do pedido.' : 'Este código não é de uma comanda de entrega.' };
+    if (tem('minhas')) return { ok: true, texto: `O pedido ${id} já está na sua rota.` };
+    if (!tem('esperando')) { try { receber(await api('/motoboy')); } catch { /* sem conexão: vale a lista guardada */ } } // pode ter acabado de chegar
+    if (!tem('esperando')) return { ok: false, texto: `O pedido ${id} não está esperando entrega.` };
+    const ids = atual.current.esperando.filter((p) => p.marcado).map((p) => p.id);
+    if (!ids.includes(id)) marcar([...ids, id]);
+    return { ok: true, texto: `Pedido ${id} marcado. ${ids.length + (ids.includes(id) ? 0 : 1)} no total.` };
+  };
+
   const escolhendo = !g.minhas.length || pegando;
   const esperando = g.esperando, temLista = !!dados || !!g.lista_em;
   const escolhidos = esperando.filter((p) => p.marcado).map((p) => p.id);
@@ -187,6 +202,7 @@ export function Motoboy() {
           <span class="mb-endereco" style="display:block">${p.endereco}</span><span class="suave">${longe(p)}</span>
           ${p.na_cozinha && html`<br /><span class="etiqueta amarela">Confira se a cozinha terminou</span>`}${p.voltou && html`<br /><span class="etiqueta vermelha">Voltou: ${p.voltou}</span>`}</span></button>`; })}</main>
       <footer class="tela-pe mb-pe"><div class="linha">${pegando && html`<button type="button" class="botao claro grande" onClick=${() => { pegar(false); marcar([]); }}>Voltar</button>`}
+        ${esperando.length > 0 && html`<button type="button" class="botao claro grande" style=${escolhidos.length ? 'flex:none' : ''} aria-label="Escanear comandas" onClick=${() => escanear(true)}><${Icone} nome="camera" t="1.25" />${!escolhidos.length && 'Escanear'}</button>`}
         <${Acao} classe="grande" disabled=${!escolhidos.length} fazer=${sairComPedidos}>${!escolhidos.length ? 'Marque os pedidos' : escolhidos.length === 1 ? 'Sair com 1 pedido' : `Sair com ${escolhidos.length} pedidos`}<//></div></footer>`
     : html`<main key=${vez(agora)} class="tela-meio mb-lista">${avisos}<${Agora} key=${vez(agora)} p=${agora} />
         ${depois.length > 0 && html`<h2>Depois</h2>${depois.map((p, i) => html`<div key=${vez(p)} class="cartao linha"><span class="mb-numero">${i + 2}</span><div class="cresce"><b>${curto(p)}</b><div class="suave">Pedido ${p.id}, ${longe(p)}</div></div><button type="button" class="botao claro" aria-label=${`Ir agora ao pedido ${p.id}`} onClick=${() => primeiro(p)}>Ir agora</button></div>`)}
@@ -194,6 +210,7 @@ export function Motoboy() {
         ${esperando.length > 0 && html`<button type="button" class="botao claro largo" onClick=${() => pegar(true)}>Levar mais pedidos (${esperando.length} esperando)</button>`}</main>
       <footer class="tela-pe mb-pe"><div class="linha"><button type="button" class="botao claro" onClick=${() => terminar({ p: agora, como: 'voltou' })}>Não deu</button>${agora.chegou_em ? html`<button key="e" type="button" class="botao grande" onClick=${() => terminar({ p: agora, como: 'entregue' })}><${Icone} nome="certo" t="1.25" />Entreguei</button>` : html`<button key="c" type="button" class="botao grande" onClick=${() => chegar(agora)}><${Icone} nome="lugar" t="1.25" />Cheguei</button>`}</div></footer>`}
     ${fim && html`<${Terminar} ...${fim} formas=${g.formas} concluir=${concluir} fechar=${() => terminar(null)} />`}
+    ${escaneando && html`<${Escanear} lido=${lido} quantos=${escolhidos.length} fechar=${() => escanear(false)} />`}
     ${saindo && html`<${Janela} titulo="Sair da conta?" fechar=${() => porSaindo(false)}><p>${g.minhas.length ? 'Você ainda tem entregas para fazer. Se sair, elas somem deste celular até você entrar de novo no Wi-Fi do restaurante.' : `Você está como ${eu.nome}.`}</p><${Acao} classe="perigo grande largo" fazer=${sairDaConta}>Sair<//><//>`}
   </div>`;
 }
@@ -225,9 +242,15 @@ function Agora({ p }) {
 
 const MOTIVOS = ['Ninguém atendeu', 'Endereço errado', 'Cliente desistiu', 'Não deu tempo'];
 function Terminar({ p, como, formas, concluir, fechar }) {
+  const [outra, mudarForma] = useState(false);
   if (como === 'voltou') return html`<${Janela} titulo="O que aconteceu?" fechar=${fechar}><p>O pedido ${p.id} volta com você para o restaurante.</p>${MOTIVOS.map((m) => html`<button type="button" class="botao claro grande largo" onClick=${() => concluir(p, { resultado: 'voltou', motivo: m })}>${m}</button>`)}<//>`;
   if (p.falta === 0) return html`<${Janela} titulo=${`Entregou o pedido ${p.id}?`} fechar=${fechar}><p>Já está pago, não precisa cobrar.</p><button type="button" class="botao grande largo" onClick=${() => concluir(p, { resultado: 'entregue' })}>Sim, entreguei</button><//>`;
-  return html`<${Janela} titulo=${`Recebeu ${reais(p.falta)}?`} fechar=${fechar}><p>Toque em como o cliente pagou.</p>${formas.map((f) => html`<button key=${f.id} type="button" class="botao grande largo" onClick=${() => concluir(p, { resultado: 'entregue', forma_id: f.id })}>${f.nome}</button>`)}<//>`;
+  // O pedido já diz como vai ser pago. A lista de formas é só para quando o cliente muda na hora.
+  if (outra) return html`<${Janela} titulo="Como o cliente pagou?" fechar=${fechar}>${formas.map((f) => html`<button key=${f.id} type="button" class="botao claro grande largo" onClick=${() => concluir(p, { resultado: 'entregue', forma_id: f.id })}>${f.nome}</button>`)}<//>`;
+  const troco = p.troco_para - p.falta;
+  return html`<${Janela} titulo=${`Entregou o pedido ${p.id}?`} fechar=${fechar}><div class="forte" style="font-size:1.35rem;line-height:1.3;color:var(--laranja)">Cobrar ${reais(p.falta)}<br />${p.pagamento}${troco > 0 && html`<br />Troco: ${reais(troco)}`}</div>
+    <button type="button" class="botao grande largo" onClick=${() => concluir(p, { resultado: 'entregue' })}><${Icone} nome="certo" t="1.25" />Sim, entreguei</button>
+    <button type="button" class="botao claro largo" onClick=${() => mudarForma(true)}>Pagou de outro jeito</button><//>`;
 }
 
 // O que ele recebeu e ainda não passou para o caixa

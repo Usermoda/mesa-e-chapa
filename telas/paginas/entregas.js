@@ -32,6 +32,10 @@ html.letra-enorme .entregas-linha .icone { display: none; } /* letra enorme: sob
   .entregas-abas { display: flex; width: 100%; } .entregas-abas button { flex: 1 1 auto; min-width: 0; flex-direction: column; justify-content: center; gap: .1rem; padding: .3rem .1rem; font-size: .88rem; min-height: 3.1rem; } .entregas-abas .bolha { background: #FFF; } .entregas-abas .tem .bolha { background: var(--amarelo); }
 }`;
 
+// O motoboy já entregou, mas o caixa ainda não recebeu o dinheiro que está com ele
+const faltaAcertar = (v) => v.entrega_status === 'rua' && v.motoboy?.resultado === 'entregue';
+const ondeEsta = (v) => (faltaAcertar(v) ? 'entregue' : v.entrega_status);
+
 export function Entregas() {
   const { dados, erro, recarregar } = useDados('/entregas');
   const [receber, abrirReceber] = useState(null);   // { venda, entregar } entregar = marcar como entregue depois de receber
@@ -53,14 +57,14 @@ export function Entregas() {
   };
   const acoes = { andar, entregar, receber: (venda) => abrirReceber({ venda, entregar: false }), cancelar: abrirCancelar };
 
-  const daEtapa = (etapa) => dados.filter((v) => v.entrega_status === etapa);
+  const daEtapa = (etapa) => dados.filter((v) => ondeEsta(v) === etapa);
   return html`<div class="tela"><style>${ESTILO}</style>
     <div class="tela-topo"><h1>Entregas</h1>
       <div class="abas entregas-abas" role="group" aria-label="Onde está o pedido">${COLUNAS.map(([etapa, , curto]) => html`<button key=${etapa} type="button" class=${etapa !== 'entregue' && daEtapa(etapa).length ? 'tem' : ''} aria-pressed=${aba === etapa} onClick=${() => mudarAba(etapa)}><span class="bolha">${daEtapa(etapa).length}</span>${curto}</button>`)}</div>
       ${erro && html`<p class="aviso erro" role="alert" style="flex:1 0 100%">${erro}</p>`}</div>
     <div class=${'entregas-quadro' + (daEtapa('novo').length ? '' : ' sem-novos')}>${COLUNAS.map(([etapa, nome, , icone, cor]) => {
       // O pedido mais antigo fica em cima; nos entregues, o mais novo
-      const lista = daEtapa(etapa); if (etapa !== 'entregue') lista.reverse();
+      const lista = daEtapa(etapa); if (etapa !== 'entregue') lista.reverse(); else lista.sort((a, b) => faltaAcertar(b) - faltaAcertar(a)); // primeiro os que ainda precisam de alguém
       return html`<section key=${etapa} class=${'entregas-coluna' + (aba === etapa ? ' vendo' : '')} aria-label=${nome}><h2 style=${`color:${cor}`}><${Icone} nome=${icone} t="1.25" />${nome}<span class="bolha">${lista.length}</span></h2>
         <div class="entregas-lista">${lista.length === 0 && html`<p class="suave" style="text-align:center;padding:1.2rem .3rem">${etapa === 'novo' ? 'Os pedidos de aplicativos aparecem aqui.' : 'Nenhum pedido.'}</p>`}
         ${lista.map((v) => html`<${Pedido} key=${v.id} v=${v} acoes=${acoes} />`)}</div></section>`;
@@ -83,7 +87,7 @@ function Pagamento({ v }) {
 function Motoboy({ m }) {
   if (!m?.nome) return null;
   const chegou = m.chegou_em ? ` Chegou no cliente às ${hora(m.chegou_em)}.` : '';
-  const texto = m.resultado === 'entregue' ? `${m.nome} entregou às ${hora(m.resultado_em)}${m.forma ? ` e recebeu em ${m.forma}` : ''}`
+  const texto = m.resultado === 'entregue' ? `${m.nome} entregou às ${hora(m.resultado_em)}`
     : m.resultado === 'voltou' ? `${m.nome} não conseguiu entregar${m.motivo ? `: ${m.motivo}` : ''}` : `Com ${m.nome} desde ${hora(m.saiu_em)}`;
   const horas = m.resultado ? ` Saiu às ${hora(m.saiu_em)}.${chegou}` : chegou;
   return html`<div class=${'entregas-motoboy ' + (m.resultado || '')}><${Icone} nome=${m.resultado === 'voltou' ? 'alerta' : 'moto'} t="1.15" /><span>${texto}${horas && html`<br /><small>${horas.trim()}</small>`}</span></div>`;
@@ -94,6 +98,9 @@ function Pedido({ v, acoes }) {
   const etapa = v.entrega_status, retirada = v.tipo === 'retirada', itens = v.itens.filter((i) => !i.cancelado_em);
   const nome = html`<div class="linha entre quebra" style="gap:0 .6rem"><h3>Pedido ${v.id}</h3><span class="valor forte">${reais(v.total)}</span></div>
     ${v.canal && html`<div><span class="etiqueta amarela">${v.canal} ${v.externo_numero}</span></div>`}`;
+  if (faltaAcertar(v)) return html`<article class="cartao entregas-pedido" aria-label=${'Pedido ' + v.id} style="border:2px solid var(--amarelo)">${nome}<div>${v.cliente?.nome || 'Cliente'}</div><${Motoboy} m=${v.motoboy} />
+    <div class="entregas-linha"><${Icone} nome="dinheiro" t="1.15" /><div>${v.falta > 0 ? html`<b style="color:var(--laranja)">Falta receber ${reais(v.falta)} do motoboy</b><br />${v.motoboy.forma || v.pagamento_previsto}` : html`<b>Já está pago</b>`}</div></div>
+    <${Acao} classe="largo" style="min-height:48px" fazer=${() => acoes.entregar(v)}>${v.falta > 0 ? 'Receber do motoboy' : 'Fechar o pedido'}<//></article>`;
   if (etapa === 'entregue') return html`<article class="cartao entregas-pedido" aria-label=${'Pedido ' + v.id} style="gap:.3rem">${nome}<div>${v.cliente?.nome || 'Cliente'}</div><div class="suave">${retirada ? 'Veio buscar' : v.bairro}</div><${Motoboy} m=${v.motoboy} /></article>`;
   const entregaAgora = etapa === 'rua' || (etapa === 'cozinha' && retirada);
   const receberJa = etapa === 'cozinha' && !retirada && v.falta > 0, podeCancelar = !v.canal && pode(eu, 'gestor');

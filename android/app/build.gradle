@@ -38,3 +38,18 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
+
+// O leitor de código é o mesmo da tela do navegador: os arquivos vêm da pasta telas, para não haver duas cópias.
+abstract class CopiarLeitor extends DefaultTask {
+    @InputFiles abstract ConfigurableFileCollection getArquivos()
+    @OutputDirectory abstract DirectoryProperty getDestino()
+    @TaskAction void copiar() {
+        def pasta = destino.get().asFile
+        pasta.deleteDir(); pasta.mkdirs()
+        arquivos.each { new File(pasta, it.name).bytes = it.bytes }
+    }
+}
+def copiarLeitor = tasks.register('copiarLeitor', CopiarLeitor) {
+    arquivos.from('../../telas/leitor.js', '../../telas/lib/jsqr.js', '../../telas/lib/LICENCA-JSQR.txt')
+}
+androidComponents { onVariants(selector().all()) { it.sources.assets?.addGeneratedSourceDirectory(copiarLeitor) { t -> t.destino } } }
