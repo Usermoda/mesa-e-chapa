@@ -392,7 +392,7 @@ function criarVendas(banco, impressao, fiscal, estoque) {
       formas: todos(`SELECT f.nome, SUM(p.valor) AS total FROM pagamentos p JOIN formas_pagamento f ON f.id = p.forma_id JOIN vendas v ON v.id = p.venda_id WHERE ${onde} AND p.estornado_em IS NULL GROUP BY f.id
         UNION ALL SELECT 'Pago no ' || canal, SUM(pago_online) FROM vendas v WHERE ${onde} AND pago_online > 0 GROUP BY canal`, ...p, ...p),
       produtos: todos(`SELECT i.nome, SUM(i.qtd) AS qtd, SUM(i.qtd * i.preco) AS total FROM venda_itens i JOIN vendas v ON v.id = i.venda_id WHERE ${onde} AND i.cancelado_em IS NULL GROUP BY i.nome ORDER BY qtd DESC, total DESC LIMIT 20`, ...p),
-      ultimas: todos(`SELECT v.id, v.tipo, v.mesa, v.canal, v.total, v.status, v.encerrada_em FROM vendas v WHERE v.status IN ('paga','cancelada') AND v.encerrada_em BETWEEN ? AND ? ORDER BY v.id DESC LIMIT 100`, ...p),
+      ultimas: todos(`SELECT v.id, v.tipo, v.mesa, v.canal, v.externo_numero, v.total, v.status, v.encerrada_em FROM vendas v WHERE v.status IN ('paga','cancelada') AND v.encerrada_em BETWEEN ? AND ? ORDER BY v.id DESC LIMIT 100`, ...p),
       caixas: todos('SELECT id, aberto_em, fechado_em, esperado, contado FROM caixas WHERE fechado_em BETWEEN ? AND ? ORDER BY id DESC', ...p),
     };
   }

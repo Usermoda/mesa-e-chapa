@@ -194,7 +194,7 @@ test('iFood e 99Food com servidor de mentira', async () => {
   await m.s.integracoes.rodada(); await m.s.integracoes.rodada();
   let l = await m.vendedor('GET', '/entregas'); assert.equal(l.length, 1); let v = l[0];
   assert.equal(v.total, 10500); assert.equal(v.falta, 0); assert.equal(v.entrega_status, 'novo'); assert.equal(v.itens[0].produto_id, 1); assert.equal(eventos.length, 1, 'o pedido com erro não é confirmado');
-  assert.equal(m.papeis.length, 0); await m.vendedor('POST', `/entregas/${v.id}`, { para: 'cozinha' }); await m.espera(); assert.equal(m.papeis.length, 2); assert.ok(chamadas.includes('POST /order/v1.0/orders/p1/confirm'));
+  assert.equal(m.papeis.length, 0); await m.vendedor('POST', `/entregas/${v.id}`, { para: 'cozinha' }); await m.espera(); assert.equal(m.papeis.length, 2); for (const x of m.papeis) assert.match(JSON.stringify(x), /ENTREGA \d+(?!.*\(iFood).*iFood: pedido 4821/); assert.ok(chamadas.includes('POST /order/v1.0/orders/p1/confirm'));
   await m.vendedor('POST', `/entregas/${v.id}`, { para: 'rua' }); v = await m.vendedor('POST', `/entregas/${v.id}`, { para: 'entregue' }); assert.equal(v.status, 'paga');
   await m.admin('POST', '/integracoes/99food', { ativo: true, campos: { endereco: 'http://inseguro', cliente_id: 'a', cliente_segredo: 'b', loja: 'l' } }, 400);
   const t = m.s.integracoes.traduzir('99food', { id: 'z', type: 'TAKEOUT', displayId: '7', customer: { name: 'B' }, items: [{ name: 'Suco', quantity: 2, unitPrice: { value: 6, currency: 'BRL' }, totalPrice: { value: 12, currency: 'BRL' } }], total: { orderAmount: { value: 12, currency: 'BRL' } }, payments: { pending: { value: 12 }, prepaid: { value: 0 }, methods: [{ type: 'PENDING', method: 'CASH', changeFor: { value: 50 } }] } });

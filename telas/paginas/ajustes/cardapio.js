@@ -28,7 +28,7 @@ function Produtos({ a, busca, cat, aberto, abrir }) {
   const lista = produtos.filter((p) => (!cat || p.categoria_id === Number(cat)) && semAcento(p.nome).includes(semAcento(busca.trim()))).sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR'));
   if (!categorias.length) return html`<p class="aviso">Primeiro crie uma categoria, como Lanches ou Bebidas.</p>`;
   return html`${lista.length ? html`<div class="aj-cartoes">${lista.map((p) => html`<div key=${p.id} class="cartao aj-produto">
-      <div class="linha"><div class="foto-caixa"><${Foto} produto=${p} categoria=${nomeCat(p.categoria_id)} /></div>
+      <div class="linha"><div class="foto-caixa"><${Foto} produto=${p} /></div>
         <div class="cresce"><div class="forte">${p.nome}</div><div class="suave">${nomeCat(p.categoria_id)}</div></div><span class="forte valor">${reais(p.preco)}</span></div>
       <div class="aj-botoes"><${Acao} classe=${p.disponivel ? 'claro' : 'perigo'} aria-label=${`${p.nome}: ${p.disponivel ? 'tem hoje' : 'em falta'}. Toque para trocar`} fazer=${async () => { await api('/cadastro/produtos/' + p.id, { disponivel: !p.disponivel }); await a.recarregar(); recado(p.disponivel ? `${p.nome}: em falta` : `${p.nome}: tem hoje`); }}><${Icone} nome=${p.disponivel ? 'certo' : 'cancelar'} t="1.05" />${p.disponivel ? 'Tem hoje' : 'Em falta'}<//>
         <${Mudar} nome=${p.nome} abrir=${() => abrir(p)} /></div></div>`)}</div>`
@@ -61,7 +61,7 @@ function FichaProduto({ a, item, categoria, fechar, avisar }) {
   return html`<${Ficha} a=${a} tabela="produtos" item=${item} inicial=${inicial} montar=${montar} depois=${depois} fechar=${fechar} largura="58rem" titulo=${item ? 'Mudar produto' : 'Novo produto'}
     apagar=${`${p.nome} sai do cardápio. As vendas antigas continuam guardadas.`}
     campos=${(f, m) => { const cat = a.dados.categorias.find((c) => c.id === Number(f.categoria_id)) || a.dados.categorias[0]; return html`<div class="aj-blocos"><div class="coluna">
-      <${CampoFoto} produto=${{ ...p, nome: f.nome }} categoria=${cat.nome} imagem=${imagem} mudar=${mudarImagem} />
+      <${CampoFoto} produto=${{ ...p, nome: f.nome }} imagem=${imagem} mudar=${mudarImagem} />
       <${Campo} nome="Nome" valor=${f.nome} mudar=${m('nome')} maxlength="80" />
       <div class="aj-dois"><${CampoDinheiro} nome="Preço (R$)" valor=${f.preco} mudar=${m('preco')} />
         <${Lista} nome="Categoria" valor=${f.categoria_id} mudar=${m('categoria_id')} opcoes=${a.dados.categorias.map((c) => [c.id, c.nome])} /></div>

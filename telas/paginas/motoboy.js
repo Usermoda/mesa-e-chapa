@@ -198,14 +198,14 @@ export function Motoboy() {
         ${temLista && !esperando.length && html`<div class="vazio"><${Icone} nome="moto" t="3.2" /><p class="forte" style="font-size:1.2rem">Nenhum pedido esperando.</p><p class="suave">Quando chegar, aparece aqui sozinho${comServidor ? '' : ', com a conexão do restaurante'}.</p></div>`}
         ${temLista && esperando.length > 0 && !g.inicio && html`<p class="aviso">Ainda não dá para ordenar por distância. Peça ao gestor para preencher Ajustes, Mapa das entregas.</p>`}
         ${esperando.map((p) => { const sim = escolhidos.includes(p.id); return html`<button key=${p.id} type="button" role="checkbox" aria-checked=${sim} aria-label=${'Pedido ' + p.id} class="cartao mb-pedido" onClick=${() => marcar(sim ? escolhidos.filter((x) => x !== p.id) : [...escolhidos, p.id])}>
-          <span class="mb-marca" aria-hidden="true">${sim && html`<${Icone} nome="certo" t="1.2" />`}</span><span class="cresce"><span class="linha entre"><b>Pedido ${p.id}</b><span class="suave">${hora(p.aberta_em)}</span></span>
+          <span class="mb-marca" aria-hidden="true">${sim && html`<${Icone} nome="certo" t="1.2" />`}</span><span class="cresce"><span class="linha entre"><b>Pedido ${p.id}</b><span class="suave">${hora(p.aberta_em)}</span></span>${doAplicativo(p)}
           <span class="mb-endereco" style="display:block">${p.endereco}</span><span class="suave">${longe(p)}</span>
           ${p.na_cozinha && html`<br /><span class="etiqueta amarela">Confira se a cozinha terminou</span>`}${p.voltou && html`<br /><span class="etiqueta vermelha">Voltou: ${p.voltou}</span>`}</span></button>`; })}</main>
       <footer class="tela-pe mb-pe"><div class="linha">${pegando && html`<button type="button" class="botao claro grande" onClick=${() => { pegar(false); marcar([]); }}>Voltar</button>`}
         ${esperando.length > 0 && html`<button type="button" class="botao claro grande" style=${escolhidos.length ? 'flex:none' : ''} aria-label="Escanear comandas" onClick=${() => escanear(true)}><${Icone} nome="camera" t="1.25" />${!escolhidos.length && 'Escanear'}</button>`}
         <${Acao} classe="grande" disabled=${!escolhidos.length} fazer=${sairComPedidos}>${!escolhidos.length ? 'Marque os pedidos' : escolhidos.length === 1 ? 'Sair com 1 pedido' : `Sair com ${escolhidos.length} pedidos`}<//></div></footer>`
     : html`<main key=${vez(agora)} class="tela-meio mb-lista">${avisos}<${Agora} key=${vez(agora)} p=${agora} />
-        ${depois.length > 0 && html`<h2>Depois</h2>${depois.map((p, i) => html`<div key=${vez(p)} class="cartao linha"><span class="mb-numero">${i + 2}</span><div class="cresce"><b>${curto(p)}</b><div class="suave">Pedido ${p.id}, ${longe(p)}</div></div><button type="button" class="botao claro" aria-label=${`Ir agora ao pedido ${p.id}`} onClick=${() => primeiro(p)}>Ir agora</button></div>`)}
+        ${depois.length > 0 && html`<h2>Depois</h2>${depois.map((p, i) => html`<div key=${vez(p)} class="cartao linha"><span class="mb-numero">${i + 2}</span><div class="cresce"><b>${curto(p)}</b><div class="suave">Pedido ${p.id}, ${longe(p)}</div>${doAplicativo(p)}</div><button type="button" class="botao claro" aria-label=${`Ir agora ao pedido ${p.id}`} onClick=${() => primeiro(p)}>Ir agora</button></div>`)}
           <h2>Rota inteira no mapa</h2>${partesDaRota(g.minhas).map((x, _, todas) => html`<${Fora} key=${x.de} href=${x.link} classe="claro largo">${todas.length === 1 ? 'Ver a rota inteira' : x.de === x.ate ? `Ver a entrega ${x.de}` : `Ver da entrega ${x.de} até a ${x.ate}`}<//>`)}`}
         ${esperando.length > 0 && html`<button type="button" class="botao claro largo" onClick=${() => pegar(true)}>Levar mais pedidos (${esperando.length} esperando)</button>`}</main>
       <footer class="tela-pe mb-pe"><div class="linha"><button type="button" class="botao claro" onClick=${() => terminar({ p: agora, como: 'voltou' })}>Não deu</button>${agora.chegou_em ? html`<button key="e" type="button" class="botao grande" onClick=${() => terminar({ p: agora, como: 'entregue' })}><${Icone} nome="certo" t="1.25" />Entreguei</button>` : html`<button key="c" type="button" class="botao grande" onClick=${() => chegar(agora)}><${Icone} nome="lugar" t="1.25" />Cheguei</button>`}</div></footer>`}
@@ -227,10 +227,13 @@ function Faixa({ g, comServidor, tela, salvar, temRota }) {
   return html`<div class="mb-faixa" role="status">Na rua, não feche nem atualize esta página. Com o aplicativo instalado, não há esse risco.</div>`;
 }
 
+// O número do pedido no iFood ou na 99, embaixo do número da loja
+const doAplicativo = (p) => p.canal && html`<span style="display:block"><span class="etiqueta amarela">${p.canal}: pedido ${p.externo_numero}</span></span>`;
+
 function Agora({ p }) {
   const troco = p.troco_para - p.falta;
   return html`<section class="cartao coluna" aria-label="Entrega de agora">
-    <div class="linha"><span class="mb-numero">1</span><div class="cresce"><b>Pedido ${p.id}${p.canal && ` (${p.canal} ${p.externo_numero})`}</b><div class="suave">${longe(p)}</div><div class="suave">Saiu às ${hora(p.saiu_em)}${p.chegou_em && html`. <b>Chegou às ${hora(p.chegou_em)}</b>`}</div></div></div>
+    <div class="linha"><span class="mb-numero">1</span><div class="cresce"><b>Pedido ${p.id}</b>${doAplicativo(p)}<div class="suave">${longe(p)}</div><div class="suave">Saiu às ${hora(p.saiu_em)}${p.chegou_em && html`. <b>Chegou às ${hora(p.chegou_em)}</b>`}</div></div></div>
     <div class="mb-endereco">${p.endereco}</div>${p.resumido ? html`<p class="aviso">Nome, telefone e itens aparecem quando a conexão voltar.</p>` : html`<div>${p.cliente}</div>`}
     ${!p.posicao && html`<p class="aviso">Não achei este endereço no mapa guardado. Confira com o cliente antes de ir.</p>`}
     <${Fora} href=${noGoogle(p)} classe="grande largo"><${Icone} nome="lugar" t="1.25" />Abrir no Google Maps<//>
