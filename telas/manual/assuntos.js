@@ -212,7 +212,7 @@ export const ASSUNTOS = [
       teclas: [
         ['F10', 'Aperta o botão principal da tela: receber, enviar...'], ['Enter', 'Confirma a janela aberta'], ['Esc', 'Fecha a janela ou volta'],
         ['Letras', 'Comece a escrever e o programa procura o produto'], ['Setas', 'Andam entre os botões'], ['1 a 9', 'Na hora de receber, escolhem a forma de pagamento'],
-        ['Alt+1 a 9', 'Trocam a categoria do cardápio'], ['Alt+V', 'No caixa, vai para Vender'], ['Alt+A', 'No caixa, vai para Contas abertas'],
+        ['Alt+1 a 9', 'Trocam a categoria do cardápio. Alt+0 mostra todos'], ['Alt+V', 'No caixa, vai para Vender'], ['Alt+A', 'No caixa, vai para Contas abertas'],
         ['Alt+J', 'Troca ou junta mesas'], ['Alt+L', 'Limpa o pedido'], ['F12', 'Abre este manual'],
       ],
       passos: [],
