@@ -20,6 +20,7 @@ const { criarFiscal } = require('./fiscal');
 const { criarVendas } = require('./vendas');
 const { criarSequencia } = require('./sequencia');
 const { criarIntegracoes } = require('./integracoes');
+const { criarCopiaDeCardapio } = require('./copiar-cardapio');
 const { criarCopia, abrir: abrirCopia } = require('./copia');
 const { cardapioExemplo } = require('./exemplo');
 const { criarEstoque } = require('./estoque');
@@ -154,6 +155,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
   // Cofre: guarda segredos (senha da cópia) cifrados pelo Windows
   const cofre = sistema.cofre || { guardar: (x) => 'aberto:' + x, abrir: (x) => x.replace(/^aberto:/, '') };
   integracoes.definirCofre(cofre);
+  const copiador = criarCopiaDeCardapio({ banco, integracoes, buscar: sistema.integracoes?.buscar });
   const segredo = (chave) => { const l = banco.um('SELECT valor FROM config WHERE chave = ?', chave); if (!l?.valor) return ''; try { return cofre.abrir(l.valor); } catch { return ''; } };
   const lojas = criarLojas({ banco, cadastros: CADASTROS, segredo, guardar: (x) => cofre.guardar(x), avisar, versao: sistema.versao,
     enderecoDaqui: () => { const o = banco.config().endereco_online; return { endereco: o || enderecosCelular()[0] || '', internet: !!o }; } });
@@ -620,6 +622,12 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
       if (p[0] === 'bairros') exigir(!banco.um('SELECT 1 FROM enderecos WHERE bairro_id = ? AND ativo = 1', p[1]), 'Há clientes com endereço neste bairro. Mude o nome ou a taxa em vez de apagar.');
       banco.executar(`UPDATE ${p[0]} SET ativo = 0 WHERE id = ?`, p[1]); return { ok: true };
     }],
+
+    // Copiar o cardápio do iFood, da 99Food ou de uma planilha (servidor/copiar-cardapio.js): primeiro lê e mostra, depois grava o que foi marcado
+    ['GET', '/api/copiar-cardapio', 3, () => integracoes.paraCopiar()],
+    ['POST', '/api/copiar-cardapio/ler/:t', 3, ({ p, corpo, eu }) => copiador.ler(String(p[0]), corpo, eu)],
+    ['POST', '/api/copiar-cardapio/:t', 3, ({ p, corpo, eu }) => copiador.copiar(String(p[0]), corpo, eu)],
+    ['GET', '/api/copiar-cardapio/:t/foto/:n', 3, async ({ p, res, eu }) => { const f = await copiador.foto(String(p[0]), p[1], eu); res.writeHead(200, { 'Content-Type': f.tipo, 'Cache-Control': 'no-store' }); res.end(f.imagem); }],
 
     // Estoque
     ['GET', '/api/estoque', 3, () => estoque.listar()],

@@ -6,7 +6,7 @@ import { abrirImagem } from '/paginas/ajustes/comum.js';
 
 // Corta o meio da foto no formato 4 por 3 e diminui até ficar com menos de 250 KB.
 // Devolve a imagem em texto (data:image/jpeg...), pronta para mostrar e para enviar.
-async function prepararFoto(arquivo) {
+export async function prepararFoto(arquivo) {
   const imagem = await abrirImagem(arquivo, ['image/jpeg', 'image/png', 'image/webp'], 'Escolha uma foto JPG, PNG ou WEBP.');
   const largura = Math.min(imagem.width, imagem.height * 4 / 3), altura = largura * 3 / 4; // o pedaço que vai ser usado
   const quadro = document.createElement('canvas');

@@ -4,21 +4,23 @@ import { Icone } from '/icones.js';
 import { Foto } from '/comida.js';
 import { Ficha, Parte, Novo, Mudar, numeroInteiro } from '/paginas/ajustes/comum.js';
 import { CampoFoto } from '/paginas/ajustes/foto.js';
+import { CopiarCardapio } from '/paginas/ajustes/copiar-cardapio.js';
 import { Opcoes, OpcoesDoProduto, OferecerOpcoes, dinheiro } from '/paginas/ajustes/opcoes.js';
 
 export function Cardapio({ a }) {
   const { categorias } = a.dados;
   const [parte, mudar] = useState('produtos'), [aberto, abrir] = useState(null); // aberto: o produto ou a categoria da janela, ou 'novo'
-  const [busca, buscar] = useState(''), [cat, mudarCat] = useState('');
+  const [busca, buscar] = useState(''), [cat, mudarCat] = useState(''), [copiando, copiar] = useState(false);
   const trocar = (k) => { mudar(k); abrir(null); };
   const abas = html`<div class="abas" role="group" aria-label="Parte do cardápio">${[['produtos', 'Produtos'], ['categorias', 'Categorias'], ['opcoes', 'Opções']].map(([k, t]) => html`<button type="button" aria-pressed=${parte === k} onClick=${() => trocar(k)}>${t}</button>`)}</div>`;
   const procurar = parte === 'produtos' && categorias.length > 0 && html`
     <div class="campo procurar"><${Icone} nome="busca" /><input type="search" aria-label="Procurar produto" placeholder="Procurar produto" autocomplete="off" value=${busca} onInput=${(e) => buscar(e.target.value)} /></div>
     <div class="campo"><select aria-label="Mostrar" value=${cat} onChange=${(e) => mudarCat(e.target.value)}><option value="">Todas as categorias</option>${categorias.map((c) => html`<option value=${c.id} selected=${String(c.id) === cat}>${c.nome}</option>`)}</select></div>`;
   const novo = parte === 'categorias' ? html`<${Novo} abrir=${() => abrir('novo')}>Nova categoria<//>` : parte === 'produtos' && categorias.length > 0 && html`<${Novo} abrir=${() => abrir('novo')}>Novo produto<//>`;
-  return html`<${Parte} a=${a} botao=${novo} barra=${html`${abas}${procurar}`}>
+  return html`<${Parte} a=${a} botao=${parte === 'produtos' ? html`<div class="linha quebra aj-topo-botoes"><button type="button" class="botao claro" onClick=${() => copiar(true)}><${Icone} nome="baixar" t="1.1" />Copiar cardápio</button>${novo}</div>` : novo} barra=${html`${abas}${procurar}`}>
     ${a.cfg.matriz_cardapio && html`<p class="aviso">O cardápio vem da matriz. Aqui você muda ${a.cfg.matriz_precos === '1' ? 'o preço, ' : ''}o estoque e o que tem hoje. Produto criado aqui é só desta loja.</p>`}
-    ${parte === 'produtos' ? html`<${Produtos} a=${a} busca=${busca} cat=${cat} aberto=${aberto} abrir=${abrir} />` : parte === 'categorias' ? html`<${Categorias} a=${a} aberta=${aberto} abrir=${abrir} />` : html`<${Opcoes} a=${a} />`}<//>`;
+    ${parte === 'produtos' ? html`<${Produtos} a=${a} busca=${busca} cat=${cat} aberto=${aberto} abrir=${abrir} />` : parte === 'categorias' ? html`<${Categorias} a=${a} aberta=${aberto} abrir=${abrir} />` : html`<${Opcoes} a=${a} />`}
+    ${copiando && html`<${CopiarCardapio} a=${a} fechar=${() => copiar(false)} />`}<//>`;
 }
 
 // ---------- Produtos ----------

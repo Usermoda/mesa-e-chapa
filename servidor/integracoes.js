@@ -1,5 +1,5 @@
 // =====================================================================
-// INTEGRAÇÕES: iFood, 99Food e Uber Direct
+// INTEGRAÇÕES: iFood, 99Food, Zé Delivery (em espera) e Uber Direct
 // Ficam DESLIGADAS até o gerente preencher os dados em Ajustes.
 //
 // Como funciona o iFood e a 99Food:
@@ -9,10 +9,12 @@
 //
 // ATENÇÃO: isto foi testado só com um servidor de mentira. Antes de usar de
 // verdade é preciso ter as credenciais e passar pela homologação de cada
-// empresa, conferindo os endereços abaixo na documentação oficial.
+// empresa. O que já foi conferido na documentação oficial e o que ainda falta
+// está em docs/integracoes.md.
 // =====================================================================
 const { agora } = require('./banco');
 const { Aviso, exigir, texto } = require('./util');
+const { temModulo: moduloDaLicenca } = require('./licenca');
 
 const CANAIS = {
   ifood: {
@@ -22,11 +24,14 @@ const CANAIS = {
     corpoToken: (c) => ({ grantType: 'client_credentials', clientId: c.cliente_id, clientSecret: c.cliente_segredo }),
   },
   '99food': { // segue o padrão aberto "Open Delivery", da Abrasel
-    nome: '99Food', campos: { endereco: 'Endereço da API (a 99 informa)', cliente_id: 'Client ID', cliente_segredo: 'Client Secret', loja: 'Código da loja' },
-    base: (c) => c.endereco,
+    nome: '99Food', campos: { cliente_id: 'Client ID (AppID_AppShopID)', cliente_segredo: 'App Secret', loja: 'Código da loja (AppShopID)', endereco: 'Endereço da API' }, opcional: ['endereco'],
+    base: (c) => c.endereco || 'https://openapi.99food.com/v4/opendelivery',
     rotas: { token: '/oauth/token', eventos: '/v1/events:polling', recebido: '/v1/events/acknowledgment', pedido: '/v1/orders/' },
     corpoToken: (c) => ({ grant_type: 'client_credentials', client_id: c.cliente_id, client_secret: c.cliente_segredo }),
   },
+  // Em espera: o Zé tem uma API para lojas (seller-public-api.ze.delivery), parecida com a do iFood. Falta a empresa liberar o acesso.
+  // Por enquanto só guarda os dados. Para ligar um dia: tirar o soGuarda e pôr base, rotas e corpoToken, como nos de cima.
+  ze_delivery: { nome: 'Zé Delivery', soGuarda: true, campos: { loja: 'Código da loja (Merchant ID)', cliente_id: 'Client ID', cliente_segredo: 'Client Secret' } },
   // A Uber não vende comida de restaurante no Brasil desde 2022. O Uber Direct só busca e entrega.
   uber: { nome: 'Uber Direct', soGuarda: true, campos: { cliente_id: 'Client ID', cliente_segredo: 'Client Secret', loja: 'Customer ID' } },
 };
@@ -62,7 +67,9 @@ function traduzir(canal, o) {
   };
 }
 
-function criarIntegracoes(banco, vendas, avisar, { buscar = fetch, intervalo = 30_000, chegou = () => {} } = {}) {
+const camposObrigatorios = (canal) => Object.entries(CANAIS[canal].campos).filter(([k]) => !CANAIS[canal].opcional?.includes(k));
+
+function criarIntegracoes(banco, vendas, avisar, { buscar = fetch, intervalo = 30_000, chegou = () => {}, temModulo = moduloDaLicenca } = {}) {
   // "Cofre" cifra as senhas. O Electron coloca aqui o cofre do Windows.
   let cofre = { guardar: (t) => 'aberto:' + t, abrir: (t) => t.replace(/^aberto:/, '') };
   const tokens = new Map();
@@ -120,6 +127,7 @@ function criarIntegracoes(banco, vendas, avisar, { buscar = fetch, intervalo = 3
       const tipo = String(ev.fullCode || ev.eventType || ev.code || '');
       try {
         if (['PLACED', 'CREATED', 'PLC'].includes(tipo)) {
+          exigir(temModulo(canal), 'este aplicativo não faz parte do seu plano.');
           await novoPedido(canal, vendas.receberExterno(traduzir(canal, await chamar(canal, 'GET', def.rotas.pedido + encodeURIComponent(ev.orderId)))));
         } else if (['CANCELLED', 'CAN'].includes(tipo)) vendas.canceladoNoCanal(def.nome, String(ev.orderId));
         prontos.push(ev);
@@ -143,15 +151,47 @@ function criarIntegracoes(banco, vendas, avisar, { buscar = fetch, intervalo = 3
   }
   const relogio = setInterval(rodada, intervalo); relogio.unref();
 
+  // ---------- Leitura do cardápio (quem traduz é servidor/copiar-cardapio.js) ----------
+  // Não precisa estar ligado para receber pedidos: basta ter os dados de acesso
+  function podeLer(canal) {
+    exigir(temModulo(canal), `${CANAIS[canal].nome}: não faz parte do seu plano.`, 403);
+    let c = {}; try { c = credenciais(canal); } catch { /* cifrado em outro computador */ }
+    exigir(camposObrigatorios(canal).every(([k]) => c[k]), `Faltam os dados de acesso do ${CANAIS[canal].nome}. O Admin preenche em Ajustes > Aplicativos.`);
+    return c;
+  }
+  // A 99 tem outro acesso para o cardápio, com o mesmo App Secret. Só aceita um pedido de acesso a cada 30 segundos, por isso guardamos
+  async function lerCardapio99() {
+    const c = podeLer('99food'), app = c.cliente_id.split('_')[0], loja = c.cliente_id.slice(app.length + 1) || c.loja, base = new URL(CANAIS['99food'].base(c)).origin;
+    const ler = async (rota, dados) => { // os dados vão no endereço porque a 99 exige assim: nunca mostrar este endereço em aviso ou registro
+      const r = await pedir(`${base}${rota}?${new URLSearchParams(dados)}`, { method: 'GET', signal: AbortSignal.timeout(20_000) });
+      const j = await r.json().catch(() => null); exigir(r.ok && j, `A 99Food respondeu com erro ${r.status}.`, 502); return j;
+    };
+    const acesso = { app_id: app, app_secret: c.cliente_segredo, app_shop_id: loja };
+    let t = tokens.get('99food-cardapio');
+    if (!t || t.vence < Date.now()) {
+      const j = await ler('/v1/auth/authtoken/get', acesso);
+      if ([10101, 10102].includes(j.errno)) { await ler('/v1/auth/authtoken/refresh', acesso); throw new Aviso('A 99Food está renovando o acesso. Espere 2 minutos e tente de novo.', 503); }
+      exigir(j.errno === 0 && j.data?.auth_token, `A 99Food não aceitou os dados de acesso (código ${Number(j.errno)}).`);
+      t = { valor: j.data.auth_token, vence: Number(j.data.token_expiration_time) * 1000 - 60_000 || 0 }; tokens.set('99food-cardapio', t);
+    }
+    const j = await ler('/v3/item/item/list', { auth_token: t.valor });
+    if (j.errno === 10102) tokens.delete('99food-cardapio');
+    exigir(j.errno === 0, `A 99Food não mandou o cardápio (código ${Number(j.errno)}). Espere 1 minuto e tente de novo.`, 502);
+    return j.data;
+  }
+
   return {
-    rodada, traduzir, parar: () => clearInterval(relogio), definirCofre: (c) => { cofre = c; },
+    rodada, traduzir, lerCardapio99,
+    lerCardapio: async (canal, ler) => { const c = podeLer(canal); return ler((metodo, rota) => chamar(canal, metodo, rota), c.loja); },
+    // Para a tela Copiar cardápio: de quais aplicativos dá para copiar
+    paraCopiar: () => ['ifood', '99food'].map((canal) => { let c = {}; try { c = credenciais(canal); } catch { /* preencher de novo */ } return { canal, nome: CANAIS[canal].nome, liberado: temModulo(canal), pronto: camposObrigatorios(canal).every(([k]) => c[k]) }; }), parar: () => clearInterval(relogio), definirCofre: (c) => { cofre = c; },
     informar,
     // A tela nunca recebe as senhas de volta, só se estão preenchidas
     listar: () => Object.entries(CANAIS).map(([canal, d]) => {
       const l = banco.um('SELECT * FROM integracoes WHERE canal = ?', canal);
       let c = {}, erro = '';
       try { c = credenciais(canal); } catch { erro = 'Preencha os dados de novo neste computador.'; }
-      return { canal, nome: d.nome, so_guarda: !!d.soGuarda, ativo: !!l?.ativo, aceitar: banco.config()[`aceitar_${canal}`] === '1', situacao: erro || (l?.ativo ? l.situacao : ''), campos: Object.entries(d.campos).map(([k, nome]) => ({ chave: k, nome, preenchido: !!c[k] })) };
+      return { canal, nome: d.nome, so_guarda: !!d.soGuarda, liberado: temModulo(canal), ativo: !!l?.ativo, aceitar: banco.config()[`aceitar_${canal}`] === '1', situacao: erro || (l?.ativo ? l.situacao : ''), campos: Object.entries(d.campos).map(([k, nome]) => ({ chave: k, nome, preenchido: !!c[k], opcional: !!d.opcional?.includes(k) })) };
     }),
     salvar(canal, dados) {
       const def = CANAIS[canal]; exigir(Object.hasOwn(CANAIS, canal), 'Integração não encontrada.', 404);
@@ -159,12 +199,13 @@ function criarIntegracoes(banco, vendas, avisar, { buscar = fetch, intervalo = 3
       for (const k of Object.keys(def.campos)) if (dados.campos?.[k]) c[k] = texto(dados.campos[k], def.campos[k], 500);
       if (c.endereco) exigir(/^https:\/\/[^\s/]+/.test(c.endereco), 'O endereço da API precisa começar com https://');
       const ativo = dados.ativo ? 1 : 0;
-      if (ativo) exigir(!def.soGuarda, 'O Uber Direct ainda não pode ser ligado nesta versão.');
-      if (ativo) for (const [k, nome] of Object.entries(def.campos)) exigir(c[k], `Preencha: ${nome}.`);
+      if (ativo) exigir(!def.soGuarda, `${def.nome}: ainda não pode ser ligado nesta versão.`);
+      if (ativo) exigir(temModulo(canal), `${def.nome}: não faz parte do seu plano.`, 403);
+      if (ativo) for (const [k, nome] of camposObrigatorios(canal)) exigir(c[k], `Preencha: ${nome}.`);
       banco.executar(`INSERT INTO integracoes (canal, ativo, credenciais, situacao, em) VALUES (?,?,?,'Conectando...',?)
         ON CONFLICT(canal) DO UPDATE SET ativo = excluded.ativo, credenciais = excluded.credenciais, situacao = excluded.situacao, em = excluded.em`, canal, ativo, cofre.guardar(JSON.stringify(c)), agora());
       if (!def.soGuarda && typeof dados.aceitar === 'boolean') banco.salvarConfig({ [`aceitar_${canal}`]: dados.aceitar ? '1' : '0' });
-      tokens.delete(canal);
+      tokens.delete(canal); tokens.delete(canal + '-cardapio');
       if (ativo) setImmediate(rodada);
     },
   };
