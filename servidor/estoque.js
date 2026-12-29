@@ -46,7 +46,7 @@ function criarEstoque(banco) {
   }
 
   const listar = () => ({
-    produtos: todos(`SELECT p.id, p.nome, c.nome AS categoria, p.controla_estoque, p.estoque, p.estoque_minimo, (p.controla_estoque = 1 AND p.estoque <= p.estoque_minimo) AS baixo
+    produtos: todos(`SELECT p.id, p.nome, p.foto, c.nome AS categoria, p.controla_estoque, p.estoque, p.estoque_minimo, (p.controla_estoque = 1 AND p.estoque <= p.estoque_minimo) AS baixo
       FROM produtos p JOIN categorias c ON c.id = p.categoria_id WHERE p.ativo = 1 ORDER BY baixo DESC, p.controla_estoque DESC, p.nome COLLATE NOCASE`),
     movimentos: todos(`SELECT m.id, m.tipo, m.qtd, m.saldo, m.motivo, m.em, p.nome AS produto, f.nome AS quem FROM estoque_movimentos m
       JOIN produtos p ON p.id = m.produto_id LEFT JOIN funcionarios f ON f.id = m.funcionario_id ORDER BY m.id DESC LIMIT 100`),

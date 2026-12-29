@@ -4,6 +4,7 @@
 // impressora Bluetooth. No computador isso não existe e nada aparece aqui.
 // =====================================================================
 import { html, useState, api, Acao } from '/base.js';
+import { Icone } from '/icones.js';
 
 const ponte = () => window.ImpressoraAndroid;
 
@@ -23,7 +24,7 @@ export function BotaoImprimirAqui({ vendaId }) {
     } catch (e) { mudarAviso({ texto: e.message || 'Não deu para imprimir.', erro: true }); }
   };
   return html`<div class="coluna">
-    <${Acao} classe="claro largo" fazer=${imprimir}>Imprimir neste aparelho<//>
+    <${Acao} classe="claro largo" fazer=${imprimir}><${Icone} nome="impressora" t="1.15" />Imprimir neste aparelho<//>
     ${aviso && html`<p class=${'aviso' + (aviso.erro ? ' erro' : '')} role=${aviso.erro ? 'alert' : 'status'}>${aviso.texto}</p>`}
     ${escolher && html`<${ConfigurarImpressoraAqui} />`}
   </div>`;
@@ -38,12 +39,12 @@ export function ConfigurarImpressoraAqui() {
   const [dados, mudar] = useState(() => ponte() && lerImpressoras());
   if (!ponte()) return null;
   return html`<section class="cartao coluna" aria-label="Impressora deste aparelho">
-    <h2>Impressora deste aparelho</h2>
+    <h2 class="linha" style="gap:.5rem"><${Icone} nome="impressora" />Impressora deste aparelho</h2>
     ${dados.erro ? html`<p class="aviso erro" role="alert">${dados.erro}</p>`
       : !dados.lista.length ? html`<p>Nenhuma impressora encontrada. Conecte a impressora no Bluetooth do aparelho e toque em Procurar.</p>`
         : html`<p class="suave">Toque na impressora que você usa.</p>`}
     ${dados.lista.map((i) => html`<button type="button" class="escolha" key=${i.endereco} aria-pressed=${i.endereco === dados.atual}
       onClick=${() => { ponte().escolher(i.endereco); mudar(lerImpressoras()); }}>${i.nome || i.endereco}${i.endereco === dados.atual ? ' (em uso)' : ''}</button>`)}
-    <button type="button" class="botao claro" onClick=${() => mudar(lerImpressoras())}>Procurar</button>
+    <button type="button" class="botao claro" onClick=${() => mudar(lerImpressoras())}><${Icone} nome="busca" t="1.15" />Procurar</button>
   </section>`;
 }

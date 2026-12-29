@@ -21,9 +21,9 @@ export function Convite({ nome, apk }) {
   const passos = iphone
     ? html`<li>Abra esta página no <b>Safari</b>.</li><li>Toque em <b>Compartilhar</b> (o quadrado com uma seta para cima).</li><li>Escolha <b>Adicionar à Tela de Início</b> e toque em <b>Adicionar</b>.</li>`
     : html`<li>Toque nos <b>três pontinhos</b> do navegador.</li><li>Escolha <b>Adicionar à tela inicial</b>.</li><li>Confirme em <b>Adicionar</b> ou <b>Instalar</b>.</li>`;
-  return html`<${Janela} titulo="Colocar na tela inicial?" fechar=${fechar}>
+  const botoes = html`${pronto ? html`<${Acao} classe="grande largo" fazer=${async () => { await pedido.prompt(); fechar(); }}>Instalar<//>` : html`<button type="button" class="botao grande largo" onClick=${fechar}>Entendi</button>`}
+    ${android && apk && html`<a class="botao claro largo" href="/baixar">Prefiro baixar o aplicativo</a>`}`;
+  return html`<${Janela} titulo="Colocar na tela inicial?" fechar=${fechar} pe=${botoes}>
     <p>Assim ${nome} abre com um toque, como um aplicativo.</p>
-    ${pronto ? html`<${Acao} classe="grande largo" fazer=${async () => { await pedido.prompt(); fechar(); }}>Instalar<//>`
-      : html`<ol style="margin:0;padding-left:1.4rem;display:grid;gap:.6rem">${passos}</ol><button type="button" class="botao grande largo" onClick=${fechar}>Entendi</button>`}
-    ${android && apk && html`<a class="botao claro largo" href="/baixar">Prefiro baixar o aplicativo</a>`}<//>`;
+    ${!pronto && html`<ol style="margin:0;padding-left:1.4rem;display:grid;gap:.6rem">${passos}</ol>`}<//>`;
 }

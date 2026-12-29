@@ -75,11 +75,13 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
 
   // ---------- Avisos em tempo real: "algo mudou, atualize a tela" ----------
   const ouvintes = new Set();
-  let agendado = false;
-  const avisar = () => {
+  let agendado = false, recado = 'mudou';
+  // avisar('inicio') = mudou também o nome, a cor ou as telas ligadas: o programa inteiro se atualiza
+  const avisar = (tipo) => {
+    if (tipo === 'inicio') recado = 'inicio';
     if (agendado) return;
     agendado = true;
-    setTimeout(() => { agendado = false; for (const r of ouvintes) r.write('data: mudou\n\n'); }, 60).unref();
+    setTimeout(() => { agendado = false; for (const r of ouvintes) r.write(`data: ${recado}\n\n`); recado = 'mudou'; }, 60).unref();
   };
   const batida = setInterval(() => { for (const r of ouvintes) r.write(': vivo\n\n'); }, 25_000); batida.unref();
 
@@ -261,8 +263,13 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     ['GET', '/api/clientes', 2, ({ busca }) => {
       const q = String(busca.get('q') || '').trim(), num = q.replace(/\D/g, '');
       if (busca.get('telefone') === '1') { const c = banco.um('SELECT id FROM clientes WHERE telefone = ?', num); return c ? cliente(c.id) : null; }
-      const parecido = (x) => `%${x.replace(/[\\%_]/g, '\\$&')}%`;
-      return banco.todos("SELECT id, nome, telefone FROM clientes WHERE nome LIKE ? ESCAPE '\\' OR (? <> '' AND telefone LIKE ?) ORDER BY nome COLLATE NOCASE LIMIT 50", parecido(q), num, `%${num}%`);
+      // O LIKE do banco não ignora acento. Por isso a comparação é feita aqui: "joao" acha "João".
+      const limpo = (x) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      const palavras = limpo(q).split(/\s+/), fone = /[a-z]/.test(limpo(q)) ? '' : num; // com letras, não procura no telefone
+      return banco.todos('SELECT id, nome, telefone FROM clientes')
+        .filter((c) => (fone && c.telefone.includes(fone)) || palavras.every((x) => limpo(c.nome).includes(x)))
+        .sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR')).slice(0, 50)
+        .map((c) => ({ ...c, endereco: banco.um("SELECT e.rua || ', ' || e.numero || ' - ' || b.nome AS resumo FROM enderecos e JOIN bairros b ON b.id = e.bairro_id WHERE e.cliente_id = ? AND e.ativo = 1 ORDER BY e.id LIMIT 1", c.id)?.resumo || '' }));
     }],
     ['GET', '/api/clientes/:n', 2, ({ p }) => cliente(p[0])],
     ['POST', '/api/clientes', 2, ({ corpo }) => banco.transacao(() => {
@@ -460,7 +467,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
         const p = m.slice(1).map((x) => (/^\d+$/.test(x) ? Number(x) : x));
         const dados = await r.fn({ corpo, p, eu, req, res, busca: url.searchParams });
         if (!res.writableEnded) responder(200, dados ?? null); // a foto já respondeu sozinha
-        if (req.method !== 'GET') { ultimoUso = Date.now(); avisar(); }
+        if (req.method !== 'GET') { ultimoUso = Date.now(); avisar(url.pathname === '/api/ajustes' ? 'inicio' : 'mudou'); }
         return;
       }
       throw new Aviso('Não encontrado.', 404);

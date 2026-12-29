@@ -35,7 +35,7 @@ else {
 async function iniciar() {
   Menu.setApplicationMenu(null);
   protegerSessao();
-  atualizacao = criarAtualizacao(() => { montarBandeja(); servidor?.avisar(); });
+  atualizacao = criarAtualizacao(() => { montarBandeja(); servidor?.avisar('inicio'); });
   criarJanela(); // antes do servidor: a impressão precisa dela
   await ligarServidor();
   janela.loadURL(ENDERECO).catch((e) => console.error('Tela:', e.message));

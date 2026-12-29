@@ -80,7 +80,7 @@ const ESTILO = html`<style>
   .cardapio { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: .7rem; }
   .cardapio-abas { flex: none; display: flex; gap: .5rem; overflow-x: auto; padding: 2px 2px .3rem; scrollbar-width: none; }
   .cardapio-abas .escolha { flex: none; display: flex; align-items: center; gap: .5rem; padding: .25rem .9rem .25rem .45rem; border-radius: 99px; } .cardapio-abas img { width: 2rem; height: 2rem; }
-  .cardapio-lista { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; grid-template-columns: repeat(auto-fill, minmax(9.2rem, 1fr)); gap: .75rem; align-content: start; padding: 2px 2px 1rem; }
+  .cardapio-lista { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; grid-template-columns: repeat(auto-fill, minmax(9.2rem, 1fr)); grid-auto-rows: max-content; gap: .75rem; align-content: start; padding: 2px 2px 1rem; }
   .cardapio-item { position: relative; font: inherit; color: inherit; text-align: left; cursor: pointer; padding: 0; background: #FFF; border: 1.5px solid var(--fio); border-radius: 14px; overflow: hidden; box-shadow: var(--sombra); display: flex; flex-direction: column; touch-action: manipulation; }
   .cardapio-item:hover:not(:disabled) { border-color: var(--cor); } .cardapio-item:active:not(:disabled) { transform: scale(.985); }
   .cardapio-item.tem { border-color: var(--cor); box-shadow: 0 0 0 1.5px var(--cor), var(--sombra); }
@@ -89,10 +89,10 @@ const ESTILO = html`<style>
   .cardapio-qtd { position: absolute; top: .5rem; right: .5rem; min-width: 2rem; height: 2rem; font-size: 1.05rem; background: var(--cor); color: var(--sobre-cor); box-shadow: 0 0 0 3px #FFF; }
   .cardapio-aviso { position: absolute; top: .5rem; left: .5rem; }
   @media (max-height: 620px) { .cardapio-foto { height: 4.6rem; } }
-  @media (max-width: 760px) { .cardapio-lista { grid-template-columns: repeat(auto-fill, minmax(8.4rem, 1fr)); gap: .65rem; } .cardapio-foto { height: 5.8rem; } }
+  @media (max-width: 760px) { .cardapio-lista { grid-template-columns: repeat(auto-fill, minmax(8.4rem, 1fr)); gap: .65rem; } .cardapio-foto { height: 5.8rem; } .letra-enorme .conferir-mudar .icone { display: none; } }
   .conferir-item { display: flex; gap: .7rem; padding: .75rem 0; border-bottom: 1px solid var(--fio); }
   .conferir-item:last-child { border-bottom: 0; } .conferir-detalhe { color: var(--laranja); font-weight: 650; font-size: .95rem; line-height: 1.25; }
-  .conferir-mudar { font: inherit; font-size: .92rem; font-weight: 700; color: var(--cor-escura); background: none; border: 0; padding: .4rem .2rem; margin-left: -.2rem; min-height: 2.4rem; cursor: pointer; display: inline-flex; align-items: center; gap: .35rem; }
+  .conferir-mudar { font: inherit; font-size: .92rem; font-weight: 700; color: var(--cor-escura); background: none; border: 0; padding: .4rem .2rem; margin-left: -.2rem; min-height: 2.4rem; white-space: nowrap; cursor: pointer; display: inline-flex; align-items: center; gap: .35rem; }
   .conferir-item .botao.redondo { width: 2.5rem; min-height: 2.5rem; font-size: 1.3rem; }
   .unidade { border: 1.5px solid var(--fio); border-radius: 14px; } .unidade.aberta { border-color: var(--cor); }
   .unidade-topo { font: inherit; color: inherit; width: 100%; text-align: left; background: none; border: 0; cursor: pointer; padding: .75rem .9rem; display: flex; justify-content: space-between; align-items: center; gap: .6rem; }

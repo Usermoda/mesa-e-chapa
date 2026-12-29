@@ -94,7 +94,7 @@ function Principal() {
   else if (eu.trocar_pin) corpo = html`<${CriarSenha} />`;
   else if (eu.papel === 'garcom') corpo = html`<${Garcom} />`;
   else corpo = html`<${Casca} tela=${tela} sair=${sair} />`;
-  return html`<${App.Provider} value=${app}>${semRede && html`<div class="sem-rede" role="alert">Sem conexão com o caixa. Tentando de novo...</div>`}${corpo}${inicio.configurado && html`<${Convite} nome=${config.nome_programa} apk=${inicio.apk} />`}${pedacoAviso}<//>`;
+  return html`<${App.Provider} value=${app}><div class="com-aviso">${semRede && html`<div class="sem-rede" role="alert">Sem conexão com o caixa. Tentando de novo...</div>`}<div>${corpo}</div></div>${inicio.configurado && html`<${Convite} nome=${config.nome_programa} apk=${inicio.apk} />`}${pedacoAviso}<//>`;
 }
 
 // ---------- Menu ao lado (no celular, embaixo) e a tela escolhida ----------

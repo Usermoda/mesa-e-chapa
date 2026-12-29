@@ -25,7 +25,7 @@ const ESTILO = `
 .caixa-so-pequena { display: none; } .caixa-linha { display: flex; gap: .7rem; justify-content: space-between; padding: .6rem 0; border-bottom: 1px solid var(--fio); }
 .caixa-estado { display: inline-flex; align-items: center; gap: .45rem; color: var(--suave); font-weight: 600; } .caixa-estado::before { content: ''; width: .6rem; height: .6rem; border-radius: 50%; background: #2E9E63; }
 @media (max-height: 620px) { .caixa-total { margin-bottom: .4rem; } .caixa-total .valor { font-size: 1.7rem; } .caixa-acoes .botao { flex-direction: row; min-height: 2.5rem; } .caixa-acoes .icone { display: none; } .caixa .tela-topo { padding: .55rem 1rem .5rem; min-height: 0; } .caixa .tela-pe { padding: .55rem 1rem; } .caixa .tela-pe .grande { min-height: 2.9rem; } }
-@media (max-width: 760px) { .caixa { grid-template-columns: minmax(0, 1fr); } .caixa.escolher > .caixa-conta, .caixa.conta > .caixa-lista { display: none; } .caixa-conta { border-left: 0; } .caixa-so-pequena { display: flex; } .caixa-estado { display: none; } }`;
+@media (max-width: 760px) { .caixa { grid-template-columns: minmax(0, 1fr); } .caixa.escolher > .caixa-conta, .caixa.conta > .caixa-lista { display: none; } .caixa-conta { border-left: 0; } .caixa-so-pequena { display: flex; } .caixa-lista .abas { max-width: 100%; } .caixa-lista .abas button { padding: .3rem .45rem; flex: 1 1 auto; justify-content: center; } .caixa-estado, .caixa-conta .tela-topo .suave { display: none; } .letra-enorme .caixa-conta .tela-topo .botao:not(.redondo) .icone { display: none; } .letra-enorme .caixa-conta .tela-topo .botao:not(.redondo) { padding: .4rem .5rem; font-size: .9rem; } }`;
 
 export function Caixa() {
   const { config, ir } = useApp();

@@ -3,6 +3,7 @@
 // Nada é gravado até o fim do passo 5. O passo 6 já tem o Admin dentro.
 // =====================================================================
 import { html, useState, useEffect, useRef, useApp, useDados, api, Acao, Campo, Lista, Janela, Espera } from '/base.js';
+import { Icone } from '/icones.js';
 
 // [nome curto, título, explicação]
 const PASSOS = [
@@ -16,27 +17,33 @@ const PASSOS = [
 const NA_REDE = '@rede'; // valor da opção "impressora na rede"
 
 const ESTILO = `
-.instalacao { min-height: 100dvh; display: grid; grid-template-columns: 19rem minmax(0, 1fr); }
-.instalacao-lado { background: var(--cor); color: var(--sobre-cor); padding: 2rem 1.3rem; }
-.instalacao-lado ol { list-style: none; margin: 1.5rem 0 0; padding: 0; display: grid; gap: .4rem; }
-.instalacao-lado li { padding: .7rem .9rem; border-radius: var(--raio); font-size: 1.1rem; font-weight: 700; display: flex; justify-content: space-between; gap: .5rem; }
-.instalacao-lado li[aria-current] { background: #FFF; color: var(--texto); }
-.instalacao-barra { display: none; height: .6rem; margin-top: .7rem; border-radius: 9px; border: 2px solid var(--sobre-cor); overflow: hidden; }
-.instalacao-barra span { display: block; height: 100%; background: var(--sobre-cor); }
-.instalacao-meio { padding: 2rem; width: 100%; max-width: 60rem; display: flex; flex-direction: column; gap: 1rem; }
-.instalacao-meio h2 { font-size: 1.8rem; outline: none; }
-.instalacao-dois { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1.2rem; }
-.instalacao-opcao { text-align: left; padding: 1rem 1.2rem; width: 100%; }
-.instalacao-opcao small { display: block; font-weight: 400; font-size: 1rem; }
-.instalacao-pin { font-size: 2.2rem; font-weight: 700; letter-spacing: .2em; }
-.instalacao-qr { width: 15rem; max-width: 100%; height: auto; display: block; }
-.instalacao-meio ol { margin: 0; padding-left: 1.6rem; font-size: 1.1rem; line-height: 1.6; }
-.instalacao-aceite { display: flex; align-items: center; gap: .8rem; min-height: 3rem; font-weight: 700; cursor: pointer; }
-.instalacao-aceite input { width: 1.7rem; height: 1.7rem; flex: none; }
-@media (max-width: 900px) {
-  .instalacao { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
-  .instalacao-lado { padding: 1rem; } .instalacao-lado ol { display: none; } .instalacao-barra { display: block; }
-  .instalacao-meio { padding: 1rem; } .instalacao-meio h2 { font-size: 1.5rem; }
+.instalacao { height: 100%; display: grid; grid-template-columns: 17rem minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.instalacao-lado { background: var(--lado); color: #FFF; padding: 1.4rem 1rem; min-height: 0; display: flex; flex-direction: column; gap: 1.2rem; } .instalacao-lado h1 { padding: 0 .5rem; font-size: 1.35rem; }
+.instalacao-lado ol { list-style: none; margin: 0; padding: 0; display: grid; gap: .25rem; overflow-y: auto; align-content: start; }
+.instalacao-lado li { padding: .5rem .6rem; border-radius: 10px; font-weight: 600; display: flex; align-items: center; gap: .7rem; color: rgba(255, 255, 255, .82); }
+.instalacao-lado li[aria-current] { background: #FFF; color: var(--cor-escura); font-weight: 750; }
+.instalacao-numero { width: 1.8rem; height: 1.8rem; border-radius: 50%; border: 1.5px solid currentColor; display: grid; place-items: center; font-size: .92rem; font-weight: 750; flex: none; }
+.instalacao-lado .feito .instalacao-numero { background: var(--cor); border-color: var(--cor); color: var(--sobre-cor); } .instalacao-lado li[aria-current] .instalacao-numero { background: var(--cor); border-color: var(--cor); color: var(--sobre-cor); }
+.instalacao-barra { display: none; height: .45rem; border-radius: 9px; background: rgba(255, 255, 255, .25); overflow: hidden; }
+.instalacao-barra span { display: block; height: 100%; background: #FFF; border-radius: 9px; }
+.instalacao-tela .tela-topo { display: block; padding: 1.5rem 2rem .9rem; } .instalacao-tela .tela-topo h2 { font-size: 1.7rem; outline: none; margin: .15rem 0 .2rem; } .instalacao-tela .tela-meio { padding: .3rem 2rem 1.4rem; } .instalacao-tela .tela-pe { padding: .8rem 2rem; }
+.instalacao-form { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.instalacao-tela .tela-meio > .coluna { max-width: 64rem; }
+.instalacao-pe { display: flex; gap: .7rem; justify-content: flex-end; } .instalacao-pe .botao:last-child { flex: 0 1 22rem; }
+.instalacao-dois { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1.1rem; align-items: start; }
+.instalacao-tres { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .8rem; } .instalacao-tres .cartao { display: flex; gap: .8rem; } .instalacao-tres .icone { color: var(--cor); }
+.instalacao-opcao { text-align: left; padding: 1.1rem; width: 100%; font-size: 1.15rem; display: flex; gap: .9rem; align-items: center; border-radius: 14px; } .instalacao-opcao small { display: block; font-weight: 450; font-size: 1rem; color: var(--suave); margin-top: .2rem; }
+.instalacao-pin { font-size: 1.9rem; font-weight: 780; letter-spacing: .16em; line-height: 1.2; }
+.instalacao-qr { width: min(11rem, 100%); height: auto; display: block; border: 1px solid var(--fio); border-radius: var(--raio); }
+.instalacao-meio-lista { margin: 0; padding-left: 1.4rem; display: grid; gap: .45rem; }
+.instalacao-aceite { display: flex; align-items: center; gap: .8rem; min-height: 3rem; font-weight: 700; cursor: pointer; flex: 1 1 15rem; }
+.instalacao-aceite input { width: 1.6rem; height: 1.6rem; flex: none; accent-color: var(--cor); }
+@media (max-height: 620px) { .instalacao-lado { padding: .9rem .8rem; gap: .7rem; } .instalacao-lado li { padding: .3rem .6rem; } .instalacao-tela .tela-topo { padding: .8rem 1.4rem .5rem; } .instalacao-tela .tela-topo h2 { font-size: 1.4rem; } .instalacao-tela .tela-meio { padding: .2rem 1.4rem 1rem; } .instalacao-tela .tela-pe { padding: .55rem 1.4rem; } }
+@media (max-width: 760px) {
+  .instalacao { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .instalacao-lado { padding: .8rem 1rem; gap: .6rem; } .instalacao-lado h1 { font-size: 1.1rem; padding: 0; } .instalacao-lado ol { display: none; } .instalacao-barra { display: block; }
+  .instalacao-tela .tela-topo { padding: .9rem 1rem .6rem; } .instalacao-tela .tela-topo h2 { font-size: 1.35rem; } .instalacao-tela .tela-meio { padding: .2rem 1rem 1rem; } .instalacao-tela .tela-pe { padding: .7rem 1rem; }
+  .instalacao-pe .botao:last-child { flex: 1; } .instalacao-pe .botao { padding-inline: .8rem; }
 }`;
 
 export function Instalacao() {
@@ -56,18 +63,17 @@ export function Instalacao() {
   const semAcesso = inicio.configurado && eu?.papel !== 'admin';
   useEffect(() => { if (semAcesso) ir(''); }, [semAcesso]);
 
-  // Ao trocar de passo: volta ao topo e já deixa o primeiro campo pronto para digitar
+  // Ao trocar de passo: já deixa o primeiro campo pronto para digitar
   const meio = useRef(), primeira = useRef(true);
   useEffect(() => {
     if (primeira.current) { primeira.current = false; return; }
-    window.scrollTo(0, 0);
     (meio.current?.querySelector('input') || meio.current?.querySelector('h2'))?.focus();
   }, [n]);
 
   if (semAcesso) return null;
-  if (!inicio.configurado && !inicio.local && !provisorias) return html`<main class="centro coluna" style="max-width:34rem;margin:0 auto;gap:1.2rem">
-    <h1>Falta preparar o sistema</h1><p>A primeira configuração é feita no computador do caixa. Abra o programa lá e siga os passos.</p><p>Quando terminar, volte aqui.</p>
-    <${Acao} classe="grande" fazer=${recarregarTudo}>Já terminei no computador<//></main>`;
+  if (!inicio.configurado && !inicio.local && !provisorias) return html`<main class="tela"><div class="tela-meio"><div class="vazio" style="min-height:100%"><${Icone} nome="ligado" t="3" />
+      <h1 style="color:var(--texto)">Falta preparar o sistema</h1><p style="max-width:30rem">A primeira configuração é feita no computador do caixa. Abra o programa lá e siga os passos. Depois, volte aqui.</p></div></div>
+    <div class="tela-pe" style="display:flex;justify-content:center"><${Acao} classe="grande" fazer=${recarregarTudo}>Já terminei no computador<//></div></main>`;
 
   async function continuar() {
     const problema = conferir(n, d, inicio.termos);
@@ -91,23 +97,23 @@ export function Instalacao() {
   return html`<div class="instalacao"><style>${ESTILO}</style>
     <header class="instalacao-lado"><h1>Vamos preparar o seu restaurante</h1>
       <div class="instalacao-barra" aria-hidden="true"><span style=${`width:${(n / 6) * 100}%`}></span></div>
-      <ol aria-label="Passos">${PASSOS.map(([nome], i) => html`<li aria-current=${i + 1 === n ? 'step' : undefined}><span>${i + 1}. ${nome}</span>${i + 1 < n && html`<span style="font-weight:400">Pronto</span>`}</li>`)}</ol>
+      <ol aria-label="Passos">${PASSOS.map(([nome], i) => html`<li class=${i + 1 < n ? 'feito' : ''} aria-current=${i + 1 === n ? 'step' : undefined}><span class="instalacao-numero">${i + 1 < n ? html`<${Icone} nome="certo" t="1.05" />` : i + 1}</span>${nome}</li>`)}</ol>
     </header>
-    <main class="instalacao-meio" ref=${meio}>
-      <div class="coluna" style="gap:.4rem"><p class="suave forte">Passo ${n} de 6</p><h2 tabindex="-1">${titulo}</h2><p style="font-size:1.1rem">${texto}</p></div>
-      ${n === 6 ? html`<${Celulares} provisorias=${provisorias} />` : html`<form class="coluna" style="gap:1rem" onSubmit=${(e) => e.preventDefault()}>
-        <div class="cartao coluna" style="gap:1.2rem;padding:1.4rem">
-          ${n === 1 && html`<${Computador} d=${d} poe=${poe} termos=${inicio.termos} />`}
-          ${n === 2 && html`<div class="instalacao-dois"><${Campo} nome="Nome do restaurante" valor=${d.nome} mudar=${poe('nome')} maxlength="80" autocomplete="off" />
+    <main class="tela instalacao-tela" ref=${meio}>
+      <div class="tela-topo"><p class="suave forte">Passo ${n} de 6</p><h2 tabindex="-1">${titulo}</h2><p class="suave">${texto}</p></div>
+      ${n === 6 ? html`<${Celulares} provisorias=${provisorias} />` : html`<form class="instalacao-form" onSubmit=${(e) => e.preventDefault()}>
+        <div class="tela-meio" key=${n}><div class="coluna" style="gap:1rem">
+          ${n === 1 && html`<${Computador} d=${d} poe=${poe} termos=${inicio.termos} />
+            <div><button type="button" class="botao claro" onClick=${() => abrirRestaurar(true)}><${Icone} nome="copia" t="1.15" />Já tenho uma cópia de segurança</button></div>`}
+          ${n === 2 && html`<div class="cartao instalacao-dois"><${Campo} nome="Nome do restaurante" valor=${d.nome} mudar=${poe('nome')} maxlength="80" autocomplete="off" />
             <${Campo} nome="Quantas mesas?" ajuda="Não usa mesas? Coloque 1 e desligue depois em Ajustes." valor=${d.mesas} mudar=${poe('mesas')} inputmode="numeric" maxlength="3" autocomplete="off" /></div>`}
           ${n === 3 && html`<${SenhaAdmin} d=${d} poe=${poe} />`}
           ${n === 4 && html`<${Impressoras} d=${d} poe=${poe} />`}
-          ${n === 5 && html`<button type="button" class="escolha instalacao-opcao" aria-pressed=${d.exemplo} onClick=${() => poe('exemplo')(true)}>Cardápio de exemplo<small>Lanches, pratos e bebidas com preços inventados. Bom para conhecer o sistema.</small></button>
-            <button type="button" class="escolha instalacao-opcao" aria-pressed=${!d.exemplo} onClick=${() => poe('exemplo')(false)}>Cardápio vazio<small>Você cadastra os seus produtos do zero.</small></button>`}
-        </div>
-        ${erro && html`<p class="aviso erro" role="alert">${erro}</p>`}
-        <div class="linha">${n > 1 && html`<button type="button" class="botao claro grande" onClick=${voltar}>Voltar</button>`}<div class="cresce"><${Acao} tipo="submit" classe="grande largo" fazer=${continuar}>${n === 5 ? 'Salvar e continuar' : 'Continuar'}<//></div></div>
-        ${n === 1 && html`<button type="button" class="botao claro" onClick=${() => abrirRestaurar(true)}>Já tenho uma cópia de segurança</button>`}
+          ${n === 5 && html`<div class="instalacao-dois"><button type="button" class="escolha instalacao-opcao" aria-pressed=${d.exemplo} onClick=${() => poe('exemplo')(true)}><${Icone} nome="cardapio" t="2" /><span>Cardápio de exemplo<small>Lanches, pratos e bebidas com preços inventados. Bom para conhecer o sistema.</small></span></button>
+            <button type="button" class="escolha instalacao-opcao" aria-pressed=${!d.exemplo} onClick=${() => poe('exemplo')(false)}><${Icone} nome="mais" t="2" /><span>Cardápio vazio<small>Você cadastra os seus produtos do zero.</small></span></button></div>`}
+        </div></div>
+        <div class="tela-pe">${erro && html`<p class="aviso erro" role="alert" style="margin-bottom:.6rem">${erro}</p>`}
+          <div class="instalacao-pe">${n > 1 && html`<button type="button" class="botao claro grande" onClick=${voltar}><${Icone} nome="voltar" t="1.15" />Voltar</button>`}<${Acao} tipo="submit" classe="grande" fazer=${continuar}>${n === 5 ? 'Salvar e continuar' : 'Continuar'}<//></div></div>
       </form>`}
     </main>
     ${restaurar && html`<${Restaurar} fechar=${() => abrirRestaurar(false)} />`}</div>`;
@@ -130,8 +136,8 @@ const impressora = (escolha, ip) => (escolha === NA_REDE ? 'rede:' + ip.trim() :
 
 // ---------- Passo 1 ----------
 const Computador = ({ d, poe, termos }) => html`
-  ${[['Tudo fica aqui', 'Cardápio, vendas e clientes ficam guardados neste computador.'], ['Cópia de segurança', 'O programa faz uma por dia, sozinho.'], ['Celulares', 'Os garçons usam o Wi-Fi do restaurante.']].map(([a, b]) => html`<div><div class="forte" style="font-size:1.2rem">${a}</div><div class="suave">${b}</div></div>`)}
-  ${termos && html`<div style="border-top:1px solid #D5DBD8;padding-top:1rem"><label class="instalacao-aceite"><input type="checkbox" checked=${d.aceite} onChange=${(e) => poe('aceite')(e.target.checked)} />Li e aceito os termos de uso</label>
+  <div class="instalacao-tres">${[['loja', 'Tudo fica aqui', 'Cardápio, vendas e clientes ficam guardados neste computador.'], ['copia', 'Cópia de segurança', 'O programa faz uma por dia, sozinho.'], ['celular', 'Celulares', 'Os garçons usam o Wi-Fi do restaurante.']].map(([icone, a, b]) => html`<div class="cartao"><${Icone} nome=${icone} t="1.7" /><div><h3>${a}</h3><p class="suave">${b}</p></div></div>`)}</div>
+  ${termos && html`<div class="cartao linha quebra"><label class="instalacao-aceite"><input type="checkbox" checked=${d.aceite} onChange=${(e) => poe('aceite')(e.target.checked)} />Li e aceito os termos de uso</label>
     <a class="botao claro" href="/termos.html" target="_blank" rel="noopener">Ler os termos de uso</a></div>`}`;
 
 // Volta os dados de uma cópia. O programa fecha e abre de novo com tudo no lugar.
@@ -150,20 +156,19 @@ function Restaurar({ fechar }) {
     try { await api('/instalar/restaurar', { arquivo: caminho, senha }); mudarPronto(true); } catch (e) { mudarErro(e.message); }
   };
   if (pronto) return html`<${Janela} titulo="Cópia encontrada" fechar=${fechar}><p role="status">O programa vai fechar e abrir de novo sozinho, com os seus dados.</p><p class="suave">Se não abrir em 1 minuto, abra pelo ícone na tela do computador.</p><//>`;
-  return html`<${Janela} titulo="Usar uma cópia de segurança" fechar=${fechar}><form class="coluna" onSubmit=${(e) => e.preventDefault()}>
+  return html`<${Janela} titulo="Usar uma cópia de segurança" fechar=${fechar} pe=${html`<${Acao} tipo="submit" form="instalacao-copia" classe="grande largo" fazer=${enviar}>Trazer os meus dados<//>`}><form id="instalacao-copia" class="coluna" onSubmit=${(e) => e.preventDefault()}>
     <${Campo} nome="Onde está o arquivo?" ajuda="Clique no arquivo com o botão direito, escolha “Copiar como caminho” e cole aqui." valor=${arquivo} mudar=${mudarArquivo} maxlength="500" autocomplete="off" />
     <${Campo} nome="Senha da cópia" ajuda="Se a cópia não tem senha, deixe vazio." type="password" valor=${senha} mudar=${mudarSenha} maxlength="100" autocomplete="off" />
-    ${erro && html`<p class="aviso erro" role="alert">${erro}</p>`}
-    <${Acao} tipo="submit" classe="grande largo" fazer=${enviar}>Trazer os meus dados<//></form><//>`;
+    ${erro && html`<p class="aviso erro" role="alert">${erro}</p>`}</form><//>`;
 }
 
 // ---------- Passo 3 ----------
 function SenhaAdmin({ d, poe }) {
   const [ver, mudarVer] = useState(false);
   const jeito = { type: ver ? 'text' : 'password', inputmode: 'numeric', maxlength: '8', autocomplete: 'new-password' };
-  return html`<div class="instalacao-dois"><${Campo} nome="Senha de 4 a 8 números" valor=${d.pin} mudar=${poe('pin')} ...${jeito} />
+  return html`<div class="cartao coluna"><div class="instalacao-dois"><${Campo} nome="Senha de 4 a 8 números" valor=${d.pin} mudar=${poe('pin')} ...${jeito} />
     <${Campo} nome="Digite a senha de novo" valor=${d.pin2} mudar=${poe('pin2')} ...${jeito} /></div>
-    <div><button type="button" class="escolha" aria-pressed=${ver} onClick=${() => mudarVer(!ver)}>Mostrar os números</button></div>`;
+    <div><button type="button" class="escolha" aria-pressed=${ver} onClick=${() => mudarVer(!ver)}>Mostrar os números</button></div></div>`;
 }
 
 // ---------- Passo 4 ----------
@@ -177,8 +182,8 @@ function Impressoras({ d, poe }) {
       ${d[campo] === NA_REDE && html`<${Campo} nome="Endereço da impressora (IP)" ajuda="São 4 números com pontos. Exemplo: 192.168.0.50" valor=${d[campo + 'Ip']} mudar=${poe(campo + 'Ip')} maxlength="15" autocomplete="off" />`}</div>`;
   };
   return html`${erro && html`<p class="aviso">Não consegui ver as impressoras agora. Pode continuar e escolher depois em Ajustes.</p>`}
-    <div class="instalacao-dois">${uma('Impressora do caixa', 'Imprime a conta e o comprovante.', 'caixa')}${uma('Impressora da cozinha', 'Imprime os pedidos.', 'cozinha')}</div>
-    <div class="linha quebra"><span class="suave cresce" style="flex-basis:14rem">A impressora não aparece? Ligue o cabo e procure de novo.</span><${Acao} classe="claro" fazer=${recarregar}>Procurar de novo<//></div>`;
+    <div class="cartao instalacao-dois">${uma('Impressora do caixa', 'Imprime a conta e o comprovante.', 'caixa')}${uma('Impressora da cozinha', 'Imprime os pedidos.', 'cozinha')}</div>
+    <div class="linha quebra"><span class="suave cresce" style="flex-basis:14rem">A impressora não aparece? Ligue o cabo e procure de novo.</span><${Acao} classe="claro" fazer=${recarregar}><${Icone} nome="impressora" t="1.15" />Procurar de novo<//></div>`;
 }
 
 // ---------- Passo 6 ----------
@@ -187,18 +192,18 @@ function Celulares({ provisorias }) {
   const { dados, erro, recarregar } = useDados('/celulares');
   const [liberado, mudarLiberado] = useState(false);
   const concluir = async () => { ir(''); await recarregarTudo(); };
-  return html`
+  return html`<div class="tela-meio"><div class="coluna"><div class="instalacao-dois">
     ${provisorias && html`<section class="cartao coluna" aria-label="Senhas provisórias"><h3>Anote estas senhas</h3>
-      <div class="instalacao-dois">${provisorias.map((p) => html`<div><div class="forte">${p.nome}</div><div class="instalacao-pin">${p.pin}</div></div>`)}</div>
+      <div class="linha quebra" style="gap:.6rem 2rem">${provisorias.map((p) => html`<div><div class="suave forte">${p.nome}</div><div class="instalacao-pin">${p.pin}</div></div>`)}</div>
       <p>Cada um usa a sua para entrar a primeira vez e depois cria a própria senha.</p>
       <p class="aviso">Elas aparecem só agora. Se perder, o Admin gera outra em Ajustes.</p></section>`}
-    <section class="cartao coluna" aria-label="Conectar os celulares" style="gap:1.2rem">
-      ${!dados ? html`<${Espera} erro=${erro} />` : dados.qr ? html`<div class="linha quebra" style="gap:1.5rem"><img class="instalacao-qr" src=${dados.qr} alt="QR code para abrir o sistema no celular" />
-        <div class="cresce" style="flex-basis:15rem"><ol><li>Ligue o celular no Wi-Fi do restaurante.</li><li>Aponte a câmera para o quadrado.</li><li>${dados.apk ? 'Baixe o aplicativo e toque em “Já instalei, abrir agora”.' : 'Toque em “Usar no navegador”.'}</li><li>Toque no seu nome e digite a senha.</li></ol></div></div>
+    <section class="cartao coluna" aria-label="Conectar os celulares">
+      ${!dados ? html`<${Espera} erro=${erro} />` : dados.qr ? html`<div class="linha quebra" style="gap:1rem;align-items:flex-start"><img class="instalacao-qr" src=${dados.qr} alt="QR code para abrir o sistema no celular" />
+        <ol class="instalacao-meio-lista cresce" style="flex-basis:11rem"><li>Ligue o celular no Wi-Fi do restaurante.</li><li>Aponte a câmera para o quadrado.</li><li>${dados.apk ? 'Baixe o aplicativo e toque em “Já instalei, abrir agora”.' : 'Toque em “Usar no navegador”.'}</li><li>Toque no seu nome e digite a senha.</li></ol></div>
         <p>Ou digite no navegador do celular: <b style="overflow-wrap:anywhere">${dados.enderecos[0]}/baixar</b></p>`
       : html`<p class="aviso">Este computador está sem rede. Ligue o Wi-Fi ou o cabo e procure de novo.</p><${Acao} classe="claro" fazer=${recarregar}>Procurar de novo<//>`}
       ${liberado ? html`<p class="forte" role="status">Pronto, os celulares estão liberados.</p>`
-        : html`<div class="linha quebra"><span class="cresce" style="flex-basis:15rem">O celular não abriu? Libere aqui. Se o Windows perguntar, responda Sim.</span><${Acao} classe="claro" fazer=${async () => { await api('/celulares/liberar', {}); mudarLiberado(true); }}>Liberar os celulares<//></div>`}
-    </section>
-    <${Acao} classe="grande largo" fazer=${concluir}>${provisorias ? 'Já anotei, começar a usar' : 'Começar a usar'}<//>`;
+        : html`<div class="linha quebra" style="border-top:1px solid var(--fio);padding-top:.8rem"><span class="cresce" style="flex-basis:15rem">O celular não abriu? Libere aqui. Se o Windows perguntar, responda Sim.</span><${Acao} classe="claro" fazer=${async () => { await api('/celulares/liberar', {}); mudarLiberado(true); }}>Liberar os celulares<//></div>`}
+    </section></div></div></div>
+    <div class="tela-pe instalacao-pe"><${Acao} classe="grande" fazer=${concluir}>${provisorias ? 'Já anotei, começar a usar' : 'Começar a usar'}<//></div>`;
 }
