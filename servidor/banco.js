@@ -258,6 +258,14 @@ const MIGRACOES = [
   `,
   // Versão 0.7.1: 1 = este bairro cobra pela distância até o restaurante. A coluna taxa vale quando não dá para medir
   'ALTER TABLE bairros ADD COLUMN por_km INTEGER NOT NULL DEFAULT 0',
+  // Versão 0.7.2: aviso no celular do cliente quando o pedido muda (servidor/avisos-celular.js)
+  `
+  -- As chaves deste restaurante, criadas no primeiro uso. "privada" nunca sai daqui
+  CREATE TABLE chave_avisos (id INTEGER PRIMARY KEY CHECK (id = 1), publica TEXT NOT NULL, privada TEXT NOT NULL);
+  -- Para onde mandar os avisos de um pedido. É apagado quando o pedido acaba. "avisado" = a última etapa que este celular já sabe
+  CREATE TABLE avisos_celular (venda_id INTEGER NOT NULL REFERENCES vendas(id) ON DELETE CASCADE, endereco TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL,
+    avisado TEXT NOT NULL, criado_em TEXT NOT NULL, PRIMARY KEY (venda_id, endereco));
+  `,
 ];
 
 // Valores usados enquanto a pessoa não personaliza

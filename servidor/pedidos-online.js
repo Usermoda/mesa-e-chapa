@@ -9,6 +9,7 @@ const Formatos = require('../telas/formatos.js');
 const { agora } = require('./banco');
 const { Aviso, exigir, texto, inteiro, chave: validarChave, hashToken, reais, comCidade } = require('./util');
 const { lerSemana, situacao, resumo } = require('./horarios');
+const { criarAvisosCelular } = require('./avisos-celular');
 
 const MINUTO = 60_000, HORA = 60 * MINUTO;
 const DIA = 24 * HORA;
@@ -25,8 +26,13 @@ function criarContador(relogio = Date.now) {
 }
 
 // chegou(venda) é chamado quando entra um pedido que espera alguém aceitar
-function criarPedidosOnline(banco, vendas, fidelidade, taxas, chegou = () => {}) {
+function criarPedidosOnline(banco, vendas, fidelidade, taxas, chegou = () => {}, opcoesAviso) {
   const { um, todos, executar, transacao } = banco;
+  // O pedido como o cliente vê, para o aviso que vai ao celular dele
+  const avisos = criarAvisosCelular(banco, (vendaId) => {
+    const v = um('SELECT v.id, v.tipo, v.status, v.entrega_status, o.codigo FROM vendas v JOIN pedidos_online o ON o.venda_id = v.id WHERE v.id = ?', vendaId);
+    return v && { ...v, etapa: etapaDe(v) };
+  }, opcoesAviso);
   const contar = criarContador();
 
   // O cliente pode escrever qualquer coisa: tira quebra de linha e caracteres invisíveis antes de conferir
@@ -60,6 +66,7 @@ function criarPedidosOnline(banco, vendas, fidelidade, taxas, chegou = () => {})
     const c = banco.config(), e = estado(c);
     return {
       nome: c.nome_restaurante, cor: c.cor, whatsapp: c.online_whatsapp, logo: c.logo ? '/api/logo?v=' + hashToken(c.logo).slice(0, 12) : '',
+      avisos: avisos.chavePublica(), // com ela o celular do cliente cria o endereço dos avisos
       aberto: e.aberto, pausado: e.ligado && e.no_horario && e.pausado, fecha: e.fecha, abre: e.ligado && !e.no_horario ? e.abre : '', horarios: resumo(lerSemana(c.online_horarios)),
       prazo: c.online_prazo, prazo_buscar: c.online_prazo_buscar, cupons: fidelidade.ligada(), buscar: c.online_buscar === '1', minimo: Number(c.online_minimo),
       bairros: todos('SELECT id, nome, taxa, cidade, por_km FROM bairros WHERE ativo = 1 ORDER BY nome COLLATE NOCASE, cidade').map(({ cidade, ...b }) => ({ ...b, nome: comCidade(b.nome, cidade) })),
@@ -171,9 +178,10 @@ function criarPedidosOnline(banco, vendas, fidelidade, taxas, chegou = () => {})
   const achar = (codigo) => { const o = um('SELECT * FROM pedidos_online WHERE codigo = ?', codigo); exigir(o, 'Não encontramos este pedido.', 404); return o; };
   // O motoboy confirmou a entrega. No restaurante o pedido continua aberto até o caixa receber o dinheiro, mas para o cliente já acabou.
   const entregueEm = (vendaId) => um("SELECT resultado_em FROM entregas_motoboy WHERE venda_id = ? AND resultado = 'entregue'", vendaId)?.resultado_em;
+  const etapaDe = (v) => (v.status === 'cancelada' ? 'cancelado' : entregueEm(v.id) ? 'entregue' : v.entrega_status);
   function acompanhar(codigo) {
     const o = achar(codigo), v = vendas.ler(o.venda_id), cfg = banco.config(), naPorta = entregueEm(v.id);
-    const etapa = v.status === 'cancelada' ? 'cancelado' : naPorta ? 'entregue' : v.entrega_status, h = (x) => (x || '').slice(11, 16);
+    const etapa = etapaDe(v), h = (x) => (x || '').slice(11, 16);
     return { codigo, numero: v.id, tipo: v.tipo, etapa, motivo: etapa === 'cancelado' ? v.motivo_cancelamento : '',
       horas: { novo: h(v.aberta_em), cozinha: h(o.aceito_em), rua: h(o.saiu_em), entregue: h(naPorta || o.entregue_em) }, previsao: ['novo', 'cancelado', 'entregue'].includes(etapa) ? '' : previsao(o.aceito_em, v.tipo === 'entrega' ? cfg.online_prazo : cfg.online_prazo_buscar),
       itens: v.itens.filter((i) => !i.cancelado_em).map(({ nome, qtd, preco, detalhes }) => ({ nome, qtd, valor: preco * qtd, detalhes })),
@@ -192,6 +200,7 @@ function criarPedidosOnline(banco, vendas, fidelidade, taxas, chegou = () => {})
       const v = vendas.ler(venda_id);
       if (v.status === 'cancelada') return;
       exigir(v.entrega_status === 'novo', 'O restaurante já aceitou o pedido. Fale com ele para cancelar.', 409);
+      avisos.esquecer(venda_id); // foi ele mesmo: não precisa de aviso
       vendas.cancelar(venda_id, 'O cliente desistiu', { id: v.funcionario_id });
     });
     return acompanhar(codigo);
@@ -201,9 +210,12 @@ function criarPedidosOnline(banco, vendas, fidelidade, taxas, chegou = () => {})
   // O que a tela Entregas mostra a mais num pedido online
   function paraRestaurante(v) {
     if (v.origem !== 'online') return null;
-    const o = um('SELECT aparelho_id FROM pedidos_online WHERE venda_id = ?', v.id), novo = v.entrega_status === 'novo';
+    const o = um('SELECT aparelho_id, codigo FROM pedidos_online WHERE venda_id = ?', v.id), cfg = banco.config(), novo = v.entrega_status === 'novo';
     const cadastro = novo && doTelefone(v.cliente_telefone);
-    return { // "primeiro": este celular ainda não teve nenhum pedido aceito
+    const situacao = v.entrega_status === 'rua' ? 'saiu para entrega.' : v.tipo === 'retirada' ? 'está pronto. Já pode vir buscar!' : 'foi aceito e está sendo feito.';
+    return { avisos: avisos.recebe(v.id), // recebe os avisos no celular? "mensagem" serve para avisar pelo WhatsApp quem não recebe
+      mensagem: `Olá! Aqui é do ${cfg.nome_restaurante}. Seu pedido ${v.id} ${situacao}${cfg.online_endereco && o ? `\nAcompanhe: ${cfg.online_endereco}/#pedido/${o.codigo}` : ''}`,
+      // "primeiro": este celular ainda não teve nenhum pedido aceito
       primeiro: novo && !(o?.aparelho_id && um('SELECT 1 FROM pedidos_online WHERE aparelho_id = ? AND aceito_em IS NOT NULL', o.aparelho_id)),
       cadastro: cadastro ? cadastro.nome : '' };
   }
@@ -232,8 +244,10 @@ function criarPedidosOnline(banco, vendas, fidelidade, taxas, chegou = () => {})
     if (v.origem !== 'online') return;
     if (v.entrega_status === 'novo') ligarCliente(v);
     executar(`UPDATE pedidos_online SET ${COLUNA[para]} = ?, endereco = '' WHERE venda_id = ?`, agora(), v.id);
+    avisos.mudou(v.id);
   };
-  vendas.ganchos.cancelou = (v) => { if (v.origem === 'online') executar("UPDATE pedidos_online SET endereco = '' WHERE venda_id = ?", v.id); };
+  vendas.ganchos.cancelou = (v) => { if (v.origem === 'online') { executar("UPDATE pedidos_online SET endereco = '' WHERE venda_id = ?", v.id); avisos.mudou(v.id); } };
+  vendas.ganchos.entregou = (v) => { if (v.origem === 'online') avisos.mudou(v.id); }; // o motoboy confirmou, com ou sem dinheiro a receber
 
   // ---------- Dados pessoais (LGPD) ----------
   // O cliente pediu para apagar os dados pelo celular dele. As vendas ficam, sem nome nem endereço.
@@ -247,7 +261,7 @@ function criarPedidosOnline(banco, vendas, fidelidade, taxas, chegou = () => {})
       const limpar = "UPDATE vendas SET cliente_id = NULL, cliente_nome = '', cliente_telefone = '', endereco = '' WHERE id = ?";
       let ficou = false;
       const fregueses = new Set(minhas.map((v) => v.cliente_id).filter(Boolean));
-      for (const v of minhas) executar(limpar, v.id);
+      for (const v of minhas) { executar(limpar, v.id); avisos.esquecer(v.id); }
       // Só apaga o cadastro que nasceu deste celular. Um cadastro mais antigo pode ser de outra pessoa:
       // o telefone digitado na página não prova quem é.
       for (const c of fregueses) {
@@ -264,9 +278,11 @@ function criarPedidosOnline(banco, vendas, fidelidade, taxas, chegou = () => {})
     const antes = (tempo) => agora(new Date(Date.now() - tempo));
     executar("UPDATE vendas SET cliente_nome = '', cliente_telefone = '', endereco = '' WHERE origem = 'online' AND status = 'cancelada' AND cliente_id IS NULL AND cliente_nome <> '' AND encerrada_em < ?", antes(7 * DIA));
     executar('DELETE FROM aparelhos_online WHERE visto_em < ?', antes(365 * DIA));
+    avisos.faxina();
   }
 
-  return { estado, pausar, loja, visivel, entrega, fazer, aparelho, acompanhar, desistir, paraRestaurante, recusar, esquecer, faxina, contar, verCupom, premios };
+  const pedirAvisos = (codigo, dados) => avisos.pedirAvisos(achar(codigo).venda_id, dados);
+  return { avisos, pedirAvisos, estado, pausar, loja, visivel, entrega, fazer, aparelho, acompanhar, desistir, paraRestaurante, recusar, esquecer, faxina, contar, verCupom, premios };
 }
 
 // ---------- Página reserva ----------

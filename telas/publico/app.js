@@ -32,6 +32,7 @@ function Loja() {
     const hash = () => mudarTela(lerTela()), voltou = () => { if (document.visibilityState === 'visible' && Date.now() - busca.current > 60_000) recarregar().catch(() => {}); };
     let relogio; const recado = (e) => { clearTimeout(relogio); avisar({ ...e.detail, vez: Date.now() }); relogio = setTimeout(() => avisar(null), e.detail.erro ? 6000 : 3000); };
     window.addEventListener('hashchange', hash); document.addEventListener('visibilitychange', voltou); window.addEventListener('recado', recado);
+    hash(); // o endereço pode ter mudado enquanto a página abria
     const cada = setInterval(voltou, 60_000); // o restaurante pode fechar ou acabar um produto com a página aberta
     return () => { clearInterval(cada); window.removeEventListener('hashchange', hash); document.removeEventListener('visibilitychange', voltou); window.removeEventListener('recado', recado); };
   }, []);
@@ -65,6 +66,15 @@ function Desligado({ aviso }) {
       ${loja?.horarios && html`<${Horarios} lista=${loja.horarios} />`}</div>
     <div class="tela-pe coluna"><${WhatsApp} classe="largo grande">Chamar no WhatsApp<//><button type="button" class="botao claro largo" disabled=${indo} onClick=${denovo}>${indo ? 'Aguarde...' : 'Tentar de novo'}</button></div></div>`;
 }
+
+// Abriu pelo atalho da tela de início (/?pedido=CODIGO): vai para aquele pedido. Se ele já acabou, fica no cardápio.
+const doAtalho = new URLSearchParams(location.search).get('pedido');
+if (doAtalho) {
+  history.replaceState(null, '', '/' + location.hash);
+  if (!location.hash) pedir('/pedidos/' + encodeURIComponent(doAtalho)).then((p) => { if (!location.hash && !['entregue', 'cancelado'].includes(p.etapa)) location.hash = 'pedido/' + p.codigo; }).catch(() => {});
+}
+// Tocou no aviso com a página aberta
+navigator.serviceWorker?.addEventListener('message', (e) => { if (/^pedido\/[\w-]{22}$/.test(e.data?.abrir)) location.hash = e.data.abrir; });
 
 const lugar = document.getElementById('app');
 lugar.textContent = '';
