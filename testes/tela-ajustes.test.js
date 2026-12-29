@@ -120,7 +120,7 @@ test('Gestor não vê os assuntos do Admin', async () => {
   try {
     await gestor(a, p.context()); await p.reload(); await ir(p, 'ajustes/usuarios'); await p.getByText('Nome e mesas').waitFor();
     const menu = p.getByRole('navigation', { name: 'Assuntos dos ajustes' });
-    assert.deepEqual(await menu.getByRole('button').evaluateAll((l) => l.map((b) => b.textContent.trim())), ['Restaurante', 'Cardápio', 'Bairros e taxas', 'Formas de pagamento', 'Caixa', 'Impressoras', 'Celulares', 'Sobre e minha senha']);
+    assert.deepEqual(await menu.getByRole('button').evaluateAll((l) => l.map((b) => b.textContent.trim())), ['Restaurante', 'Cardápio', 'Bairros e taxas', 'Mapa das entregas', 'Formas de pagamento', 'Caixa', 'Impressoras', 'Celulares', 'Sobre e minha senha']);
     await ir(p, 'ajustes/sobre'); await botao(p, 'Mudar minha senha').waitFor(); assert.equal(await p.getByText('Procurar atualização').count(), 0);
     await ir(p, 'ajustes/celulares'); await p.getByText('peça ao Admin').waitFor(); assert.deepEqual(a.erros, []);
   } finally { await a.fechar(); }

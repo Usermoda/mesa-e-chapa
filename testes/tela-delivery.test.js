@@ -189,14 +189,19 @@ test('Entregas: atendente não vê o botão de cancelar, e retirada paga vai dir
 
 test('Entregas: mostra com qual motoboy está, e o texto dele não vira código', async (t) => {
   const a = await iniciar(t, { largura: 1366, altura: 700 }, 'entregas');
-  const original = a.servidor.vendas.entregas, [base] = original(); let motoboy;
-  const saiu = { nome: 'Moto <b>Um</b>', saiu_em: '2026-12-28 20:10:00', resultado: '', resultado_em: null, forma: null, motivo: null };
-  a.servidor.vendas.entregas = () => [{ ...base, entrega_status: motoboy?.resultado === 'entregue' ? 'entregue' : 'rua', motoboy }];
-  const mostra = async (m, texto) => { motoboy = m; await a.pagina.evaluate(() => window.dispatchEvent(new Event('mudou'))); await a.pagina.locator('.entregas-motoboy', { hasText: texto }).waitFor(); };
-  await mostra(saiu, 'Com Moto <b>Um</b> desde 20:10');
-  await mostra({ ...saiu, resultado: 'voltou', resultado_em: '2026-12-28 20:32:00', motivo: 'Ninguém atendeu' }, 'Moto <b>Um</b> não conseguiu entregar: Ninguém atendeu'); await foto(a, 'entregas-motoboy');
-  await mostra({ ...saiu, resultado: 'entregue', resultado_em: '2026-12-28 20:32:00', forma: 'Dinheiro' }, 'Moto <b>Um</b> entregou às 20:32 e recebeu em Dinheiro');
-  motoboy = null; await a.pagina.evaluate(() => window.dispatchEvent(new Event('mudou'))); await a.pagina.locator('.entregas-motoboy').waitFor({ state: 'detached' });
+  const b = a.servidor.banco, { id } = b.um("SELECT id FROM vendas WHERE tipo = 'entrega' AND status = 'aberta' ORDER BY id LIMIT 1");
+  b.executar("DELETE FROM funcionarios WHERE papel = 'motoboy'"); b.executar("INSERT INTO funcionarios (nome, papel, pin_hash) VALUES ('Moto <b>Um</b>', 'motoboy', 'z')");
+  b.executar("INSERT INTO entregas_motoboy (venda_id, funcionario_id, saiu_em) SELECT ?, id, '2026-12-28 20:10:00' FROM funcionarios WHERE papel = 'motoboy'", id);
+  const mudou = () => a.pagina.evaluate(() => window.dispatchEvent(new Event('mudou')));
+  const mostra = async (etapa, resultado, forma, motivo, texto) => {
+    b.executar('UPDATE vendas SET entrega_status = ? WHERE id = ?', etapa, id);
+    if (resultado) b.executar("UPDATE entregas_motoboy SET resultado = ?, resultado_em = '2026-12-28 20:32:00', forma_id = ?, motivo = ? WHERE venda_id = ?", resultado, forma, motivo, id);
+    await mudou(); await a.pagina.locator('.entregas-motoboy', { hasText: texto }).waitFor();
+  };
+  await mostra('rua', '', null, '', 'Com Moto <b>Um</b> desde 20:10');
+  await mostra('rua', 'voltou', null, 'Ninguém atendeu', 'Moto <b>Um</b> não conseguiu entregar: Ninguém atendeu'); await foto(a, 'entregas-motoboy');
+  await mostra('entregue', 'entregue', 1, '', 'Moto <b>Um</b> entregou às 20:32 e recebeu em Dinheiro');
+  b.executar('DELETE FROM entregas_motoboy WHERE venda_id = ?', id); await mudou(); await a.pagina.locator('.entregas-motoboy').waitFor({ state: 'detached' });
   a.semErros();
 });
 

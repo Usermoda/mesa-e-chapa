@@ -7,6 +7,8 @@ import { Convite } from '/convite.js';
 import { Instalacao } from '/paginas/instalacao.js';
 import { Entrar, CriarSenha } from '/paginas/entrar.js';
 import { Garcom } from '/paginas/garcom.js';
+import { Motoboy } from '/paginas/motoboy.js';
+import { rotaGuardada } from '/paginas/motoboy-guardado.js';
 import { Caixa } from '/paginas/caixa.js';
 import { FecharCaixa } from '/paginas/fechar-caixa.js';
 import { Delivery } from '/paginas/delivery.js';
@@ -76,25 +78,29 @@ function Principal() {
   }, [idEu]);
 
   useEffect(() => {
-    if (!inicio) return; const c = inicio.config, raiz = document.documentElement;
+    const c = inicio?.config || rotaGuardada()?.config; if (!c) return; const raiz = document.documentElement;
     raiz.style.setProperty('--cor', c.cor); raiz.style.setProperty('--sobre-cor', sobreCor(c.cor));
     raiz.className = 'letra-' + c.letra; document.title = c.nome_programa;
   }, [inicio]);
 
   const pedacoAviso = aviso && html`<${Recado} key=${aviso.vez} ...${aviso} />`;
+  // Motoboy na rua, sem o Wi-Fi do restaurante: abre a rota guardada no celular
+  const naRua = !inicio && rotaGuardada();
+  if (naRua) return html`<${App.Provider} value=${{ ...naRua, semServidor: true, ir: () => {}, recarregarTudo, sair: () => api('/sair', {}) }}><${Motoboy} />${pedacoAviso}<//>`;
   if (!inicio) return html`<div class="centro">${erro ? html`<p class="aviso erro">${erro}</p>` : 'Abrindo...'}</div>`;
 
   const { eu, config } = inicio;
   const ir = (t) => { location.hash = t; };
   const sair = async () => { await api('/sair', {}); ir(''); await recarregarTudo(); };
-  const app = { inicio, eu, config, ir, sair, recarregarTudo };
+  const app = { inicio, eu, config, ir, sair, recarregarTudo, semServidor: semRede };
   let corpo;
   if (!inicio.configurado || tela === 'celulares-prontos') corpo = html`<${Instalacao} />`; // o último passo da instalação já tem o Admin dentro
   else if (!eu) corpo = html`<${Entrar} />`;
   else if (eu.trocar_pin) corpo = html`<${CriarSenha} />`;
+  else if (eu.papel === 'motoboy') corpo = html`<${Motoboy} />`;
   else if (eu.papel === 'garcom') corpo = html`<${Garcom} />`;
   else corpo = html`<${Casca} tela=${tela} sair=${sair} />`;
-  return html`<${App.Provider} value=${app}><div class="com-aviso">${semRede && html`<div class="sem-rede" role="alert">Sem conexão com o caixa. Tentando de novo...</div>`}<div>${corpo}</div></div>${inicio.configurado && html`<${Convite} nome=${config.nome_programa} apk=${inicio.apk} />`}${pedacoAviso}<//>`;
+  return html`<${App.Provider} value=${app}><div class="com-aviso">${semRede && eu?.papel !== 'motoboy' && html`<div class="sem-rede" role="alert">Sem conexão com o caixa. Tentando de novo...</div>`}<div>${corpo}</div></div>${inicio.configurado && html`<${Convite} nome=${config.nome_programa} apk=${inicio.apk} />`}${pedacoAviso}<//>`;
 }
 
 // ---------- Menu ao lado (no celular, embaixo) e a tela escolhida ----------

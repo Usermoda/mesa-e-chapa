@@ -5,7 +5,7 @@
 import { html, useState, useEffect, useRef, useApp, api, Acao, recado } from '/base.js';
 import { Icone } from '/icones.js';
 
-const FAZ = { admin: 'Faz tudo no sistema', gestor: 'Relatórios, estoque e ajustes', atendente: 'Caixa, balcão e delivery', garcom: 'Pedidos nas mesas' };
+const FAZ = { admin: 'Faz tudo no sistema', gestor: 'Relatórios, estoque e ajustes', atendente: 'Caixa, balcão e delivery', garcom: 'Pedidos nas mesas', motoboy: 'Entregas e rota' };
 
 // Computador: a cor do restaurante à esquerda e o que fazer à direita.
 // Celular: a parte colorida vira o topo.
