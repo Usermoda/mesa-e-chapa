@@ -134,8 +134,9 @@ export const ASSUNTOS = [
       passos: [
         'Digite o telefone ou o nome do cliente.',
         'Se ele já comprou antes, toque no nome. O endereço já vem junto.',
-        'Se é a primeira vez, toque em **Cliente novo** e preencha.',
+        'Se é a primeira vez, toque em **Cliente novo** e preencha. Ao digitar a rua, o bairro e a taxa aparecem.',
       ],
+      dica: 'A rua passa por mais de um bairro? O programa mostra as opções. Toque na certa.',
     }, {
       titulo: 'O pedido e o pagamento', foto: 'delivery-pedido',
       passos: [
@@ -319,12 +320,12 @@ export const ASSUNTOS = [
     partes: [{
       titulo: 'Bairro e valor', foto: 'bairros',
       passos: [
-        'Toque em **Trazer da cidade** para colocar vários bairros de uma vez.',
+        'Toque em **Trazer da cidade** para colocar vários bairros de uma vez. Precisa de internet só nessa hora.',
         'Falta algum? Toque em **Novo bairro**.',
         'Para mudar uma taxa, digite o valor novo na lista.',
         'Salve no botão de baixo.',
       ],
-      dica: 'Entrega grátis? Digite 0 na taxa.',
+      dica: 'Entrega em mais de uma cidade? Na mesma janela, toque em **Outra cidade**. Entrega grátis? Digite 0 na taxa.',
     }],
   },
   {
