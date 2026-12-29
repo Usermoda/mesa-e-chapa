@@ -24,6 +24,17 @@ const DADOS = {
     await moto('/entrar', { usuario: p.usuario, senha: p.senha }); await moto('/minha-senha', { senha: 'panela azul 44' });
     await moto('/motoboy/sair', { pedidos: [feitos[0].id] }); await moto(`/motoboy/${feitos[0].id}`, { resultado: 'entregue' });
   },
+  // Pedido feito por um cliente no cardápio online, esperando alguém aceitar
+  async online(a) {
+    await a.admin('POST', '/ajustes', { online_ligado: '1', online_horarios: JSON.stringify(Array.from({ length: 7 }, () => [['00:00', '00:00']])) });
+    const loja = `http://localhost:${a.servidor.publico.porta()}/api`, { produtos, bairros, formas } = await (await fetch(loja + '/loja')).json(), p = produtos.find((x) => x.nome === 'X-Salada'), b = bairros[0];
+    const r = await fetch(loja + '/pedidos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chave: 'manual-online-1', tipo: 'entrega', nome: 'Ana Exemplo', telefone: '(51) 90000-0010', endereco: { rua: 'Rua das Flores', numero: '45', bairro_id: b.id, complemento: '', referencia: '' }, forma_id: formas[0].id, troco_para: 0, recado: '', itens: [{ produto_id: p.id, qtd: 1, opcoes: [], obs: '' }], total: p.preco + b.taxa }) });
+    if (!r.ok) throw new Error((await r.json()).erro);
+  },
+  async cupons(a) {
+    await a.admin('POST', '/fidelidade/cupons', { codigo: 'VOLTA10', premio: 'reais', valor: 1000, onde: 'todos', minimo: 4000, um_por_cliente: true });
+    await a.admin('POST', '/fidelidade/cupons', { codigo: 'PRIMEIRO', premio: 'entrega', valor: 0, onde: 'delivery', minimo: 0, primeiro_pedido: true });
+  },
   async rota(a) { await DADOS.pedidos(a, 2); },
   async vendas(a) {
     const { produtos, formas } = await a.admin('GET', '/cardapio'), id = (n) => produtos.find((x) => x.nome === n).id;
