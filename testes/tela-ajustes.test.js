@@ -196,6 +196,32 @@ test('opções: da categoria, só de um produto e sugestões prontas', async () 
   } finally { await a.fechar(); }
 });
 
+test('opções: copiar de outra categoria, sem repetir', async () => {
+  const a = await abrir({ largura: 1366, altura: 700 }), p = a.pagina; p.setDefaultTimeout(8000);
+  try {
+    const { categorias } = await a.admin('GET', '/ajustes'), lanches = categorias.find((c) => c.nome === 'Lanches'), x = await produto(a, 'X-Burger');
+    const { id: mini } = await a.admin('POST', '/cadastro/categorias', { nome: 'Mini xis', setor_id: lanches.setor_id, ordem: 9 });
+    await a.admin('POST', '/cadastro/opcoes', { nome: 'sem CEBOLA', preco: 0, categoria_id: mini });
+    await a.admin('POST', '/cadastro/opcoes', { nome: 'Só do X-Burger', preco: 100, produto_id: x.id }); // de um produto só: não é oferecida
+    const daqui = async (id) => (await opcoes(a)).filter((o) => o.categoria_id === id && !o.produto_id).map((o) => [o.nome, o.preco]), antes = await daqui(lanches.id);
+    await ir(p, 'ajustes/cardapio'); await botao(p, 'Opções').click(); await semRolagem(p, 'opções com copiar'); await foto(p, 'ajustes-opcoes-copiar-aba');
+    await botao(p, 'Copiar de outra categoria para Mini xis').click(); const j = janela(p);
+    await j.getByLabel('Copiar de').selectOption({ label: 'Lanches' }); await j.getByText('1 opção de Lanches já existe em Mini xis').waitFor();
+    assert.equal(await j.getByRole('checkbox').count(), antes.length - 1); assert.equal(await j.getByText('Só do X-Burger').count(), 0);
+    await j.getByLabel('Sem milho').uncheck(); await semRolagem(p, 'copiar opções'); await foto(p, 'ajustes-opcoes-copiar');
+    await botao(p, `Copiar ${antes.length - 2} opções`).click(); await fechou(p); await botao(p, 'Mudar Bacon extra').nth(1).waitFor();
+    // Vai com o preço, sem a repetida e sem a desmarcada; a categoria de origem não muda
+    assert.deepEqual((await daqui(mini)).sort(), [['sem CEBOLA', 0], ...antes.filter(([n]) => !['Sem cebola', 'Sem milho'].includes(n))].sort());
+    assert.deepEqual(await daqui(lanches.id), antes);
+    // De novo: só sobra a que ficou de fora. Depois dela, não há mais nada
+    const outra = async () => { await botao(p, 'Copiar de outra categoria para Mini xis').click(); await janela(p).getByLabel('Copiar de').selectOption({ label: 'Lanches' }); };
+    await outra(); await botao(p, 'Copiar 1 opção').click(); await fechou(p); await outra();
+    await p.getByText('Mini xis já tem todas as opções de Lanches.').waitFor(); assert.ok(await botao(p, 'Nada para copiar').isDisabled()); await botao(p, 'Fechar').click();
+    await p.setViewportSize({ width: 390, height: 740 }); await semRolagem(p, 'opções no celular'); await foto(p, 'ajustes-opcoes-copiar-celular');
+    assert.deepEqual(a.erros, []);
+  } finally { await a.fechar(); }
+});
+
 test('a página nunca rola: notebook, notebook ampliado, celular, tela larga e letra enorme', async () => {
   const a = await abrir({ largura: 360, altura: 600 }), p = a.pagina; p.setDefaultTimeout(8000);
   try {
