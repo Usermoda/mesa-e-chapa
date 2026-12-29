@@ -43,7 +43,7 @@ export function Bairros({ a }) {
   const regra = lerFaixas(a.cfg), cortes = regra ? regra.faixas.map(([km]) => km) : [2, 4, 6, 8, 10];
   const noKm = (b) => { if (!distancia || !temDistancia) return true; const km = kmDe(b); if (distancia === 'sem') return km === null; const [de, ate] = distancia.split('-').map(Number); return km !== null && (km > de || de === 0) && km <= (ate || 1e6); };
   const temDistancia = todos.some((b) => kmDe(b) !== null);
-  const distancias = [['', 'Qualquer distância'], ...cortes.map((km, i) => [`${cortes[i - 1] || 0}-${km}`, i ? `De ${cortes[i - 1].toString().replace('.', ',')} a ${kmTexto(km)}` : `Até ${kmTexto(km)}`]), [`${cortes.at(-1)}-0`, `Mais de ${kmTexto(cortes.at(-1))}`], ...(todos.some((b) => kmDe(b) === null) ? [['sem', 'Sem distância no mapa']] : [])];
+  const distancias = [['', 'Todas'], ...cortes.map((km, i) => [`${cortes[i - 1] || 0}-${km}`, i ? `De ${cortes[i - 1].toString().replace('.', ',')} a ${kmTexto(km)}` : `Até ${kmTexto(km)}`]), [`${cortes.at(-1)}-0`, `Mais de ${kmTexto(cortes.at(-1))}`], ...(todos.some((b) => kmDe(b) === null) ? [['sem', 'Sem distância no mapa']] : [])];
 
   const lista = todos.filter((b) => noKm(b) && (cidade === 'todas' || b.cidade === cidade) && semAcento(b.nome).includes(semAcento(busca.trim())))
     .sort((x, y) => (porPerto ? (kmDe(x) ?? 1e6) - (kmDe(y) ?? 1e6) : 0) || x.nome.localeCompare(y.nome, 'pt-BR') || x.cidade.localeCompare(y.cidade));

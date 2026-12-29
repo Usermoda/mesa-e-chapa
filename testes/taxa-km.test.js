@@ -64,7 +64,7 @@ test('Ajustes: pede o endereço, cria as faixas, escolhe os bairros e filtra por
   await a.ver('cerca de R$ 8,00'); await a.ver('cerca de R$ 15,00'); assert.equal(await p.getByLabel('Taxa de Centro').count(), 1); assert.equal(await p.getByLabel('Taxa de Longe').count(), 0); await foto(p, 'lista');
   // Filtro de distância
   const filtro = p.locator('label.campo', { hasText: 'Distância' }).locator('select'), nomes = () => p.locator('.bairro .forte').allTextContents();
-  assert.deepEqual(await filtro.locator('option').allTextContents(), ['Qualquer distância', 'Até 3 km', 'De 3 a 5,8 km', 'Mais de 5,8 km', 'Sem distância no mapa']);
+  assert.deepEqual(await filtro.locator('option').allTextContents(), ['Todas', 'Até 3 km', 'De 3 a 5,8 km', 'Mais de 5,8 km', 'Sem distância no mapa']);
   await filtro.selectOption({ label: 'De 3 a 5,8 km' }); assert.deepEqual(await nomes(), ['Jardim Teste']); await filtro.selectOption({ label: 'Mais de 5,8 km' }); assert.deepEqual(await nomes(), ['Longe']);
   await filtro.selectOption({ label: 'Até 3 km' }); assert.deepEqual(await nomes(), ['Centro']); await filtro.selectOption('');
   // Volta um para a taxa fixa, pela ficha, e muda a lista toda de uma vez
