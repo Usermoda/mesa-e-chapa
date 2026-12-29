@@ -18,6 +18,7 @@ const Papel = require('../telas/papel.js');
 const Formatos = require('../telas/formatos.js');
 const { criarFiscal } = require('./fiscal');
 const { criarVendas } = require('./vendas');
+const { criarSequencia } = require('./sequencia');
 const { criarIntegracoes } = require('./integracoes');
 const { criarCopia, abrir: abrirCopia } = require('./copia');
 const { cardapioExemplo } = require('./exemplo');
@@ -71,6 +72,7 @@ const AJUSTES = {
   cor: (v) => { exigir(/^#[0-9a-f]{6}$/i.test(v), 'Cor inválida.'); return v; }, letra: (v) => { exigir(['normal', 'grande', 'enorme'].includes(v), 'Tamanho inválido.'); return v; },
   logo: (v) => { exigir(v === '' || (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length < 700_000), 'Use uma imagem PNG ou JPG de até 500 KB.'); return v; },
   qtd_mesas: numero('Mesas', 1, 300), servico_pct: numero('Serviço', 0, 30), desconto_max: numero('Desconto', 0, 100), avisar_retirada: numero('Aviso de retirada', 0, 100_000_000),
+  zerar_pedidos: (v) => { exigir(['dia', 'caixa'].includes(v), 'Escolha quando a numeração volta para 1.'); return v; }, zerar_hora: (v) => { exigir(/^([01]\d|2[0-3]):[0-5]\d$/.test(v), 'Escolha o horário em que a numeração volta para 1.'); return v; },
   usa_mesas: liga, usa_balcao: liga, usa_delivery: liga, pedir_inicial: liga, comprovante_auto: liga, ver_nota: liga, abrir_gaveta: liga, fechamento_cego: liga, rede_sem_acento: liga, estoque_bloquear: liga,
   impressora_caixa: impressoraValida, largura_papel: (v) => { exigir(v === '58' || v === '80', 'Largura inválida.'); return v; }, rodape_cupom: t('Mensagem no fim', 200, false),
   origem_rua: t('Rua do restaurante', 120, false), origem_numero: t('Número do restaurante', 20, false), origem_bairro: t('Bairro do restaurante', 80, false), taxa_km: conferirFaixas,
@@ -114,12 +116,13 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
   const batida = setInterval(() => { for (const r of ouvintes) r.write(VIVO); }, 15_000); batida.unref();
 
   const fidelidade = criarFidelidade(banco);
-  const impressao = criarImpressao(banco, avisar, () => banco.config().endereco_online || enderecosCelular()[0], fidelidade);
+  const sequencia = criarSequencia(banco);
+  const impressao = criarImpressao(banco, avisar, () => banco.config().endereco_online || enderecosCelular()[0], fidelidade, sequencia);
   const notas = criarFiscal(banco);
   const estoque = criarEstoque(banco);
   const mapa = criarMapa(arquivoBanco === ':memory:' ? ':memory:' : path.join(path.dirname(arquivoBanco), 'mapa.db'), sistema.mapa);
   const taxas = criarTaxas(banco, mapa);
-  const vendas = criarVendas(banco, impressao, notas, estoque, fidelidade, taxas);
+  const vendas = criarVendas(banco, impressao, notas, estoque, fidelidade, taxas, sequencia);
   const entregador = criarEntregador(banco, vendas, mapa, taxas), { principal, restaurante } = taxas;
   const daqui = (cidade) => (cidade === principal() ? '' : cidade); // no cadastro, a cidade do restaurante fica vazia
   // A cidade do restaurante precisa ter mapa: se a escolhida não baixou, vale a primeira que tem
@@ -132,7 +135,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
       return la.find((b) => b.chave === chave) || (perto.length === 1 ? perto[0] : null); };
   }
   // Pedido esperando alguém aceitar: o programa do computador mostra o aviso do Windows, se a janela não estiver na frente
-  const chegou = (v) => { try { sistema.pedidoNovo?.(`${v.canal || 'Cardápio online'}: pedido ${v.id}, ${reais(v.total)}`); } catch (e) { console.error('Aviso do Windows:', e.message); } };
+  const chegou = (v) => { try { sistema.pedidoNovo?.(`${v.canal || 'Cardápio online'}: pedido ${v.rotulo}, ${reais(v.total)}`); } catch (e) { console.error('Aviso do Windows:', e.message); } };
   const online = criarPedidosOnline(banco, vendas, fidelidade, taxas, chegou, sistema.avisosCelular), provaPublica = crypto.randomBytes(16).toString('hex');
   const publico = criarPublico({ banco, online, avisar: () => avisar('mudou'), prova: provaPublica, ruaNosBairros });
   // Usado aqui dentro (/api/rua) e no cardápio online
@@ -423,7 +426,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     }],
     ['POST', '/api/clientes/:n/enderecos', 2, ({ p, corpo }) => { cliente(p[0]); const endereco_id = salvarEndereco(p[0], corpo); return { ...cliente(p[0]), endereco_id }; }],
     ['DELETE', '/api/clientes/:n/enderecos/:n', 2, ({ p }) => { banco.executar('UPDATE enderecos SET ativo = 0 WHERE id = ? AND cliente_id = ?', p[1], p[0]); return cliente(p[0]); }],
-    ['GET', '/api/clientes/:n/exportar', 3, ({ p }) => ({ ...cliente(p[0]), fidelidade: fidelidade.exportar(p[0]), pedidos: banco.todos('SELECT id, tipo, status, total, endereco, aberta_em FROM vendas WHERE cliente_id = ? ORDER BY id', p[0]) })],
+    ['GET', '/api/clientes/:n/exportar', 3, ({ p }) => ({ ...cliente(p[0]), fidelidade: fidelidade.exportar(p[0]), pedidos: banco.todos('SELECT id, numero, tipo, status, total, endereco, aberta_em FROM vendas WHERE cliente_id = ? ORDER BY id', p[0]) })],
     ['DELETE', '/api/clientes/:n', 3, ({ p, eu }) => { apagarCliente(p[0], eu); return { ok: true }; }],
     ['GET', '/api/entregas', 2, () => vendas.entregas().map((v) => ({ ...v, motoboy: entregador.deQuem(v.id), online: online.paraRestaurante(v) }))],
     ['POST', '/api/entregas/:n/recusar', 2, ({ p, corpo, eu }) => { online.recusar(p[0], corpo.motivo, eu); return { ok: true }; }],
@@ -522,10 +525,8 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     ['GET', '/api/impressoes', 1, ({ eu }) => ({ erros: banco.um("SELECT COUNT(*) AS n FROM impressoes WHERE status = 'erro'").n,
       lista: NIVEL[eu.papel] < 2 ? [] : banco.todos('SELECT id, titulo, impressora, status, erro, em, conteudo FROM impressoes ORDER BY id DESC LIMIT 40').map((i) => ({ ...i, conteudo: JSON.parse(i.conteudo) })) })],
     // Comandas de pedido do cardápio online ou de aplicativo que não saíram na cozinha (o título é "Cozinha: Entrega 12")
-    ['GET', '/api/impressoes/cozinha', 2, () => banco.todos("SELECT id, titulo, impressora, erro FROM impressoes WHERE status = 'erro' AND em > ? ORDER BY id", agora(new Date(Date.now() - 3 * 3600e3))).filter((i) => {
-      const n = /^(?!Conta:|CANCELADO:).+: (?:Entrega|Retirada) (\d+)$/.exec(i.titulo)?.[1];
-      return n && banco.um("SELECT 1 FROM vendas WHERE id = ? AND status = 'aberta' AND entrega_status = 'cozinha' AND (canal <> '' OR origem = 'online')", Number(n));
-    })],
+    ['GET', '/api/impressoes/cozinha', 2, () => banco.todos(`SELECT i.id, i.titulo, i.impressora, i.erro FROM impressoes i JOIN vendas v ON v.id = i.venda_id WHERE i.status = 'erro' AND i.em > ?
+      AND i.titulo NOT LIKE 'Conta:%' AND i.titulo NOT LIKE 'CANCELADO:%' AND v.status = 'aberta' AND v.entrega_status = 'cozinha' AND (v.canal <> '' OR v.origem = 'online') ORDER BY i.id`, agora(new Date(Date.now() - 3 * 3600e3)))],
     ['POST', '/api/impressoes/:n/de-novo', 2, ({ p }) => {
       const i = banco.um('SELECT * FROM impressoes WHERE id = ?', p[0]); exigir(i, 'Não encontrado.', 404);
       // Se a impressora foi trocada nos ajustes, usa a nova

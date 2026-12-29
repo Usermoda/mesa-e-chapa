@@ -34,7 +34,7 @@ function criarEntregador(banco, vendas, mapa, taxas) {
   // Só o que o motoboy precisa para entregar
   function parada(id, c, inicio) {
     const v = vendas.ler(id), e = separar(v), posicao = mapa.localizar(e);
-    return { id: v.id, canal: v.canal, externo_numero: v.externo_numero, aberta_em: v.aberta_em, na_cozinha: v.entrega_status === 'cozinha',
+    return { id: v.id, numero: v.numero, rotulo: v.rotulo, canal: v.canal, externo_numero: v.externo_numero, aberta_em: v.aberta_em, na_cozinha: v.entrega_status === 'cozinha',
       cliente: v.cliente?.nome || 'Cliente', telefone: v.cliente?.telefone || '', endereco: v.endereco, bairro: v.bairro,
       // Texto para o aplicativo de mapa: só o endereço, sem nome, telefone nem complemento
       busca: [[e.rua, e.numero].filter(Boolean).join(', '), e.bairro, e.cidade].filter(Boolean).join(', '),
@@ -53,7 +53,7 @@ function criarEntregador(banco, vendas, mapa, taxas) {
     // Entregues por ele que ainda precisam ser acertadas no caixa
     const acertar = todos(`SELECT m.venda_id, COALESCE(f.nome, v.pagamento_previsto) AS forma FROM entregas_motoboy m JOIN vendas v ON v.id = m.venda_id LEFT JOIN formas_pagamento f ON f.id = m.forma_id
       WHERE m.funcionario_id = ? AND m.resultado = 'entregue' AND v.status = 'aberta' ORDER BY m.venda_id`, eu.id)
-      .map((l) => ({ id: l.venda_id, forma: l.forma, valor: vendas.ler(l.venda_id).falta })).filter((l) => l.valor > 0);
+      .map((l) => { const v = vendas.ler(l.venda_id); return { id: v.id, rotulo: v.rotulo, forma: l.forma, valor: v.falta }; }).filter((l) => l.valor > 0);
     const longe = (p) => p.km ?? Infinity;
     // Sem saber onde fica o restaurante não há distância. Diz ao motoboy o que o gestor precisa arrumar
     const falta = inicio ? '' : !c.origem_rua ? 'endereco' : !mapa.situacao().mapa ? 'mapa' : 'achar';
@@ -70,9 +70,9 @@ function criarEntregador(banco, vendas, mapa, taxas) {
       const mudaram = [];
       for (const id of new Set(dados.pedidos.map((x) => inteiro(x, 'pedido', 1)))) {
         const v = vendas.ler(id), m = um('SELECT m.*, f.nome FROM entregas_motoboy m JOIN funcionarios f ON f.id = m.funcionario_id WHERE m.venda_id = ?', id);
-        exigir(v.status === 'aberta' && v.tipo === 'entrega' && ['cozinha', 'rua'].includes(v.entrega_status), `O pedido ${id} não está mais esperando entrega.`, 409);
+        exigir(v.status === 'aberta' && v.tipo === 'entrega' && ['cozinha', 'rua'].includes(v.entrega_status), `O pedido ${v.rotulo} não está mais esperando entrega.`, 409);
         if (m && m.resultado === '' && m.funcionario_id === eu.id) continue; // toque duplo
-        exigir(!m || m.resultado === 'voltou', `O pedido ${id} já saiu com ${m?.nome}.`, 409);
+        exigir(!m || m.resultado === 'voltou', `O pedido ${v.rotulo} já saiu com ${m?.nome}.`, 409);
         if (v.entrega_status === 'cozinha') { vendas.andarEntrega(id, 'rua'); mudaram.push(v); }
         executar(`INSERT INTO entregas_motoboy (venda_id, funcionario_id, saiu_em) VALUES (?,?,?)
           ON CONFLICT(venda_id) DO UPDATE SET funcionario_id = excluded.funcionario_id, saiu_em = excluded.saiu_em, resultado = '', resultado_em = NULL, forma_id = NULL, motivo = '', chegou_em = NULL`, id, eu.id, momento(dados, m?.resultado_em || v.aberta_em));
@@ -92,7 +92,7 @@ function criarEntregador(banco, vendas, mapa, taxas) {
       exigir(m, 'Este pedido não está com você.', 409);
       if (m.resultado === dados.resultado) return {}; // o celular repetiu o envio
       const v = vendas.ler(id);
-      if (v.status === 'cancelada') return { aviso: `O pedido ${id} foi cancelado enquanto você estava na rua. Fale com o caixa.` };
+      if (v.status === 'cancelada') return { aviso: `O pedido ${v.rotulo} foi cancelado enquanto você estava na rua. Fale com o caixa.` };
       if (v.entrega_status !== 'rua') return {}; // o caixa já fechou este pedido
       if (dados.resultado === 'chegou') {
         if (!m.chegou_em && !m.resultado) executar('UPDATE entregas_motoboy SET chegou_em = ? WHERE venda_id = ?', momento(dados, m.saiu_em), id);

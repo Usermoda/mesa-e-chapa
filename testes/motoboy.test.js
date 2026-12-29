@@ -280,13 +280,13 @@ test('câmera comum do celular: o link abre o programa com o pedido marcado', as
   await p.getByRole('checkbox', { name: 'Pedido ' + um.id }).click(); await p.reload(); await a.botao('Sair com 1 pedido').click(); await a.ver('Sua rota: falta 1 entrega');
   // Já está na rua e lê mais uma: volta para a lista, com ela marcada
   await p.evaluate((x) => location.replace('#levar-' + x), um.id); await marcado(a, um); await a.botao('Sair com 1 pedido').waitFor();
-  await p.evaluate(() => location.replace('#levar-999')); await a.ver('O pedido 999 não está esperando entrega.'); assert.deepEqual(a.erros, []);
+  await p.evaluate(() => location.replace('#levar-999')); await a.ver('Este pedido não está esperando entrega.'); assert.deepEqual(a.erros, []);
 });
 
 test('câmera comum sem ter entrado: pede para entrar e depois marca', async (t) => {
   const a = await iniciar(t), v = await a.pedido('Rua do Centro', '100'), url = new URL(a.pagina.url()).origin, c = await a.pagina.context().browser().newContext({ viewport: { width: 360, height: 640 }, userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/130.0 Mobile' }), p = await c.newPage();
   await p.route('**/api/inicio', async (r) => { const x = await r.fetch(); await r.fulfill({ response: x, json: { ...(await x.json()), apk: true } }); });
-  await p.goto(`${url}/#levar-${v.id}`); await p.getByText(`Entre para levar o pedido ${v.id}.`).waitFor(); assert.equal(await p.getByRole('dialog').count(), 0);
+  await p.goto(`${url}/#levar-${v.id}`); await p.getByText(`Entre para levar este pedido.`).waitFor(); assert.equal(await p.getByRole('dialog').count(), 0);
   assert.equal(await p.getByRole('link', { name: 'Abrir no aplicativo' }).getAttribute('href'), `mesaechapa://vincular?endereco=${encodeURIComponent(url)}&levar=${v.id}`);
   if (process.env.CAPTURAS) await p.screenshot({ path: `${process.env.CAPTURAS}/levar-entrar.png` });
   await p.getByLabel('Usuário').fill('motoboy'); await p.getByLabel('Senha', { exact: true }).fill(SENHAS.motoboy); await p.getByRole('button', { name: 'Entrar', exact: true }).click();

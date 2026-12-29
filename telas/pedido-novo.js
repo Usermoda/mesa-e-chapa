@@ -81,10 +81,10 @@ function UmPedido({ v, mais, mudo, recusar, esperar }) {
   const [pronto, liberar] = useState(false);
   useEffect(() => { const r = setTimeout(() => liberar(true), 1000); return () => clearTimeout(r); }, []);
   const itens = v.itens.filter((i) => !i.cancelado_em), retirada = v.tipo === 'retirada', nome = v.canal || 'Cardápio online';
-  const aceitar = async () => { await api('/entregas/' + v.id, { para: 'cozinha' }); recado(`Pedido ${v.id} aceito. A comanda foi para a cozinha.`); };
+  const aceitar = async () => { await api('/entregas/' + v.id, { para: 'cozinha' }); recado(`Pedido ${v.rotulo} aceito. A comanda foi para a cozinha.`); };
   return html`<${PorCima} nome="Pedido novo"><header><${Icone} nome="sino" />Pedido novo${mais > 0 && html`<span class="bolha">e mais ${mais}</span>`}</header>
     <div class="pedido-novo-meio" tabindex="-1">
-      <div class="linha entre"><b>Pedido ${v.id}</b><b class="valor">${reais(v.total)}</b></div>
+      <div class="linha entre"><b>Pedido ${v.rotulo}</b><b class="valor">${reais(v.total)}</b></div>
       <div><span class="etiqueta amarela">${nome}${v.externo_numero ? `: pedido ${v.externo_numero}` : ''}</span></div>
       <div><b>${v.cliente?.nome || 'Cliente'}</b><br /><span class="suave">${retirada ? 'Vem buscar' : `Entregar: ${v.bairro || v.endereco}`}</span></div>
       <div>${itens.slice(0, 4).map((i) => html`<div key=${i.id}><b>${i.qtd}x</b> ${i.nome}</div>`)}${itens.length > 4 && html`<div class="suave">e mais ${itens.length - 4}</div>`}</div>

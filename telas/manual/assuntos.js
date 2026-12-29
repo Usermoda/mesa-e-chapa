@@ -151,7 +151,7 @@ export const ASSUNTOS = [
   {
     id: 'entregas', grupo: 'Todo dia', nome: 'Acompanhar as entregas', icone: 'moto', papel: 'atendente', tela: 'entregas',
     resumo: 'Mostra onde está cada pedido, da cozinha até a casa do cliente.',
-    busca: 'motoboy rua cozinha entregue saiu ifood 99 aplicativo número',
+    busca: 'motoboy rua cozinha entregue saiu ifood 99 aplicativo número sequência zerar numeração',
     partes: [{
       titulo: 'Cada coluna é uma etapa', foto: 'entregas',
       passos: [
@@ -161,6 +161,13 @@ export const ASSUNTOS = [
         '**Entregues**: o pedido chegou no cliente.',
       ],
       dica: 'Pedido do iFood ou da 99 segue a mesma numeração da loja. O número que ele tem no aplicativo aparece embaixo.',
+    }, {
+      titulo: 'O número do pedido volta para o 1',
+      passos: [
+        'Todo dia, às 05:00, a numeração começa de novo no 1. Balcão, entrega e retirada seguem a mesma sequência.',
+        'Para mudar o horário, ou voltar para o 1 ao abrir o caixa, o gestor vai em **Ajustes**, **Caixa**, **Número do pedido**.',
+        'Um pedido de antes da virada que ainda está aberto aparece com a data, como "7 (28/12)". Se for do mesmo dia, aparece com a hora.',
+      ],
     }, {
       titulo: 'Receber o dinheiro do motoboy', foto: 'acertar',
       passos: [
@@ -272,7 +279,7 @@ export const ASSUNTOS = [
         'Toque em sair. Se houver bebida, a tela mostra quais são: confira e toque em **Peguei tudo, sair**.',
         'A hora da saída fica anotada e a rota aparece.',
       ],
-      dica: 'A câmera comum do celular também lê o código e já abre o programa com o pedido marcado. Se não ler, digite o número do pedido.',
+      dica: 'A câmera comum do celular também lê o código e já abre o programa com o pedido marcado. Se não ler, digite o número do pedido. Se houver um antigo com o mesmo número, vale o de agora.',
     }, {
       titulo: 'Na rua', foto: 'motoboy-rota', celular: true,
       passos: [

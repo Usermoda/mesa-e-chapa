@@ -138,7 +138,7 @@ test('Entregas: aceita o do aplicativo, leva até entregue, recebe antes e cance
   await a.admin('POST', '/vendas', { chave: 'teste-retirada', tipo: 'retirada', cliente_id: cliente.id, forma_id: 2, itens: [{ produto_id: 1, qtd: 1 }] });
   const app = a.servidor.vendas.receberExterno(externo);
   await a.pagina.reload();
-  const cartao = (id) => a.pagina.getByRole('article', { name: 'Pedido ' + id, exact: true });
+  const cartao = (id) => a.pagina.getByRole('article', { name: 'Pedido ' + a.servidor.vendas.ler(id).rotulo, exact: true });
   const lista = await a.admin('GET', '/entregas'); const entrega = lista.find((v) => v.tipo === 'entrega' && !v.canal), retirada = lista.find((v) => v.tipo === 'retirada');
   await cartao(app.id).getByText('Já pagou no aplicativo').waitFor();
   await cartao(app.id).getByText('Para cancelar, use o aplicativo iFood.').waitFor();
@@ -163,7 +163,7 @@ test('Entregas: aceita o do aplicativo, leva até entregue, recebe antes e cance
   await a.botao('Receber R$ 42,00').click(); await a.ver('Pagamento recebido!');
   assert.equal((await a.admin('GET', '/vendas/' + entrega.id)).entrega_status, 'rua');
   await a.botao('Pronto').click();
-  await a.pagina.getByRole('region', { name: 'Entregue' }).getByRole('article', { name: 'Pedido ' + entrega.id, exact: true }).waitFor();
+  await a.pagina.getByRole('region', { name: 'Entregue' }).getByRole('article', { name: 'Pedido ' + entrega.rotulo, exact: true }).waitFor();
   assert.equal((await a.admin('GET', '/vendas/' + entrega.id)).status, 'paga');
   // Retirada: da cozinha vai direto para entregue. Aqui ela é cancelada.
   assert.equal(await cartao(retirada.id).getByRole('button', { name: 'Saiu para entrega' }).count(), 0);
@@ -202,7 +202,7 @@ test('Entregas: mostra com qual motoboy está, e o texto dele não vira código'
   b.executar("UPDATE entregas_motoboy SET chegou_em = '2026-12-28 20:25:00' WHERE venda_id = ?", id); await mostra('rua', '', null, '', 'Chegou no cliente às 20:25.');
   await mostra('rua', 'voltou', null, 'Ninguém atendeu', 'Moto <b>Um</b> não conseguiu entregar: Ninguém atendeu'); await foto(a, 'entregas-motoboy');
   // Entregue por ele, mas o dinheiro ainda não chegou no caixa: fica em Entregues, com o que falta
-  await mostra('rua', 'entregue', 1, '', 'Moto <b>Um</b> entregou às 20:32'); const pronto = a.pagina.getByRole('region', { name: 'Entregues' }).getByRole('article', { name: 'Pedido ' + id, exact: true });
+  await mostra('rua', 'entregue', 1, '', 'Moto <b>Um</b> entregou às 20:32'); const pronto = a.pagina.getByRole('region', { name: 'Entregues' }).getByRole('article', { name: 'Pedido ' + a.servidor.vendas.ler(id).rotulo, exact: true });
   await pronto.getByText(/Falta receber R\$.*do motoboy/).waitFor(); await foto(a, 'entregas-falta-receber'); await a.pagina.getByRole('region', { name: 'Na rua' }).getByText('Nenhum pedido.').waitFor();
   await pronto.getByRole('button', { name: 'Receber do motoboy' }).click(); await a.pagina.getByRole('dialog').waitFor(); await a.pagina.keyboard.press('Escape');
   await mostra('entregue', 'entregue', 1, '', 'Moto <b>Um</b> entregou às 20:32'); await a.ver('Saiu às 20:10. Chegou no cliente às 20:25.');

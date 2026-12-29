@@ -95,7 +95,7 @@ function criarAvisosCelular(banco, estado, { buscar = fetch, esperas = ESPERAS }
     const [titulo, texto] = v.etapa === 'entregue' && v.tipo === 'retirada' ? ['concluído', 'Bom apetite!'] : FRASES[v.etapa], c = chaves();
     const contato = banco.config().online_endereco || 'https://github.com/Usermoda/mesa-e-chapa';
     try {
-      const r = await buscar(a.endereco, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15_000), body: cifrar(JSON.stringify({ titulo: `Pedido ${v.id} ${titulo}`, texto, codigo: v.codigo, etapa: v.etapa }), a),
+      const r = await buscar(a.endereco, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15_000), body: cifrar(JSON.stringify({ titulo: `Pedido ${v.numero} ${titulo}`, texto, codigo: v.codigo, etapa: v.etapa }), a),
         // Os cabeçalhos vão abertos: o código do pedido, que abre a página dele, só pode ir embaralhado (sha256).
         // Topic: se o celular estiver sem internet, o aviso novo toma o lugar do antigo. TTL: passou de 1 hora, não adianta mais
         headers: { 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '3600', Urgency: 'high', Topic: crypto.createHash('sha256').update(v.codigo).digest('base64url').slice(0, 32), Authorization: `vapid t=${assinar(new URL(a.endereco).origin, contato, c)}, k=${c.publica}` } });

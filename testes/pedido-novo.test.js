@@ -10,6 +10,7 @@ const iniciar = async (t, opcoes, tela) => {
   const a = await abrir(opcoes); t.after(a.fechar); a.pagina.setDefaultTimeout(10000); a.confirmou = []; a.servidor.integracoes.informar = async (v, para) => { a.confirmou.push([v.id, para]); };
   a.botao = (nome) => a.pagina.getByRole('button', { name: nome, exact: true }); a.aviso = a.pagina.getByRole('alert', { name: 'Pedido novo' });
   a.chega = (n, muda) => { const v = a.servidor.vendas.receberExterno(externo(n, muda)); a.servidor.avisar(); return v.id; };
+  a.numero = (id) => a.servidor.vendas.ler(id).rotulo; // o número que aparece na tela, diferente do id
   a.etapa = async (id) => (await a.admin('GET', '/vendas/' + id)).entrega_status;
   await a.pagina.locator('#app button, body button').first().waitFor();
   await a.pagina.evaluate((h) => { window.toques = 0; window.addEventListener('campainha', () => window.toques++); location.hash = h; }, tela); return a;
@@ -17,7 +18,7 @@ const iniciar = async (t, opcoes, tela) => {
 
 for (const [largura, altura] of [[1366, 700], [360, 640]]) test(`Pedido novo: aviso em qualquer tela, sem atrapalhar quem está digitando (${largura}x${altura})`, async (t) => {
   const a = await iniciar(t, { papel: 'atendente', largura, altura }, 'clientes'), p = a.pagina, busca = p.getByLabel('Procurar cliente');
-  await busca.click(); await p.keyboard.type('Cli'); const um = a.chega(1); await a.aviso.getByText('Pedido ' + um).waitFor(); await p.waitForFunction(() => window.toques > 0);
+  await busca.click(); await p.keyboard.type('Cli'); const um = a.chega(1); await a.aviso.getByText('Pedido ' + a.numero(um), { exact: true }).waitFor(); await p.waitForFunction(() => window.toques > 0);
   // O cursor fica onde estava, e Enter não aceita o pedido
   await p.waitForTimeout(1100); await p.keyboard.type('ente'); assert.equal(await busca.inputValue(), 'Cliente'); await p.keyboard.press('Enter'); await p.keyboard.press('F10'); assert.equal(await a.etapa(um), 'novo'); await foto(a, 'cartao');
   assert.equal(await a.aviso.getByRole('button', { name: 'Recusar' }).count(), 0); await a.aviso.getByText('Para recusar, use o aplicativo iFood').waitFor();
@@ -26,7 +27,7 @@ for (const [largura, altura] of [[1366, 700], [360, 640]]) test(`Pedido novo: av
   await p.evaluate(() => { document.querySelector('[data-tecla="Alt+N"]').click(); }); await p.getByText('Feche a janela para responder').waitFor(); assert.equal(await a.botao('Aceitar pedido').count(), 0); await foto(a, 'faixa');
   await p.getByLabel('Nome do cliente').fill('Pessoa'); await p.keyboard.press('Escape'); await a.botao('Aceitar pedido').waitFor();
   // O segundo espera a vez, e o botão não vale no primeiro segundo: toque duplo não aceita dois
-  const dois = a.chega(2); await a.aviso.getByText('e mais 1').waitFor(); await a.botao('Aceitar pedido').click(); await a.aviso.getByText('Pedido ' + dois).waitFor(); assert.ok(await a.botao('Aceitar pedido').isDisabled());
+  const dois = a.chega(2); await a.aviso.getByText('e mais 1').waitFor(); await a.botao('Aceitar pedido').click(); await a.aviso.getByText('Pedido ' + a.numero(dois), { exact: true }).waitFor(); assert.ok(await a.botao('Aceitar pedido').isDisabled());
   assert.equal(await a.etapa(um), 'cozinha'); assert.deepEqual(a.confirmou, [[um, 'cozinha']]); assert.equal(await a.etapa(dois), 'novo');
   // "Daqui a pouco" esconde e silencia. Na tela Entregas o cartão não tampa a lista
   await a.botao('Daqui a pouco').click(); await a.aviso.waitFor({ state: 'detached' }); const parou = await p.evaluate(() => window.toques); await p.waitForTimeout(6500); assert.equal(await p.evaluate(() => window.toques), parou);
@@ -62,10 +63,10 @@ test('Aceitar sozinho no iFood: confirma lá, a comanda sai na hora, e avisa se 
   for (let i = 0; i < 50 && !(await a.admin('GET', '/impressoes')).lista.some((x) => /: Retirada/.test(x.titulo) && x.status === 'impressa'); i++) await p.waitForTimeout(50);
   assert.deepEqual(await a.admin('GET', '/impressoes/cozinha'), []);
   // A impressora parou: aviso grande em qualquer tela, com som
-  falha.push('Acabou o papel.'); const dois = await pedir(2); const aviso = p.getByRole('alert', { name: 'Não saiu na impressora' }); await aviso.getByText('Acabou o papel.').waitFor(); await aviso.getByText('Retirada ' + dois.id).waitFor(); await foto({ pagina: p }, 'impressora');
+  falha.push('Acabou o papel.'); const dois = await pedir(2); const aviso = p.getByRole('alert', { name: 'Não saiu na impressora' }); await aviso.getByText('Acabou o papel.').waitFor(); await aviso.getByText('Retirada ' + dois.rotulo).waitFor(); await foto({ pagina: p }, 'impressora');
   falha.length = 0; await aviso.getByRole('button', { name: 'Imprimir de novo' }).click(); await aviso.waitFor({ state: 'detached' });
   // O iFood não respondeu ao aceite: o pedido espera alguém, com o aviso na tela
-  responde = false; const tres = await pedir(3); assert.equal(tres.entrega_status, 'novo'); await p.getByRole('alert', { name: 'Pedido novo' }).getByText('Pedido ' + tres.id).waitFor(); assert.match(avisos[0], new RegExp(`iFood: pedido ${tres.id}, R\\$ 20,00`));
+  responde = false; const tres = await pedir(3); assert.equal(tres.entrega_status, 'novo'); await p.getByRole('alert', { name: 'Pedido novo' }).getByText('Pedido ' + tres.rotulo, { exact: true }).waitFor(); assert.match(avisos[0], new RegExp(`iFood: pedido ${tres.rotulo}, R\\$ 20,00`));
   // Sem a opção, sempre espera
   responde = true; await a.admin('POST', '/integracoes/ifood', { ativo: true, aceitar: false, campos: {} }); await p.waitForTimeout(100); assert.equal((await pedir(4)).entrega_status, 'novo');
   assert.deepEqual(a.erros, []);
