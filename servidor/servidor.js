@@ -12,6 +12,7 @@ const QRCode = require('qrcode');
 const { abrirBanco, agora } = require('./banco');
 const { Aviso, exigir, texto, inteiro, hashPin, conferirPin, hashToken } = require('./util');
 const { criarImpressao } = require('./impressao');
+const Papel = require('../telas/papel.js');
 const { criarFiscal } = require('./fiscal');
 const { criarVendas } = require('./vendas');
 const { criarIntegracoes } = require('./integracoes');
@@ -54,7 +55,10 @@ const impressoraValida = (v) => { const x = texto(v, 'Impressora', 200, false); 
 // Conferência dos ajustes gerais
 const liga = (v) => { exigir(v === '0' || v === '1', 'Opção inválida.'); return v; };
 const numero = (nome, min, max) => (v) => { exigir(/^\d+$/.test(v) && +v >= min && +v <= max, `${nome}: use um número de ${min} a ${max}.`); return String(+v); };
+const modelo = (tipo) => (v) => { if (!v) return ''; let lista; try { lista = JSON.parse(v); } catch { /* cai no aviso */ } exigir(Array.isArray(lista) && v.length < 20_000, 'Modelo de impressão inválido.'); return Papel.guardar(tipo, Papel.arrumar(tipo, lista)); };
 const AJUSTES = {
+  modelo_balcao: modelo('balcao'), modelo_cozinha: modelo('cozinha'), modelo_motoboy: modelo('motoboy'),
+  logo_papel: (v) => { const d = Papel.lerLogo(v); exigir(!v || (d && ['n', 'g', 'e'].every((t) => Papel.desenhoValido(d[t]))), 'Logo do papel inválido.'); return v && JSON.stringify({ n: d.n, g: d.g, e: d.e }); },
   nome_programa: t('Nome do programa', 40), nome_restaurante: t('Nome do restaurante', 80), palavra_mesa: t('Como chamar a mesa', 20),
   cor: (v) => { exigir(/^#[0-9a-f]{6}$/i.test(v), 'Cor inválida.'); return v; }, letra: (v) => { exigir(['normal', 'grande', 'enorme'].includes(v), 'Tamanho inválido.'); return v; },
   logo: (v) => { exigir(v === '' || (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length < 700_000), 'Use uma imagem PNG ou JPG de até 500 KB.'); return v; },
@@ -347,6 +351,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
       impressao.processar(); return { ok: true };
     }],
     ['POST', '/api/impressoes/:n/visto', 2, ({ p }) => { banco.executar("UPDATE impressoes SET status = 'vista' WHERE id = ? AND status = 'erro'", p[0]); return { ok: true }; }],
+    ['POST', '/api/modelos/:t/teste', 3, ({ p, corpo }) => { exigir(['balcao', 'cozinha', 'motoboy'].includes(p[0]) && Array.isArray(corpo.partes), 'Modelo inválido.'); return impressao.testeModelo(p[0], corpo.partes, { rodape_cupom: AJUSTES.rodape_cupom(corpo.rodape || ''), logo_papel: AJUSTES.logo_papel(corpo.logo || '') }); }],
     ['POST', '/api/impressoes/teste', 3, ({ corpo }) => { const i = impressoraValida(corpo.impressora); exigir(i, 'Escolha a impressora primeiro.'); impressao.teste(i, corpo.largura === 58 ? 58 : 80); return { ok: true }; }],
 
     // Ajustes (gestor e admin)

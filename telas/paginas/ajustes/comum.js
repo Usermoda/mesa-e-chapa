@@ -3,13 +3,13 @@ import { html, useState, useApp, api, recado, Acao, SimNao, Janela, Confirmar } 
 import { Icone } from '/icones.js';
 
 // A moldura de um assunto. Só o que vai dentro dela rola.
-//   botao = botão do topo      barra = abas e busca, abaixo do título      pe = parte de baixo, como o Salvar
+//   botao = botão do topo      meio = classe a mais para a parte do meio      barra = abas e busca, abaixo do título      pe = parte de baixo, como o Salvar
 // <${Parte} a=${a} pe=${html`<${Salvar} a=${a} />`}>...conteúdo...<//>
-export function Parte({ a, botao, barra, pe, children }) {
+export function Parte({ a, botao, barra, meio = '', pe, children }) {
   const { ir } = useApp();
   return html`<div class="tela-topo"><div class="linha aj-titulo"><button type="button" class="botao claro redondo aj-voltar" aria-label="Voltar aos assuntos" onClick=${() => ir('ajustes')}><${Icone} nome="voltar" /></button><h2>${a.nome}</h2></div>${botao}</div>
     ${barra && html`<div class="aj-barra">${barra}</div>`}
-    <div class="tela-meio">${children}</div>
+    <div class=${'tela-meio ' + meio}>${children}</div>
     ${pe && html`<div class="tela-pe">${pe}</div>`}`;
 }
 
@@ -73,4 +73,21 @@ export function Ficha({ a, titulo, tabela, item, inicial, campos, montar = (f) =
     ${apagando && html`<${Confirmar} titulo="Apagar?" texto=${apagar} botao="Apagar" fechar=${() => perguntar(false)}
       fazer=${() => tentar(async () => { await api(`/cadastro/${tabela}/${item.id}`, null, 'DELETE'); await a.recarregar(); recado('Apagado'); fechar(); })} />`}
   <//>`;
+}
+
+// O logo em pontos pretos e brancos, do jeito que a impressora térmica entende. Um desenho para cada tamanho.
+export async function logoParaPapel(endereco) {
+  const foto = new Image(); foto.src = endereco;
+  try { await foto.decode(); } catch { throw new Error('Não consegui abrir o logo. Escolha a imagem de novo em Restaurante.'); }
+  const desenhar = (l) => { // l = largura em pontos (8 por milímetro)
+    const escala = Math.min(l / foto.width, l / foto.height), a = Math.max(1, Math.round(foto.height * escala)), larg = foto.width * escala;
+    const quadro = document.createElement('canvas'); quadro.width = l; quadro.height = a;
+    const x = quadro.getContext('2d'); x.fillStyle = '#FFF'; x.fillRect(0, 0, l, a); x.drawImage(foto, (l - larg) / 2, 0, larg, a);
+    const cor = x.getImageData(0, 0, l, a).data, claro = Array.from({ length: l * a }, (_, i) => cor[i * 4] * 0.3 + cor[i * 4 + 1] * 0.59 + cor[i * 4 + 2] * 0.11);
+    // Preto é o que fica do meio para baixo entre o ponto mais escuro e o mais claro: assim um logo de cor clara também sai
+    const meio = Math.max(128, Math.min(215, (claro.reduce((m, c) => Math.min(m, c), 255) + 255) / 2)), passo = l / 8, bits = new Uint8Array(passo * a);
+    claro.forEach((c, i) => { if (c < meio) bits[Math.floor(i / l) * passo + ((i % l) >> 3)] |= 128 >> (i % l & 7); });
+    return { l, a, bits: btoa(Array.from(bits, (b) => String.fromCharCode(b)).join('')) };
+  };
+  return JSON.stringify({ n: desenhar(176), g: desenhar(240), e: desenhar(304) }); // 22, 30 e 38 mm
 }

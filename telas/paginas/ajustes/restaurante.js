@@ -1,7 +1,7 @@
 // AJUSTES > RESTAURANTE: nome, logo, cor, letra e o que o restaurante usa
 import { html, useRef, recado, Campo } from '/base.js';
 import { Icone } from '/icones.js';
-import { Parte, Salvar, Liga, abrirImagem } from '/paginas/ajustes/comum.js';
+import { Parte, Salvar, Liga, abrirImagem, logoParaPapel } from '/paginas/ajustes/comum.js';
 
 const CORES = [['Verde', '#0B6B45'], ['Vermelho', '#A3201D'], ['Azul', '#123E7C'], ['Laranja escuro', '#A34A00'], ['Roxo', '#5B2A86'], ['Preto', '#17211C']];
 const LETRAS = [['normal', 'Normal', 17], ['grande', 'Grande', 19], ['enorme', 'Enorme', 22]];
@@ -29,7 +29,7 @@ export function Restaurante({ a }) {
   const { valor, mudar } = a, arquivo = useRef();
   const campo = (k) => ({ valor: valor(k), mudar: (v) => mudar(k, v) });
   const cor = valor('cor'), logo = valor('logo');
-  const escolherLogo = async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { mudar('logo', await reduzir(f)); } catch (x) { recado(x.message, true); } };
+  const escolherLogo = async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const imagem = await reduzir(f), papel = await logoParaPapel(imagem); mudar('logo', imagem); mudar('logo_papel', papel); } catch (x) { recado(x.message, true); } };
 
   return html`<${Parte} a=${a} pe=${html`<${Salvar} a=${a} />`}><div class="aj-blocos">
     <div class="cartao coluna"><h3>Nome e mesas</h3>
@@ -45,7 +45,7 @@ export function Restaurante({ a }) {
         ${window.ImpressoraAndroid ? html`<p class="suave cresce">Para colocar o logo, abra o sistema no computador ou no navegador do celular.</p>` : html`
           <input ref=${arquivo} type="file" accept="image/png,image/jpeg" hidden aria-label="Imagem do logo" onChange=${escolherLogo} />
           <button type="button" class="botao claro" onClick=${() => arquivo.current.click()}><${Icone} nome="camera" t="1.15" />${logo ? 'Trocar logo' : 'Escolher logo'}</button>`}
-        ${logo && html`<button type="button" class="botao perigo" onClick=${() => mudar('logo', '')}><${Icone} nome="lixo" t="1.1" />Tirar</button>`}</div>
+        ${logo && html`<button type="button" class="botao perigo" onClick=${() => { mudar('logo', ''); mudar('logo_papel', ''); }}><${Icone} nome="lixo" t="1.1" />Tirar</button>`}</div>
       <div class="coluna" style="gap:.6rem" role="group" aria-label="Cor principal"><span class="forte">Cor principal</span>
         <div class="linha quebra" style="gap:.9rem;padding:.2rem .3rem">
           ${CORES.map(([nome, c]) => html`<button type="button" aria-label=${nome} title=${nome} aria-pressed=${c === cor.toUpperCase()} onClick=${() => mudar('cor', c)}

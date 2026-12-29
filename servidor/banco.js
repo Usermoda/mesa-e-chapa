@@ -191,6 +191,8 @@ const CONFIG_PADRAO = {
   cor: MARCA.cor, letra: 'normal', qtd_mesas: '12', palavra_mesa: 'Mesa',
   usa_mesas: '1', usa_balcao: '1', usa_delivery: '1', servico_pct: '0',
   impressora_caixa: '', largura_papel: '80', rodape_cupom: 'Obrigado pela preferência!', rede_sem_acento: '0',
+  // Modelos de impressão: vazio = modelo padrão (telas/papel.js). logo_papel é o logo já em preto e branco
+  modelo_balcao: '', modelo_cozinha: '', modelo_motoboy: '', logo_papel: '',
   // Ajustes do caixa
   pedir_inicial: '1', comprovante_auto: '1', abrir_gaveta: '0', fechamento_cego: '1', desconto_max: '5', avisar_retirada: '50000',
   // Cópia de segurança fora do computador

@@ -9,6 +9,9 @@ const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
 // Manda o teste e acompanha a fila por alguns segundos para dizer se saiu
 async function testar(impressora, largura) {
   await api('/impressoes/teste', { impressora, largura: Number(largura) });
+  await acompanharTeste(impressora);
+}
+export async function acompanharTeste(impressora) {
   const { lista } = await api('/impressoes');
   const id = lista.find((i) => i.titulo === 'Teste de impressão' && i.impressora === impressora)?.id;
   for (let vez = 0; vez < 12; vez++) {

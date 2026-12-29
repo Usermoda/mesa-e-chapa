@@ -43,7 +43,7 @@ async function mandar(nome, html, larguraMm) {
   await janela.loadURL('data:text/html;charset=utf-8;base64,' + Buffer.from(html).toString('base64'));
   const pageSize = tamanhoPagina(await medirAltura(paginas), larguraMm);
   await new Promise((ok, falhou) => {
-    paginas.print({ silent: true, deviceName: nome, pageSize, margins: { marginType: 'printableArea' }, printBackground: false, color: false },
+    paginas.print({ silent: true, deviceName: nome, pageSize, margins: { marginType: 'printableArea' }, printBackground: true, color: false },
       (certo, motivo) => (certo ? ok() : falhou(new Error(`A impressora "${nome}" não aceitou o papel. Confira se ela está ligada. (${motivo})`))));
   });
 }
