@@ -24,7 +24,7 @@ async function montar() {
   await api('POST', '/caixa/abrir', { valor: 0 });
   const card = await api('GET', '/cardapio'), prod = (nome) => card.produtos.find((x) => x.nome === nome), forma = (nome) => card.formas.find((x) => x.nome === nome).id;
   const [bairro] = await api('GET', '/bairros');
-  const cliente = async (nome, fim) => (await api('POST', '/clientes', { nome, telefone: `519000000${fim}`, endereco: { rua: 'Rua Exemplo', numero: '1', bairro_id: bairro.id } }));
+  const cliente = async (nome, fim) => (await api('POST', '/clientes', { nome, telefone: `519000000${fim}`, ofertas: true, endereco: { rua: 'Rua Exemplo', numero: '1', bairro_id: bairro.id } }));
   const burger = prod('X-Burger'), lata = prod('Refrigerante lata');
   const itens = (qtd = 1, p = burger) => [{ produto_id: p.id, qtd }];
   const balcao = (mais, esperado) => api('POST', '/vendas', { chave: chave(), tipo: 'balcao', itens: itens(), ...mais }, esperado);
@@ -157,6 +157,9 @@ test('quem chamar: sugere, cria uma oferta só, respeita quem não quer e esquec
   await m.vendedor('POST', `/clientes/${nao.id}/ofertas`, { quer: false }); await m.vendedor('GET', '/fidelidade/sugestoes', null, 403);
   const lista = async () => (await m.api('GET', '/fidelidade/sugestoes')).lista;
   assert.deepEqual((await lista()).map((l) => [l.cliente_id, l.tipo]), [[premio.id, 'premio'], [sumiu.id, 'sumiu'], [fiel.id, 'fiel']]);
+  // Quem não foi perguntado nunca aparece, por mais que peça
+  const calado = await m.api('POST', '/clientes', { nome: 'Calado Exemplo', telefone: '51900000009' }); assert.equal(calado.ofertas, 0); for (let i = 0; i < 3; i++) await m.pedir({ cliente_id: calado.id });
+  assert.equal((await lista()).length, 3); await m.api('POST', `/fidelidade/chamar/${calado.id}`, {}, 409);
   assert.match((await lista())[1].motivo, /Pediu 2 vezes e não pede há 40 dias/);
   const um = await m.api('POST', `/fidelidade/chamar/${sumiu.id}`), dois = await m.api('POST', `/fidelidade/chamar/${sumiu.id}`);
   assert.equal(um.codigo, dois.codigo); assert.match(um.link, /^https:\/\/wa\.me\/5551900000002\?text=/); assert.match(um.mensagem, /Olá, Sumido!.*R\$ 15,00 de desconto.*[\s\S]*não quiser receber/);

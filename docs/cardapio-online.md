@@ -41,6 +41,7 @@ Para trocar esse erro por uma página com o seu horário, é opcional: em **Ajus
 - No celular do cliente ficam o endereço, a sacola e a lista de pedidos dele, e um código sorteado que só reconhece aquele celular.
 - No restaurante, o cliente só entra no cadastro quando o pedido é aceito. Pedido recusado perde nome, telefone e endereço depois de 7 dias.
 - A página de acompanhar não mostra nome, telefone nem endereço.
+- A caixa **Quero receber ofertas** vem desmarcada. Só quem marca pode aparecer em Fidelidade, Quem chamar.
 - O cliente apaga os dados sozinho em **Meus pedidos > Apagar meus dados**. As vendas ficam, sem o nome.
 - Os dados passam pela rede do Cloudflare no caminho.
 

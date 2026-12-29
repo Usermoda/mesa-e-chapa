@@ -40,7 +40,7 @@ function Sugestao({ s, bairro, escolher }) {
 export function Onde() {
   const { loja, dados, mudarDados, ir } = usePagina();
   const entrega = loja.bairros.length > 0, [tipo, mudarTipo] = useState(loja.buscar && (dados.tipo === 'retirada' || !entrega) ? 'retirada' : 'entrega');
-  const [nome, mudarNome] = useState(dados.nome), [fone, mudarFone] = useState(dados.telefone), [lembrar, mudarLembrar] = useState(dados.lembrar), [erro, porErro] = useState('');
+  const [nome, mudarNome] = useState(dados.nome), [fone, mudarFone] = useState(dados.telefone), [lembrar, mudarLembrar] = useState(dados.lembrar), [ofertas, mudarOfertas] = useState(!!dados.ofertas), [erro, porErro] = useState('');
   // Os endereços já usados aparecem para escolher. "novo" abre os campos
   const usaveis = dados.enderecos.map((e, i) => ({ ...e, i, bairro: loja.bairros.find((b) => b.id === e.bairro_id) })).filter((e) => e.bairro);
   const [escolhido, escolher] = useState(usaveis.some((e) => e.i === dados.atual) ? dados.atual : usaveis[0]?.i ?? 'novo'), [e, mudarE] = useState(VAZIO);
@@ -53,7 +53,7 @@ export function Onde() {
     const falta = !nome.trim() ? ['nome', 'Escreva o seu nome.'] : !foneCerto(fone) ? ['fone', 'Confira o celular. Escreva com o DDD, assim: (51) 90000-0000.']
       : novo && !e.rua.trim() ? ['rua', 'Escreva a rua.'] : novo && !e.numero.trim() ? ['numero', 'Escreva o número da casa.'] : novo && !e.bairro_id ? ['bairro', 'Escolha o bairro.'] : null;
     if (falta) { porErro(falta[1]); caixa.current.querySelector(`[name=${falta[0]}]`)?.focus(); return; }
-    const mudou = { tipo, nome: nome.trim(), telefone: fone.trim(), lembrar };
+    const mudou = { tipo, nome: nome.trim(), telefone: fone.trim(), lembrar, ofertas };
     if (novo) { mudou.enderecos = [...dados.enderecos, { ...e, bairro_id: Number(e.bairro_id) }].slice(-5); mudou.atual = mudou.enderecos.length - 1; } else if (tipo === 'entrega') mudou.atual = escolhido;
     mudarDados(mudou); ir('conferir');
   };
@@ -70,7 +70,8 @@ export function Onde() {
           <label class="campo">Bairro<select name="bairro" value=${e.bairro_id} onChange=${(x) => m('bairro_id').mudar(x.target.value)}><option value="">Escolha</option>${loja.bairros.map((b) => html`<option key=${b.id} value=${b.id}>${b.nome}, entrega ${reais(b.taxa)}</option>`)}</select><small>Não achou o seu? ${loja.buscar ? 'Por enquanto só dá para buscar no restaurante.' : 'Ainda não entregamos aí.'}</small></label>
           <div class="loja-dois"><${Campo} nome="Complemento" placeholder="Apto, bloco" autocomplete="address-line2" maxlength="80" ...${m('complemento')} /><${Campo} nome="Referência" placeholder="Casa azul" autocomplete="off" maxlength="120" ...${m('referencia')} /></div>`}`}
       <label class="loja-opcao" style="border:0"><input type="checkbox" checked=${lembrar} onChange=${(x) => mudarLembrar(x.target.checked)} /><span>Guardar neste celular para a próxima vez</span></label>
-      <p class="suave">Usamos seus dados só para fazer e entregar o pedido. <a href="#privacidade">Ver privacidade</a></p></div>
+      <label class="loja-opcao" style="border:0"><input type="checkbox" checked=${ofertas} onChange=${(x) => mudarOfertas(x.target.checked)} /><span>Quero receber ofertas deste restaurante pelo WhatsApp</span></label>
+      <p class="suave">Usamos seus dados para fazer e entregar o pedido${loja.cupons ? ' e para contar os seus prêmios' : ''}. <a href="#privacidade">Ver privacidade</a></p></div>
     <div class="tela-pe coluna">${erro && html`<p class="aviso erro" role="alert">${erro}</p>`}<button type="button" class="botao grande largo" onClick=${continuar}>Continuar</button></div></div>`;
 }
 
@@ -118,7 +119,7 @@ export function Conferir({ conta }) {
   const enviar = async () => {
     porErro('');
     const { bairro_id, rua, numero, complemento, referencia } = conta.endereco || {};
-    const pedido = { tipo: dados.tipo, nome: dados.nome, telefone: dados.telefone, endereco: conta.endereco ? { bairro_id, rua, numero, complemento, referencia } : null, forma_id: forma.id, troco_para: para, recado: obs.trim(), cupom: cupom.codigo, total,
+    const pedido = { tipo: dados.tipo, nome: dados.nome, telefone: dados.telefone, ofertas: !!dados.ofertas, endereco: conta.endereco ? { bairro_id, rua, numero, complemento, referencia } : null, forma_id: forma.id, troco_para: para, recado: obs.trim(), cupom: cupom.codigo, total,
       itens: conta.itens.map((i) => ({ produto_id: i.produto.id, qtd: i.qtd, opcoes: i.opcoes, obs: i.obs })) };
     // Mesmo pedido, mesma chave, até se a página for fechada no meio: tentar de novo não faz dois pedidos
     const conteudo = JSON.stringify(pedido); let envio = lerGuardado('envio', null);

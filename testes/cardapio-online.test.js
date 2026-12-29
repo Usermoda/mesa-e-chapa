@@ -184,6 +184,16 @@ test('dados pessoais: não conta quem tem cadastro, e apagar só apaga o que nas
   await m.s.fechar();
 });
 
+test('ofertas: só recebe quem marcou, e só depois de o pedido ser aceito', async () => {
+  const m = await montar(), aceita = () => m.s.banco.um('SELECT ofertas FROM clientes')?.ofertas;
+  const pedir = async (muda, aceitar = true) => { const { numero } = await m.celular()('POST', '/pedidos', m.pedido(muda)); if (aceitar) await m.vendedor('POST', `/entregas/${numero}`, { para: 'cozinha' }); return numero; };
+  await pedir({}); assert.equal(aceita(), 0); // não marcou
+  await pedir({ ofertas: 'sim' }); assert.equal(aceita(), 0); // só vale o "true" da caixa marcada
+  const n = await pedir({ ofertas: true }, false); assert.equal(aceita(), 0); await m.vendedor('POST', `/entregas/${n}`, { para: 'cozinha' }); assert.equal(aceita(), 1);
+  await pedir({}); assert.equal(aceita(), 1); // deixar desmarcada depois não tira a autorização
+  await m.s.fechar();
+});
+
 test('endereço: só liga se chegar na porta certa, e os dois endereços não se misturam', async () => {
   let destino; const m = await montar({ sistema: { buscarOnline: (url, o) => fetch(url.replace('https://cardapio.exemplo.com.br', `http://localhost:${destino}`), o) } }), endereco = 'https://cardapio.exemplo.com.br';
   destino = 1; assert.match((await m.admin('POST', '/cardapio-online/endereco', { endereco }, 400)).erro, /ainda não chega/);

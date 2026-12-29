@@ -235,8 +235,8 @@ const MIGRACOES = [
   ALTER TABLE vendas ADD COLUMN cupom_regra TEXT;
   ALTER TABLE vendas ADD COLUMN cupom_valor INTEGER NOT NULL DEFAULT 0;
   CREATE INDEX venda_cupom ON vendas(cupom_id) WHERE cupom_id IS NOT NULL;
-  -- ofertas = 0: a pessoa pediu para não receber. oferta_em = último dia em que foi chamada
-  ALTER TABLE clientes ADD COLUMN ofertas INTEGER NOT NULL DEFAULT 1;
+  -- ofertas = 1: a pessoa autorizou receber ofertas. Começa em 0: sem autorização, ninguém é chamado (LGPD). oferta_em = último dia em que foi chamada
+  ALTER TABLE clientes ADD COLUMN ofertas INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE clientes ADD COLUMN oferta_em TEXT NOT NULL DEFAULT '';
   `,
   // Versão 0.7: cardápio online, onde o cliente pede de casa
@@ -251,6 +251,7 @@ const MIGRACOES = [
     venda_id INTEGER PRIMARY KEY REFERENCES vendas(id), codigo TEXT NOT NULL UNIQUE,
     aparelho_id INTEGER REFERENCES aparelhos_online(id) ON DELETE SET NULL,
     endereco TEXT NOT NULL DEFAULT '', -- o endereço em partes, só até o restaurante aceitar ou recusar
+    ofertas INTEGER NOT NULL DEFAULT 0, -- 1 = marcou que quer receber ofertas
     aceito_em TEXT, saiu_em TEXT, entregue_em TEXT);
   CREATE INDEX pedidos_do_aparelho ON pedidos_online (aparelho_id);
   `,

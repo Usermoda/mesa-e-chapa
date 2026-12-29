@@ -338,7 +338,7 @@ export const ASSUNTOS = [
         'Toque no nome e confira a mensagem, que já vem pronta com o desconto.',
         'Toque em **Abrir no WhatsApp** e envie.',
       ],
-      dica: 'O cliente não quer receber ofertas? Marque isso no cadastro dele, e ele não aparece mais aqui.',
+      dica: 'Só aparece quem aceitou receber ofertas. Pergunte ao cliente e marque **Aceita receber ofertas?** no cadastro dele.',
     }],
   },
   {

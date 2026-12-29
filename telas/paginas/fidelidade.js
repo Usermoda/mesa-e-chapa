@@ -145,7 +145,7 @@ function JanelaCupom({ c, produtos, fechar }) {
 const COR = { sumiu: 'amarela', premio: 'azul', fiel: 'verde', falta1: '' };
 function QuemChamar({ chamar, erro, abrir }) {
   if (!chamar) return html`<${Espera} erro=${erro} />`;
-  if (!chamar.lista.length) return html`<div class="vazio"><${Icone} nome="recado" t="3" /><p>Ninguém para chamar agora.<br />O programa olha os pedidos e avisa aqui quando um cliente fiel sumir, tiver um prêmio parado ou merecer um agrado.</p></div>`;
+  if (!chamar.lista.length) return html`<div class="vazio"><${Icone} nome="recado" t="3" /><p>Ninguém para chamar agora.<br />O programa olha os pedidos e avisa aqui quando um cliente fiel sumir, tiver um prêmio parado ou merecer um agrado.<br />Só aparece quem aceitou receber ofertas. Pergunte ao cliente e marque no cadastro dele.</p></div>`;
   return html`<div class="coluna"><p class="suave">${chamar.lista.length === 1 ? 'O programa olhou os pedidos e achou 1 cliente que vale a pena chamar.' : `O programa olhou os pedidos e achou ${chamar.lista.length} clientes que vale a pena chamar.`}</p>
     ${chamar.lista.map((p) => html`<button key=${p.cliente_id} type="button" class="fid-pessoa" onClick=${() => abrir({ pessoa: p })}><span class="cresce"><span class="linha quebra" style="gap:.2rem .6rem"><b style="font-size:1.1rem">${p.nome}</b><span class=${'etiqueta ' + COR[p.tipo]}>${p.titulo}</span></span><span>${p.motivo}</span></span>
       <span style="text-align:right"><small class="suave" style="display:block">Sugestão</small><b class="valor">${p.oferta ? reais(p.oferta) : 'Lembrar'}</b></span></button>`)}</div>`;

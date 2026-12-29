@@ -44,6 +44,7 @@ for (const [largura, altura] of [[320, 568], [390, 760], [1280, 720]]) test(`cli
   // Endereço: diz o que falta e só depois continua
   await a.botao('Continuar').click(); await a.ver('Escreva o seu nome.'); await a.endereco(); await p.locator('select[name=bairro]').selectOption('');
   await a.botao('Continuar').click(); await a.ver('Escolha o bairro.'); await p.locator('select[name=bairro]').selectOption({ index: 1 }); await a.semSobra(); await a.foto('endereco');
+  assert.equal(await p.getByLabel(/Quero receber ofertas/).isChecked(), false); await p.getByLabel(/Quero receber ofertas/).check();
   await a.botao('Continuar').click(); await a.ver('Confira o pedido');
   // O botão de baixo diz o que falta
   await a.botao('Escolha como vai pagar').waitFor(); await a.botao('Dinheiro').click(); await a.campo('Troco para quanto?').count();
@@ -57,7 +58,7 @@ for (const [largura, altura] of [[320, 568], [390, 760], [1280, 720]]) test(`cli
   await a.semSobra(); await a.foto('acompanhar');
   const v = (await a.admin('GET', '/entregas')).find((x) => x.origem === 'online');
   assert.deepEqual([v.cliente.nome, v.itens.length, v.itens[0].qtd, v.troco_para], ['Cliente Inventado', 2, 2, 20000]);
-  await a.admin('POST', `/entregas/${v.id}`, { para: 'cozinha' }); await p.getByText('Sua comida está sendo feita').waitFor({ timeout: 12000 }); assert.equal(await a.botao('Cancelar o pedido').count(), 0);
+  await a.admin('POST', `/entregas/${v.id}`, { para: 'cozinha' }); assert.equal((await a.admin('GET', `/clientes/${(await a.admin('GET', '/entregas')).find((x) => x.id === v.id).cliente.id}`)).ofertas, 1); await p.getByText('Sua comida está sendo feita').waitFor({ timeout: 12000 }); assert.equal(await a.botao('Cancelar o pedido').count(), 0);
   await a.admin('POST', `/entregas/${v.id}`, { para: 'rua' }); await p.getByText('Seu pedido está a caminho').waitFor({ timeout: 12000 }); await a.foto('caminho');
   // Volta amanhã: o endereço está guardado e a sacola, vazia
   await p.goto(a.loja); await p.locator('.loja-andando').waitFor(); await a.colocar('Pudim'); await a.botao('Ver meu pedido (1)', false).click(); await a.ver('Confira o pedido'); await a.ver('Rua Inventada, 25');

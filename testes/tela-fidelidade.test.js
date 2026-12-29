@@ -17,7 +17,7 @@ async function pedidos(a, cliente, quantos, produto = 'X-Burger') {
   const card = await a.admin('GET', '/cardapio'), p = card.produtos.find((x) => x.nome === produto), pix = card.formas.find((f) => f.nome === 'Pix').id;
   for (let i = 0; i < quantos; i++) { const v = await a.admin('POST', '/vendas', { chave: chave(), tipo: 'balcao', cliente_id: cliente.id, itens: [{ produto_id: p.id, qtd: 1 }] }); await a.admin('POST', `/vendas/${v.id}/pagar`, { chave: chave(), forma_id: pix, recebido: v.falta }); }
 }
-const pessoa = (a, nome, fim) => a.admin('POST', '/clientes', { nome, telefone: `519000000${fim}` });
+const pessoa = (a, nome, fim) => a.admin('POST', '/clientes', { nome, telefone: `519000000${fim}`, ofertas: true });
 
 test('criar campanha e cupom, mudar, pausar e apagar', () => usar({}, async (a, p) => {
   await ir(p, 'fidelidade'); await botao(p, 'Criar a primeira campanha').click(); const j = janela(p);

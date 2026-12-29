@@ -145,7 +145,7 @@ function criarPedidosOnline(banco, vendas, fidelidade) {
       exigir(!v.troco_para || v.troco_para >= v.total, 'O troco precisa ser para um valor maior que o total.');
       let id = aparelho, novo = '';
       if (!id) { novo = crypto.randomBytes(32).toString('base64url'); id = executar('INSERT INTO aparelhos_online (token_hash, criado_em, visto_em) VALUES (?,?,?)', hashToken(novo), agora(), agora()).id; }
-      executar('INSERT INTO pedidos_online (venda_id, codigo, aparelho_id, endereco) VALUES (?,?,?,?)', v.id, codigo, id, endereco ? JSON.stringify(endereco) : '');
+      executar('INSERT INTO pedidos_online (venda_id, codigo, aparelho_id, endereco, ofertas) VALUES (?,?,?,?,?)', v.id, codigo, id, endereco ? JSON.stringify(endereco) : '', d.ofertas === true ? 1 : 0);
       return { codigo, aparelho: novo, id: v.id };
     }));
     if (cfg.online_aceitar === '1') vendas.andarEntrega(r.id, 'cozinha');
@@ -209,8 +209,9 @@ function criarPedidosOnline(banco, vendas, fidelidade) {
 
   // Alguém aceitou: agora sim o cliente entra no cadastro, com o endereço, e o pedido fica no nome dele
   function ligarCliente(v) {
-    const o = um('SELECT endereco FROM pedidos_online WHERE venda_id = ?', v.id);
+    const o = um('SELECT endereco, ofertas FROM pedidos_online WHERE venda_id = ?', v.id);
     const id = doTelefone(v.cliente_telefone)?.id ?? executar('INSERT INTO clientes (nome, telefone, criado_em) VALUES (?,?,?)', v.cliente_nome, v.cliente_telefone, agora()).id;
+    if (o.ofertas) fidelidade.querOfertas(id, true); // caixa desmarcada não tira uma autorização que já existia
     if (o.endereco) {
       const e = JSON.parse(o.endereco);
       const igual = (x) => ['rua', 'numero', 'complemento'].every((k) => x[k].toLowerCase() === e[k].toLowerCase()) && x.bairro_id === e.bairro_id;

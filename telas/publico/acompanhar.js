@@ -58,9 +58,10 @@ export function Privacidade() {
   const { loja } = usePagina();
   return html`<div class="tela"><${Topo} titulo="Privacidade" volta="meus" /><div class="tela-meio coluna" style="gap:.9rem">
     <p><b>${loja.nome}</b> é o responsável pelos seus dados neste cardápio.</p>
-    <h2>O que guardamos</h2><p>Nome, celular, endereço e os pedidos que você fez. Servem só para preparar, entregar e falar com você sobre o pedido.</p>
+    <h2>O que guardamos</h2><p>Nome, celular, endereço e os pedidos que você fez. Servem para preparar, entregar e falar com você sobre o pedido.${loja.cupons ? ' Também contamos os seus pedidos para dar prêmios e descontos.' : ''}</p>
+    <h2>Ofertas</h2><p>Só mandamos ofertas pelo WhatsApp se você marcou que quer receber. Para parar, é só responder NÃO ou pedir ao restaurante.</p>
     <h2>Onde ficam</h2><p>No computador do restaurante e, se você quiser, neste celular. Entre os dois, os dados passam protegidos pela rede da empresa Cloudflare. O entregador vê o necessário para chegar até você.</p>
-    <h2>Neste celular</h2><p>Guardamos um código que só serve para reconhecer os seus pedidos. Não há propaganda nem rastreio de outros sites.</p>
+    <h2>Neste celular</h2><p>Guardamos um código (cookie) que só serve para reconhecer os seus pedidos. Ele vale por até 1 ano. Não há propaganda nem rastreio de outros sites.</p>
     <h2>Seus direitos</h2><p>Você pode ver, corrigir ou apagar seus dados. Em <a href="#meus">Meus pedidos</a> há o botão para apagar. Para o resto, fale com o restaurante. Os valores das vendas continuam guardados, sem o seu nome, porque a lei exige.</p></div>
     <div class="tela-pe"><${WhatsApp} /></div></div>`;
 }
