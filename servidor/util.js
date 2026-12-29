@@ -36,4 +36,8 @@ const hashToken = (t) => crypto.createHash('sha256').update(t).digest('hex');
 // 1234 (centavos) -> "R$ 12,34"
 const reais = (c) => (c < 0 ? '-' : '') + 'R$ ' + (Math.abs(c) / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d),)/g, '.');
 
-module.exports = { Aviso, exigir, texto, inteiro, chave, lerCorpo, hashToken, reais };
+// Bairro de outra cidade aparece com o nome dela: "Centro, Canoas". cidade = 'Canoas - RS', ou vazio para a do restaurante.
+const comCidade = (bairro, cidade) => (cidade ? `${bairro}, ${cidade.replace(/ - [A-Z]{2}$/, '')}` : bairro);
+const semCidade = (bairro, cidade) => { const fim = comCidade('', cidade); return cidade && bairro.endsWith(fim) ? bairro.slice(0, -fim.length) : bairro; };
+
+module.exports = { comCidade, semCidade, Aviso, exigir, texto, inteiro, chave, lerCorpo, hashToken, reais };

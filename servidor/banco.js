@@ -199,6 +199,8 @@ const MIGRACOES = [
   },
   // Versão 0.6: mesas encostadas uma na outra, com uma conta só. Quando a conta é paga, elas ficam livres sozinhas
   'CREATE TABLE mesas_juntas (mesa INTEGER PRIMARY KEY, venda_id INTEGER NOT NULL REFERENCES vendas(id))',
+  // Versão 0.6.1: bairros de outras cidades. Vazio = a cidade do restaurante; senão, 'Canoas - RS'
+  "ALTER TABLE bairros ADD COLUMN cidade TEXT NOT NULL DEFAULT ''; ALTER TABLE vendas ADD COLUMN cidade TEXT NOT NULL DEFAULT ''",
   // Versão 0.7: cardápio online, onde o cliente pede de casa
   `
   ALTER TABLE vendas ADD COLUMN origem TEXT NOT NULL DEFAULT ''; -- 'online' = veio do cardápio online
@@ -236,7 +238,7 @@ const CONFIG_PADRAO = {
   estoque_bloquear: '1', // 1 = não deixa vender produto controlado que acabou
   fiscal_preparar: '1', fiscal_pedir_cpf: '0', cnpj: '', razao_social: '', inscricao_estadual: '',
   regime_tributario: '', endereco_fiscal: '', municipio_ibge: '', uf: 'RS',
-  // Mapa das entregas: a cidade e de onde o motoboy sai
+  // Mapa das entregas: a cidade do restaurante e de onde o motoboy sai
   mapa_uf: '', mapa_cidade: '', origem_rua: '', origem_numero: '', origem_bairro: '',
 };
 

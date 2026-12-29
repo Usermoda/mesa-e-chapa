@@ -35,7 +35,7 @@ export function Cardapio({ conta }) {
       ${!partes.length && html`<div class="vazio"><${Icone} nome="cardapio" t="3" /><p>${procura ? `Nada encontrado com “${busca.trim()}”.` : 'O cardápio ainda está vazio.'}</p></div>`}
       ${partes.map((c) => html`<section key=${c.id} data-parte=${c.id} class="coluna" style="gap:.6rem"><h2>${c.nome}</h2>
         <div class="loja-produtos">${c.produtos.map((p) => html`<a key=${p.id} class="cartao loja-produto" href=${'#produto/' + p.id}><span class="cresce"><b>${p.nome}</b>${p.descricao && html`<small>${p.descricao}</small>`}<span class="forte valor">${reais(p.preco)}</span></span>
-          <span class="loja-foto"><${Foto} produto=${p} categoria=${c.nome} /></span></a>`)}</div></section>`)}</div>
+          <span class="loja-foto"><${Foto} produto=${p} /></span></a>`)}</div></section>`)}</div>
     ${conta.quantidade > 0 && html`<div class="tela-pe"><button type="button" class="botao grande largo loja-total" onClick=${() => ir(conta.sei_onde ? 'conferir' : 'onde')}><span class="linha" style="gap:.5rem"><${Icone} nome="sacola" />Ver meu pedido (${conta.quantidade})</span><span class="valor">${reais(conta.subtotal)}</span></button></div>`}</div>`;
 }
 
@@ -56,7 +56,7 @@ export function Produto({ numero, linha }) {
     ir(volta);
   };
   return html`<div class="tela"><${Topo} titulo=${p.nome} volta=${volta} />
-    <div class="tela-meio coluna" style="gap:1rem"><div class=${'loja-foto-grande' + (p.foto ? '' : ' sem')}><${Foto} produto=${p} categoria=${loja.categorias.find((c) => c.id === p.categoria_id)?.nome} /></div>
+    <div class="tela-meio coluna" style="gap:1rem"><div class=${'loja-foto-grande' + (p.foto ? '' : ' sem')}><${Foto} produto=${p} /></div>
       <div><div class="total">${reais(p.preco)}</div>${p.descricao && html`<p class="suave">${p.descricao}</p>`}</div>
       ${lista.length > 0 && html`<div class="cartao" role="group" aria-label="Quer mudar algo?"><h2 style="margin-bottom:.4rem">Quer mudar algo?</h2>${lista.map((o) => html`<label key=${o.id} class="loja-opcao"><input type="checkbox" checked=${opcoes.includes(o.id)} onChange=${(e) => mudarOpcoes(e.target.checked ? [...opcoes, o.id] : opcoes.filter((x) => x !== o.id))} /><span class="cresce">${o.nome}</span><span class="suave valor">${o.preco ? '+ ' + reais(o.preco) : ''}</span></label>`)}</div>`}
       <label class="campo">Algum recado?<input value=${obs} maxlength="80" placeholder="Exemplo: carne bem passada" autocomplete="off" onInput=${(e) => mudarObs(e.target.value)} /></label></div>

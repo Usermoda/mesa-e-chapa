@@ -6,7 +6,7 @@
 // =====================================================================
 const crypto = require('node:crypto');
 const { agora } = require('./banco');
-const { Aviso, exigir, texto, inteiro, chave: validarChave, hashToken, reais } = require('./util');
+const { Aviso, exigir, texto, inteiro, chave: validarChave, hashToken, reais, comCidade } = require('./util');
 const { lerSemana, situacao, resumo } = require('./horarios');
 
 const MINUTO = 60_000, HORA = 60 * MINUTO;
@@ -62,7 +62,7 @@ function criarPedidosOnline(banco, vendas) {
       nome: c.nome_restaurante, cor: c.cor, whatsapp: c.online_whatsapp, logo: c.logo ? '/api/logo?v=' + hashToken(c.logo).slice(0, 12) : '',
       aberto: e.aberto, pausado: e.ligado && e.no_horario && e.pausado, fecha: e.fecha, abre: e.ligado && !e.no_horario ? e.abre : '', horarios: resumo(lerSemana(c.online_horarios)),
       prazo: c.online_prazo, prazo_buscar: c.online_prazo_buscar, buscar: c.online_buscar === '1', minimo: Number(c.online_minimo),
-      bairros: todos('SELECT id, nome, taxa FROM bairros WHERE ativo = 1 ORDER BY nome COLLATE NOCASE'),
+      bairros: todos('SELECT id, nome, taxa, cidade FROM bairros WHERE ativo = 1 ORDER BY nome COLLATE NOCASE, cidade').map(({ cidade, ...b }) => ({ ...b, nome: comCidade(b.nome, cidade) })),
       formas: todos('SELECT id, nome, tipo FROM formas_pagamento WHERE ativo = 1 ORDER BY id'),
       categorias: todos('SELECT id, nome FROM categorias WHERE ativo = 1 ORDER BY ordem, id'),
       produtos: todos(`SELECT p.id, p.categoria_id, p.nome, p.descricao, p.preco, p.foto ${VISIVEL} ORDER BY p.nome COLLATE NOCASE`),
@@ -86,10 +86,10 @@ function criarPedidosOnline(banco, vendas) {
     let endereco = null;
     if (d.tipo === 'entrega') {
       const x = d.endereco && typeof d.endereco === 'object' ? d.endereco : {};
-      const bairro = um('SELECT id, nome, taxa FROM bairros WHERE id = ? AND ativo = 1', inteiro(x.bairro_id, 'bairro', 1));
+      const bairro = um('SELECT id, nome, taxa, cidade FROM bairros WHERE id = ? AND ativo = 1', inteiro(x.bairro_id, 'bairro', 1));
       exigir(bairro, 'Escolha o bairro.');
       endereco = { rua: limpo(x.rua, 'Rua', 120), numero: limpo(x.numero, 'Número', 20), complemento: limpo(x.complemento, 'Complemento', 80, false), referencia: limpo(x.referencia, 'Referência', 120, false),
-        bairro_id: bairro.id, bairro: bairro.nome, taxa: bairro.taxa };
+        bairro_id: bairro.id, bairro: bairro.nome, cidade: bairro.cidade, taxa: bairro.taxa };
     }
     exigir(Array.isArray(d.itens) && d.itens.length > 0 && d.itens.length <= 40, 'Escolha pelo menos um item.');
     const itens = d.itens.map((i) => {

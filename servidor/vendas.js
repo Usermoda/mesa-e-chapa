@@ -3,7 +3,7 @@
 // O preço SEMPRE vem do banco. A tela só diz "qual produto e quantos".
 // =====================================================================
 const { agora } = require('./banco');
-const { exigir, texto, inteiro, chave: validarChave } = require('./util');
+const { exigir, texto, inteiro, comCidade, chave: validarChave } = require('./util');
 
 function criarVendas(banco, impressao, fiscal, estoque) {
   const { um, todos, executar, transacao } = banco;
@@ -93,7 +93,7 @@ function criarVendas(banco, impressao, fiscal, estoque) {
     ligado(dados.tipo === 'balcao' ? 'usa_balcao' : 'usa_delivery', dados.tipo === 'balcao' ? 'A venda no balcão' : 'O delivery');
     return transacao(() => {
       const ja = repetido(dados); if (ja) return ler(ja);
-      let cliente = null, endereco = '', bairro = '', taxa = 0, forma = '';
+      let cliente = null, endereco = '', bairro = '', cidade = '', taxa = 0, forma = '';
       if (dados.tipo !== 'balcao') {
         if (!online) { cliente = um('SELECT * FROM clientes WHERE id = ?', inteiro(dados.cliente_id, 'cliente', 1)); exigir(cliente, 'Cliente não encontrado.'); }
         const f = um('SELECT nome FROM formas_pagamento WHERE id = ? AND ativo = 1', inteiro(dados.forma_id, 'forma de pagamento', 1));
@@ -101,14 +101,14 @@ function criarVendas(banco, impressao, fiscal, estoque) {
         forma = f.nome;
       }
       if (dados.tipo === 'entrega') {
-        const e = online ? online.endereco : um(`SELECT e.*, b.nome AS bairro, b.taxa FROM enderecos e JOIN bairros b ON b.id = e.bairro_id
+        const e = online ? online.endereco : um(`SELECT e.*, b.nome AS bairro, b.cidade, b.taxa FROM enderecos e JOIN bairros b ON b.id = e.bairro_id
           WHERE e.id = ? AND e.cliente_id = ? AND e.ativo = 1`, inteiro(dados.endereco_id, 'endereço', 1), cliente.id);
         exigir(e, 'Escolha o endereço da entrega.');
-        endereco = enderecoTexto(e);
-        bairro = e.bairro; taxa = e.taxa;
+        bairro = comCidade(e.bairro, e.cidade); cidade = e.cidade; taxa = e.taxa;
+        endereco = enderecoTexto({ ...e, bairro });
       }
-      const id = executar(`INSERT INTO vendas (chave, tipo, cliente_id, endereco, bairro, taxa_entrega, entrega_status, pagamento_previsto, troco_para, funcionario_id, aberta_em, origem, cliente_nome, cliente_telefone)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, dados.chave, dados.tipo, cliente?.id ?? null, endereco, bairro, taxa,
+      const id = executar(`INSERT INTO vendas (chave, tipo, cliente_id, endereco, bairro, cidade, taxa_entrega, entrega_status, pagamento_previsto, troco_para, funcionario_id, aberta_em, origem, cliente_nome, cliente_telefone)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, dados.chave, dados.tipo, cliente?.id ?? null, endereco, bairro, cidade, taxa,
         dados.tipo === 'balcao' ? null : online ? 'novo' : 'cozinha', forma, inteiro(dados.troco_para ?? 0, 'troco'), eu.id, agora(), online ? 'online' : '', online?.nome ?? '', online?.telefone ?? '').id;
       const envio = incluirItens(id, dados, eu);
       if (dados.tipo !== 'balcao' && !online) { impressao.pedido(envio); if (!dados.ver_nota) impressao.conta(ler(id)); } // balcão só vai para a cozinha depois de pagar
@@ -309,10 +309,11 @@ function criarVendas(banco, impressao, fiscal, estoque) {
       const ja = um('SELECT id FROM vendas WHERE canal = ? AND externo_id = ?', p.canal, p.id);
       if (ja) return ler(ja.id);
       const gerente = um("SELECT id FROM funcionarios WHERE papel = 'admin' AND ativo = 1 ORDER BY id LIMIT 1");
+      const cfg = banco.config(), limpo = (x) => x.normalize('NFD').replace(/[^a-z-]/gi, '').toLowerCase();
       const itens = p.itens.reduce((s, i) => s + i.preco * i.qtd, 0);
-      const id = executar(`INSERT INTO vendas (tipo, canal, externo_id, externo_numero, cliente_nome, cliente_telefone, endereco, bairro, taxa_entrega,
-        ajuste_canal, pago_online, entrega_status, pagamento_previsto, troco_para, funcionario_id, aberta_em) VALUES (?,?,?,?,?,?,?,?,?,?,?,'novo',?,?,?,?)`,
-        p.tipo, p.canal, p.id, p.numero, p.cliente, p.telefone, p.endereco, p.bairro, p.taxa,
+      const id = executar(`INSERT INTO vendas (tipo, canal, externo_id, externo_numero, cliente_nome, cliente_telefone, endereco, bairro, cidade, taxa_entrega,
+        ajuste_canal, pago_online, entrega_status, pagamento_previsto, troco_para, funcionario_id, aberta_em) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'novo',?,?,?,?)`,
+        p.tipo, p.canal, p.id, p.numero, p.cliente, p.telefone, p.endereco, p.bairro, p.cidade && limpo(p.cidade) !== limpo(`${cfg.mapa_cidade} - ${cfg.mapa_uf}`) ? p.cidade : '', p.taxa,
         p.total - itens - p.taxa, p.pago_online, p.pagamento, p.troco_para, gerente.id, agora()).id;
       const envio = executar('INSERT INTO envios (chave, venda_id, recado, funcionario_id, em) VALUES (?,?,?,?,?)', `${p.canal}-${p.id}`, id, p.recado, gerente.id, agora()).id;
       for (const i of p.itens) {

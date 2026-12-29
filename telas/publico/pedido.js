@@ -1,13 +1,40 @@
 // =====================================================================
 // ONDE ENTREGAR e CONFIRA O PEDIDO: os dois últimos passos antes de enviar
 // =====================================================================
-import { html, useState, useRef, reais, centavos, telefone, novaChave, Acao, Campo, CampoDinheiro, Quantidade } from '/base.js';
+import { html, useState, useEffect, useRef, reais, centavos, telefone, novaChave, Acao, Campo, CampoDinheiro, Quantidade } from '/base.js';
 import { Icone } from '/icones.js';
 import { Foto } from '/comida.js';
 import { pedir, lerGuardado, guardar, usePagina, Topo, Linha, WhatsApp } from '/publico/base.js';
 
 const VAZIO = { rua: '', numero: '', bairro_id: '', complemento: '', referencia: '' };
 const foneCerto = (t) => /^[1-9]{2}(9\d{8}|[2-5]\d{7})$/.test(t.replace(/\D/g, '').replace(/^0+/, '').replace(/^55(?=\d{10,11}$)/, ''));
+
+// ---------- O bairro vem sozinho pela rua ----------
+// Pergunta ao mapa do restaurante. Sem mapa ou sem resposta, a pessoa escolhe o bairro na lista, como sempre.
+function useBairroDaRua({ rua, numero, bairro_id }, preencher) {
+  const [achou, mudar] = useState(null), sozinho = useRef(null), noCampo = useRef(), agora = `${rua.trim()}|${numero.trim()}`;
+  noCampo.current = bairro_id; // o de agora: a pessoa pode escolher enquanto a resposta não chega
+  useEffect(() => {
+    mudar(null); if (rua.trim().length < 3) return;
+    let vivo = true;
+    const espera = setTimeout(async () => { // espera a pessoa parar de digitar
+      const r = await pedir('/rua', { rua: rua.trim(), numero: numero.trim() }).catch(() => null); if (!vivo || !r) return;
+      mudar(r);
+      // Só troca o bairro se ele está vazio ou se foi o próprio programa que preencheu
+      const id = r.certo ? r.opcoes[0].bairro_id : null;
+      if ((!noCampo.current || noCampo.current === sozinho.current) && (id || sozinho.current)) { sozinho.current = id; preencher(id || ''); }
+    }, 400);
+    return () => { vivo = false; clearTimeout(espera); };
+  }, [agora]);
+  return achou;
+}
+function Sugestao({ s, bairro, escolher }) {
+  if (!s?.opcoes.length) return null;
+  const este = s.opcoes.find((o) => o.bairro_id && o.bairro_id === Number(bairro)), entregamos = s.opcoes.filter((o) => o.bairro_id);
+  if (este) return html`<p class="suave linha" role="status" style="gap:.5rem"><${Icone} nome="lugar" t="1.1" /><span>${este.rua}, ${este.rotulo}</span></p>`;
+  if (s.certo && !entregamos.length) return html`<p class="aviso" role="status">Pelo mapa, essa rua fica em ${s.opcoes[0].rotulo}, e ainda não entregamos lá.</p>`;
+  return entregamos.length ? html`<div class="coluna" style="gap:.4rem" role="group" aria-label="Bairros desta rua"><b>Em qual bairro?</b>${entregamos.slice(0, 4).map((o) => html`<button key=${o.rua + o.rotulo} type="button" class="escolha loja-endereco" onClick=${() => escolher(o.bairro_id)}><b>${o.rotulo}</b><br />${o.rua}</button>`)}</div>` : null;
+}
 
 // ---------- Quem é e onde entregar ----------
 export function Onde() {
@@ -18,6 +45,7 @@ export function Onde() {
   const usaveis = dados.enderecos.map((e, i) => ({ ...e, i, bairro: loja.bairros.find((b) => b.id === e.bairro_id) })).filter((e) => e.bairro);
   const [escolhido, escolher] = useState(usaveis.some((e) => e.i === dados.atual) ? dados.atual : usaveis[0]?.i ?? 'novo'), [e, mudarE] = useState(VAZIO);
   const m = (k) => ({ valor: e[k], mudar: (v) => mudarE((x) => ({ ...x, [k]: v })) }), caixa = useRef();
+  const sugestao = useBairroDaRua(tipo === 'entrega' && escolhido === 'novo' ? e : VAZIO, (id) => mudarE((x) => ({ ...x, bairro_id: id })));
 
   const continuar = () => {
     // Avisa a primeira coisa que falta e já leva o dedo da pessoa até lá
@@ -38,6 +66,7 @@ export function Onde() {
         ${usaveis.length > 0 && html`<div class="coluna" style="gap:.5rem" role="group" aria-label="Endereço">${usaveis.map((x) => html`<button key=${x.i} type="button" class="escolha loja-endereco" aria-pressed=${escolhido === x.i} onClick=${() => escolher(x.i)}><b>${x.rua}, ${x.numero}</b><br />${[x.complemento, x.bairro.nome].filter(Boolean).join(', ')}. Entrega ${reais(x.bairro.taxa)}</button>`)}
           <button type="button" class="escolha loja-endereco" aria-pressed=${escolhido === 'novo'} onClick=${() => escolher('novo')}><b>Outro endereço</b></button></div>`}
         ${escolhido === 'novo' && html`<div class="loja-rua"><${Campo} nome="Rua" name="rua" autocomplete="address-line1" maxlength="120" ...${m('rua')} /><${Campo} nome="Número" name="numero" autocomplete="off" maxlength="20" ...${m('numero')} /></div>
+          <${Sugestao} s=${sugestao} bairro=${e.bairro_id} escolher=${(id) => m('bairro_id').mudar(id)} />
           <label class="campo">Bairro<select name="bairro" value=${e.bairro_id} onChange=${(x) => m('bairro_id').mudar(x.target.value)}><option value="">Escolha</option>${loja.bairros.map((b) => html`<option key=${b.id} value=${b.id}>${b.nome}, entrega ${reais(b.taxa)}</option>`)}</select><small>Não achou o seu? ${loja.buscar ? 'Por enquanto só dá para buscar no restaurante.' : 'Ainda não entregamos aí.'}</small></label>
           <div class="loja-dois"><${Campo} nome="Complemento" placeholder="Apto, bloco" autocomplete="address-line2" maxlength="80" ...${m('complemento')} /><${Campo} nome="Referência" placeholder="Casa azul" autocomplete="off" maxlength="120" ...${m('referencia')} /></div>`}`}
       <label class="loja-opcao" style="border:0"><input type="checkbox" checked=${lembrar} onChange=${(x) => mudarLembrar(x.target.checked)} /><span>Guardar neste celular para a próxima vez</span></label>
@@ -78,7 +107,7 @@ export function Conferir({ conta }) {
   return html`<div class="tela"><${Topo} titulo="Confira o pedido" volta="" />
     <div class="tela-meio coluna" ref=${meio} style="gap:.9rem">
       <div class="cartao loja-itens">${conta.itens.map((i, k) => html`<div key=${k} class="loja-item" role="group" aria-label=${i.produto?.nome || 'Produto que acabou'}>
-        ${i.produto && html`<span class="foto-caixa"><${Foto} produto=${i.produto} categoria=${loja.categorias.find((c) => c.id === i.produto.categoria_id)?.nome} /></span>`}
+        ${i.produto && html`<span class="foto-caixa"><${Foto} produto=${i.produto} /></span>`}
         <div class="cresce">${i.produto ? html`<a href=${`#produto/${i.produto.id}/${k}`} aria-label=${'Mudar ' + i.produto.nome}><b>${i.produto.nome}</b></a>${i.detalhes && html`<div class="suave">${i.detalhes}</div>`}` : html`<span class="etiqueta vermelha">Acabou ou saiu do cardápio</span>`}</div>
         <div class="coluna" style="align-items:flex-end;gap:.3rem">${i.produto && html`<span class="valor forte">${reais(i.valor)}</span>`}${i.produto ? html`<${Quantidade} valor=${i.qtd} max=${50} nome=${i.produto.nome} mudar=${(n) => mudarQtd(k, n)} />` : html`<button type="button" class="botao perigo" onClick=${() => mudarQtd(k, 0)}>Tirar</button>`}</div></div>`)}
         <button type="button" class="botao claro largo" onClick=${() => ir('')}><${Icone} nome="mais" t="1.1" />Colocar mais coisas</button></div>

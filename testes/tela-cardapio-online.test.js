@@ -2,6 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { abrir } = require('./apoio');
+const { CIDADE } = require('./ibge-falso');
 
 const SEMPRE = JSON.stringify(Array.from({ length: 7 }, () => [['00:00', '00:00']]));
 
@@ -92,6 +93,18 @@ test('computador do restaurante desligado: quem já abriu vê o horário, o What
   await a.servidor.publico.fechar(); await p.reload();
   await a.ver('Não estamos recebendo pedidos agora'); await a.ver('Horário de atendimento'); await a.ver('Seu pedido continua guardado'); await a.semSobra(); await a.foto('desligado');
   assert.equal(await p.getByRole('link', { name: 'Chamar no WhatsApp' }).getAttribute('href'), 'https://wa.me/5551900000001');
+});
+
+test('endereço: digitou a rua, o bairro vem sozinho, e o que a pessoa escolheu não é trocado', async (t) => {
+  const a = await iniciar(t), { p } = a; await a.admin('POST', '/mapa/baixar', { uf: 'RS', codigo: CIDADE }); while ((await a.admin('GET', '/mapa')).baixando !== null) await new Promise((ok) => setTimeout(ok, 30));
+  await a.colocar('Pudim'); await a.botao('Ver meu pedido (1)', false).click();
+  const bairro = p.locator('select[name=bairro]'), nome = () => bairro.evaluate((e) => e.selectedOptions[0].textContent), virou = (n) => p.waitForFunction((x) => document.querySelector('select[name=bairro]').selectedOptions[0].textContent.startsWith(x), n);
+  await a.campo('Rua').fill('r do centro'); await virou('Centro'); await a.ver(/Rua do Centro, Centro/); await a.semSobra(); await a.foto('bairro-sozinho');
+  await a.campo('Rua').fill('sete de setembro'); await a.ver('ainda não entregamos lá'); assert.equal(await nome(), 'Escolha'); await a.semSobra();
+  await bairro.selectOption({ index: 1 }); const escolhido = await nome(); await a.campo('Rua').fill('do centro'); await p.getByRole('group', { name: 'Bairros desta rua' }).getByRole('button').first().waitFor(); assert.equal(await nome(), escolhido);
+  await p.getByRole('group', { name: 'Bairros desta rua' }).getByRole('button').first().click(); await virou('Centro'); assert.deepEqual(a.erros, []);
+  // Muitas buscas seguidas: para de responder, mas o pedido continua possível
+  const status = await p.evaluate(async () => { let r; for (let i = 0; i < 95; i++) r = await fetch('/api/rua', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"rua":"centro"}' }); return r.status; }); assert.equal(status, 429);
 });
 
 // ---------- Lado do restaurante ----------

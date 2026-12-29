@@ -15,10 +15,10 @@ const TELAS = path.join(__dirname, '..', 'telas');
 const TIPOS = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.png': 'image/png', '.webp': 'image/webp', '.html': 'text/html; charset=utf-8' };
 // A lista do que pode sair. Arquivo que não está aqui não existe para o cliente.
 const LIBERADOS = new Set(['/base.js', '/base.css', '/icones.js', '/comida.js', '/lib/preact.js', '/lib/figtree.woff2']);
-const PASTAS = /^\/(?:publico|icones|comida)\/[a-z0-9-]+\.(?:js|css|png|webp)$/i;
+const PASTAS = /^\/(?:publico|icones)\/[a-z0-9-]+\.(?:js|css|png|webp)$/i;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-function criarPublico({ banco, online, avisar, prova }) {
+function criarPublico({ banco, online, avisar, prova, ruaNosBairros }) {
   // Quem é o visitante: o endereço de internet que o Cloudflare informa
   const ipDe = (req) => String(req.headers['cf-connecting-ip'] || '').slice(0, 45);
   const lerCookie = (req) => /(?:^|;\s*)aparelho=([\w-]{43})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
@@ -34,6 +34,12 @@ function criarPublico({ banco, online, avisar, prova }) {
     ['GET', '/api/produtos/:n/foto', ({ p, res }) => {
       const f = online.visivel(Number(p[0])) && banco.um('SELECT tipo, imagem FROM produto_fotos WHERE produto_id = ?', Number(p[0])); exigir(f, 'Não encontrado.', 404);
       res.writeHead(200, { 'Content-Type': f.tipo, 'Cache-Control': 'public, max-age=604800' }); res.end(f.imagem);
+    }],
+    // Digitou a rua: em que bairro ela fica? Vai por POST para o endereço da pessoa não ficar escrito em registros de acesso
+    ['POST', '/api/rua', ({ req, corpo }) => {
+      const cheio = 'Muitas buscas seguidas. Escolha o bairro na lista.'; online.contar('rua:' + ipDe(req), 90, 60_000, cheio); online.contar('ruas', 300, 60_000, cheio);
+      const { certo, opcoes } = ruaNosBairros(corpo);
+      return { certo, opcoes: opcoes.map(({ id, rua, rotulo, taxa }) => ({ bairro_id: id, rua, rotulo, taxa })) }; // sem bairro_id = não entregamos lá
     }],
     ['POST', '/api/pedidos', ({ req, res, corpo }) => {
       const r = online.fazer(corpo, { aparelho: online.aparelho(lerCookie(req)), ip: ipDe(req) });
