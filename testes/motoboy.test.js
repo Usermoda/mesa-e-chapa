@@ -332,6 +332,17 @@ test('janela da câmera do aplicativo: lê o código e mostra a resposta', async
   await p.getByRole('button', { name: 'Pronto' }).click(); assert.deepEqual(await p.evaluate(() => window.lidos), ['MC-PEDIDO:7', 'pronto']);
 });
 
+test('sem o endereço do restaurante: diz o que falta, e o pedido que já estava na lista ganha a distância depois', async (t) => {
+  const a = await iniciar(t), onde = (rua) => a.admin('POST', '/ajustes', { origem_rua: rua, origem_numero: rua && '10', origem_bairro: '' }); await onde('');
+  await a.pedido('Rua do Centro', '200'); const semMapa = await a.pedido('Rua Inexistente', '1', { bairro: 'Outro Lugar' });
+  await a.ver(/Falta o endereço do restaurante\. O gestor arruma no computador, em Ajustes, Mapa das entregas\./); await foto(a, 'falta-endereco'); await a.semRolar();
+  assert.equal(await a.pagina.getByText('Sem posição no mapa').count(), 1); // só no endereço que não está mesmo no mapa
+  assert.match(await a.pagina.getByRole('checkbox', { name: 'Pedido ' + semMapa.id }).innerText(), /Sem posição no mapa/);
+  await onde('Rua Que Nao Existe Mesmo'); await a.ver(/O endereço do restaurante não foi achado no mapa\./);
+  await onde('Rua do Centro'); await a.ver('0,2 km do restaurante'); assert.equal(await a.pagina.getByText(/Ainda não dá para ordenar/).count(), 0);
+  assert.deepEqual(a.erros, []);
+});
+
 // ---------- Bairros da cidade ----------
 test('bairros: traz os da cidade sem mexer nos já cadastrados', async (t) => {
   const a = await iniciar(t), antes = await a.admin('GET', '/bairros'), tinha = antes.find((b) => b.nome === 'Centro');
