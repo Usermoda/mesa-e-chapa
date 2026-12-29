@@ -98,7 +98,7 @@ export function Motoboy() {
         try { ({ aviso, qual } = await enviar(item)); }
         catch (e) {
           if (!e.status || e.status === 401 || e.status >= 500) return; // sem conexão: continua guardado
-          recusou = true; aviso = `Pedido ${item.id}: ${e.message}`;
+          recusou = true; aviso = e.message.includes(`pedido ${item.id} `) ? e.message : `Pedido ${item.id}: ${e.message}`;
           // A saída não valeu: o resto desse pedido também não vai valer. Conta o que ele tinha marcado, para o caixa resolver.
           const fim = item.tipo === 'saida' && atual.current.fila.find((f) => f.vez === item.vez && ['entregue', 'voltou'].includes(f.resultado));
           if (fim) { const forma = atual.current.formas.find((f) => f.id === fim.forma_id)?.nome; aviso += fim.resultado === 'entregue' ? ` Você marcou que entregou${forma ? ` e recebeu em ${forma}` : ''}.` : ' Você marcou que não deu para entregar.'; }
