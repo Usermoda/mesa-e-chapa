@@ -86,7 +86,7 @@ test('internet: desligada não abre; ligada exige senha criada e não trava o re
   const p = await a.admin('POST', '/usuarios', { nome: 'Moto', papel: 'motoboy' }), fora = await entrar(a, 'moto', p.senha, NUVEM), errada = await entrar(a, 'ninguem', 'x', NUVEM);
   assert.deepEqual([fora.s, fora.j], [errada.s, errada.j]); assert.equal(fora.s, 401); assert.equal((await entrar(a, 'moto', p.senha)).s, 200);
   // Várias tentativas juntas também esbarram no limite, e quem está no restaurante continua entrando
-  const muitas = await Promise.all(Array.from({ length: 8 }, () => entrar(a, 'garcom', 'errada', NUVEM))); assert.deepEqual(muitas.map((x) => x.s), [401, 401, 401, 401, 401, 429, 429, 429]);
+  const muitas = await Promise.all(Array.from({ length: 8 }, () => entrar(a, 'garcom', 'errada', NUVEM))); assert.deepEqual(muitas.map((x) => x.s).sort(), [401, 401, 401, 401, 401, 429, 429, 429]);
   assert.equal((await entrar(a, 'garcom', SENHAS.garcom, NUVEM)).s, 429); assert.equal((await entrar(a, 'garcom', SENHAS.garcom)).s, 200);
   await a.admin('DELETE', '/online'); assert.equal((await pedir(a.url, 'GET', '/', null, NUVEM)).s, 403); await a.fechar();
 });
