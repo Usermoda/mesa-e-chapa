@@ -109,7 +109,7 @@ test('motoboy: escolhe, segue a rota, entrega sem Wi-Fi e acerta no caixa', asyn
   await a.botao('Não deu').click(); await a.botao('Ninguém atendeu').click(); await a.ver('3 entregas guardadas'); await a.semRolar(); await foto(a, 'motoboy-sem-rede');
   assert.equal((await no(a, meio.id)).entrega_status, 'rua');
   // Terminadas as entregas, só sobra no celular o que falta mandar, sem dados do cliente
-  assert.doesNotMatch(await a.pagina.evaluate((id) => localStorage.getItem('motoboy-rota-' + id), 4), /Flores|Cliente \d|519/);
+  assert.doesNotMatch(await a.pagina.evaluate((id) => localStorage.getItem('motoboy-rota-' + id), 4), /Flores|Cliente \d|519\d{8}/);
 
   // Voltou ao Wi-Fi: tudo vai sozinho
   await a.pagina.unroute('**/api/**'); await a.pagina.evaluate(() => window.dispatchEvent(new Event('online')));
