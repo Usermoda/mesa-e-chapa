@@ -16,8 +16,10 @@ export function Acompanhar({ numero: codigo }) {
     if (acabou) return;
     let vivo = true;
     const ver = async () => { if (document.visibilityState !== 'visible') return; try { const x = await pedir('/pedidos/' + codigo); if (vivo) { mudar(x); porErro(''); } } catch (e) { if (vivo) porErro(e.message); } };
-    ver(); const cada = setInterval(ver, 8000); document.addEventListener('visibilitychange', ver);
-    return () => { vivo = false; clearInterval(cada); document.removeEventListener('visibilitychange', ver); };
+    ver(); const cada = setInterval(ver, 8000);
+    // Voltou para a página ou a internet voltou: pergunta na hora
+    const volta = [[document, 'visibilitychange'], [window, 'pageshow'], [window, 'online']]; volta.forEach(([o, e]) => o.addEventListener(e, ver));
+    return () => { vivo = false; clearInterval(cada); volta.forEach(([o, e]) => o.removeEventListener(e, ver)); };
   }, [codigo, acabou]);
   useEffect(() => { if (acabou && pedidos.some((x) => x.codigo === codigo && x.andando)) mudarPedidos(pedidos.map((x) => (x.codigo === codigo ? { ...x, andando: false } : x))); }, [acabou]);
 
@@ -33,7 +35,7 @@ export function Acompanhar({ numero: codigo }) {
       <div class="cartao coluna" style="gap:.4rem">${p.itens.map((i, k) => html`<${Linha} key=${k} nome=${`${i.qtd} ${i.nome}${i.detalhes ? `, ${i.detalhes}` : ''}`} valor=${i.valor} />`)}
         ${p.taxa > 0 && html`<${Linha} nome="Entrega" valor=${p.taxa} />`}${p.desconto > 0 && html`<${Linha} nome="Desconto" valor=${'- ' + reais(p.desconto)} />`}
         ${p.cupom?.desconto > 0 && html`<${Linha} nome=${p.cupom.nome} valor=${'- ' + reais(p.cupom.desconto)} />`}
-        <${Linha} nome="Total" valor=${p.total} classe="forte loja-soma" /><span class="suave">${p.falta ? `Pagar ${retirada ? 'ao buscar' : 'na entrega'}: ${p.pagamento}${p.troco_para ? `, troco para ${reais(p.troco_para).replace(' ', '\u00a0')}` : ''}` : 'Já está pago'}</span></div></div>
+        <${Linha} nome="Total" valor=${p.total} classe="forte loja-soma" /><span class="suave">${p.falta && p.etapa === 'entregue' ? `Pagamento: ${p.pagamento}` : p.falta ? `Pagar ${retirada ? 'ao buscar' : 'na entrega'}: ${p.pagamento}${p.troco_para ? `, troco para ${reais(p.troco_para).replace(' ', '\u00a0')}` : ''}` : 'Já está pago'}</span></div></div>
     <div class="tela-pe coluna" style="gap:.5rem"><${WhatsApp} />${p.etapa === 'novo' && html`<button type="button" class="botao perigo largo" onClick=${() => perguntar(true)}>Cancelar o pedido</button>`}</div>
     ${pergunta && html`<${Confirmar} titulo="Cancelar o pedido?" texto="O restaurante ainda não aceitou, então não há nada para pagar." botao="Cancelar o pedido" fechar=${() => perguntar(false)} fazer=${desistir} />`}</div>`;
 }

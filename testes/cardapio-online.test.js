@@ -120,6 +120,25 @@ test('recusar: o cliente vê o motivo, a cozinha não recebe nada e o estoque vo
   await m.s.fechar();
 });
 
+test('motoboy finaliza: para o cliente já é entregue, antes de o caixa receber; sem conexão, vale a hora da entrega', async () => {
+  const m = await montar(), eu = m.celular(), moto = m.pessoa(m.porta);
+  const { usuario, senha } = await m.admin('POST', '/usuarios', { nome: 'Moto Teste', papel: 'motoboy' });
+  await moto('POST', '/entrar', { usuario, senha }); await moto('POST', '/minha-senha', { senha: 'panela azul 33' });
+  const { codigo, numero } = await eu('POST', '/pedidos', m.pedido()), ver = () => eu('GET', '/pedidos/' + codigo);
+  await m.vendedor('POST', `/entregas/${numero}`, { para: 'cozinha' }); m.s.banco.executar("UPDATE vendas SET aberta_em = datetime('now', 'localtime', '-1 hour')");
+  // Saiu, foi e entregou sem internet. Tudo chega junto, 20 minutos depois.
+  const ha = (min) => m.s.banco.um("SELECT datetime('now', 'localtime', ?) AS h", `-${min} minutes`).h, em = ha(20);
+  await moto('POST', '/motoboy/sair', { pedidos: [numero], em: ha(30), enviado_em: ha(0) }); assert.equal((await ver()).etapa, 'rua');
+  await moto('POST', `/motoboy/${numero}`, { resultado: 'chegou', em: ha(21), enviado_em: ha(0) }); assert.equal((await ver()).etapa, 'rua');
+  await moto('POST', `/motoboy/${numero}`, { resultado: 'entregue', em, enviado_em: ha(0) });
+  let a = await ver(); assert.equal(a.etapa, 'entregue'); assert.ok(Math.abs(new Date('2026-01-01T' + a.horas.entregue) - new Date('2026-01-01T' + em.slice(11, 16))) <= 60000 || em.slice(11, 13) === '23');
+  assert.ok(a.falta > 0); assert.equal((await m.vendedor('GET', '/entregas'))[0].entrega_status, 'rua'); // no caixa ele ainda espera o dinheiro
+  assert.match((await eu('POST', '/esquecer', {}, 409)).erro, /ainda está fechando a conta/);
+  const hora = a.horas.entregue; await m.vendedor('POST', '/caixa/abrir', { valor: 0 }); await m.vendedor('POST', `/vendas/${numero}/pagar`, { chave: chave(), forma_id: m.loja.formas[0].id, recebido: 10000 });
+  a = await ver(); assert.deepEqual([a.etapa, a.horas.entregue, a.falta], ['entregue', hora, 0]); // o acerto no caixa não muda a hora
+  await m.s.fechar();
+});
+
 test('aceitar sozinho manda direto para a cozinha; retirada não cobra taxa', async () => {
   const m = await montar({ ajustes: { online_aceitar: '1' } }), eu = m.celular();
   const a = await eu('POST', '/pedidos', m.pedido({ tipo: 'retirada', endereco: null, total: 2800 }));
