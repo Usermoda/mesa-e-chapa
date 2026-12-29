@@ -145,6 +145,8 @@
         ...(i.detalhes ? [{ t: `${i.valor ? '-' : '>>'} ${i.detalhes}`, ...estilo(x.obsT, x.obsD) }] : [])]);
     }
     const valor = x.meu ? x.v : dados[x.id];
+    // Pedido do iFood ou da 99: o número de lá sai logo abaixo do número da loja
+    if (x.id === 'titulo' && dados.canal) return [{ t: valor, pos: x.p, ...estilo(x.t, x.d) }, { t: dados.canal, pos: x.p, tam: 'a', negrito: true }];
     return (Array.isArray(valor) ? valor : [valor]).filter((v) => v && v.length !== 0).map((v) => (Array.isArray(v)
       ? { t: v[0], direita: v[1], ...estilo(x.t, x.d) } : { t: v, pos: x.p, ...estilo(x.t, x.d) }));
   }

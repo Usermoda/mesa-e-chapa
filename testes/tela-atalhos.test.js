@@ -40,7 +40,11 @@ test('Alt troca a forma de pagamento mesmo com o cursor no valor', () => usar({}
 test('teclas F, setas, letras e janela de atalhos', () => usar({}, async (a, p, tecla) => {
   for (const [t, titulo] of [['F2', 'Qual mesa?'], ['F3', 'Delivery'], ['F4', 'Entregas'], ['F5', 'Clientes'], ['F6', 'Caixa aberto'], ['F7', 'Estoque'], ['F9', 'Ajustes']]) { await tecla(t); await p.getByRole('heading', { name: titulo, exact: true }).first().waitFor(); }
   await tecla('F1'); await p.locator('.cardapio-item').first().waitFor(); await p.waitForTimeout(150);
-  await tecla('Alt+Digit2'); await p.getByRole('button', { name: /Colocar À la minuta/ }).waitFor();
+  // Todos já vem escolhida, com os produtos separados por categoria
+  const abas = p.getByRole('group', { name: 'Categorias' }).getByRole('button'); assert.equal(await abas.first().textContent(), 'Todos'); assert.equal(await abas.first().getAttribute('aria-pressed'), 'true');
+  const todos = await p.locator('.cardapio-item').count(); assert.equal(todos, (await a.admin('GET', '/cardapio')).produtos.length); assert.deepEqual((await p.locator('.cardapio-lista h3').allTextContents()), ['Lanches', 'Pratos', 'Bebidas', 'Doces']); await foto(a, 'todos');
+  await tecla('Alt+Digit2'); await p.getByRole('button', { name: /Colocar À la minuta/ }).waitFor(); assert.ok(await p.locator('.cardapio-item').count() < todos);
+  await tecla('Alt+Digit0'); await p.waitForTimeout(100); assert.equal(await p.locator('.cardapio-item').count(), todos); await tecla('Alt+Digit2');
   await tecla('ArrowDown', 'ArrowDown'); assert.match(await focado(p), /^Colocar /);
   await tecla('p'); assert.equal(await p.getByRole('searchbox').inputValue(), 'p'); // letra solta vai para a busca
   await tecla('Alt+KeyA'); await p.getByText('Quer a conta').first().waitFor();

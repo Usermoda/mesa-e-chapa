@@ -23,7 +23,7 @@ const DIA = (s) => `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}`;
 function diasAtras(n) { const d = new Date(), z = (x) => String(x).padStart(2, '0'); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; }
 const PERIODOS = [['hoje', 'Hoje', () => [hoje(), hoje()]], ['ontem', 'Ontem', () => [diasAtras(1), diasAtras(1)]], ['semana', '7 dias', () => [diasAtras(6), hoje()]], ['mes', 'Este mês', () => [hoje().slice(0, 8) + '01', hoje()]]];
 const TIPOS = { mesa: 'Mesas', balcao: 'Balcão', entrega: 'Entrega', retirada: 'Retirada' };
-const nomeVenda = (v, palavra) => (v.tipo === 'mesa' ? `${palavra} ${v.mesa}` : { balcao: 'Balcão', entrega: 'Entrega', retirada: 'Retirada' }[v.tipo]) + (v.canal ? ` (${v.canal})` : '');
+const nomeVenda = (v, palavra) => (v.tipo === 'mesa' ? `${palavra} ${v.mesa}` : { balcao: 'Balcão', entrega: 'Entrega', retirada: 'Retirada' }[v.tipo]) + (v.canal ? ` (${v.canal} ${v.externo_numero})` : '');
 const diferenca = (c) => { const d = c.contado - c.esperado; return d === 0 ? 'Certo' : d < 0 ? `Faltou ${reais(-d)}` : `Sobrou ${reais(d)}`; };
 
 // Barra simples: o tamanho mostra a comparação e o valor fica escrito ao lado

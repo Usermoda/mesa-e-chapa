@@ -39,7 +39,7 @@ export function Estoque() {
   const acoes = (p) => [['entrada', 'entrada', 'Chegou', 'Chegou mercadoria'], ['perda', 'perda', 'Perdi', 'Perdi ou estragou'], ['contagem', 'contagem', 'Contei', 'Contei tudo'], ['aviso', 'alerta', `Avisa em ${p.estoque_minimo}`, `Avisa em ${p.estoque_minimo}, mudar`]];
 
   const tabela = html`<div class="cartao" style="padding:0">${lista.map((p) => html`<div key=${p.id} class="est-linha" role="group" aria-label=${p.nome}>
-      <div class="foto-caixa"><${Foto} produto=${p} categoria=${p.categoria} /></div>
+      <div class="foto-caixa"><${Foto} produto=${p} /></div>
       <div><div class="forte">${p.nome}</div><div class="linha quebra suave" style="font-size:.92rem;gap:.2rem .6rem">${p.categoria}${!!p.baixo && html`<span class=${'etiqueta ' + (p.estoque <= 0 ? 'vermelha' : 'amarela')} style=${p.estoque <= 0 ? '' : 'color:var(--texto)'}>${p.estoque <= 0 ? 'Acabou' : 'Está acabando'}</span>`}</div></div>
       <div class="est-numero valor">${p.estoque}</div>
       <div class="est-botoes">${acoes(p).map(([acao, icone, curto, nome]) => html`<button key=${acao} type="button" class="botao claro" aria-label=${`${nome}: ${p.nome}`} onClick=${() => abrir({ acao, produto: p })}><${Icone} nome=${icone} t="1.1" />${curto}</button>`)}</div></div>`)}</div>`;
@@ -70,7 +70,7 @@ function Escolher({ produtos, escolher, fechar }) {
   const lista = produtos.filter((p) => semAcento(p.nome).includes(semAcento(busca.trim()))).sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR'));
   return html`<${Janela} titulo="Qual produto você quer contar?" fechar=${fechar}>
     <div class="campo procurar" style="flex:none"><${Icone} nome="busca" /><input type="search" aria-label="Procurar produto" placeholder="Procurar produto" autocomplete="off" value=${busca} onInput=${(e) => buscar(e.target.value)} /></div>
-    <div>${lista.map((p) => html`<div key=${p.id} class="linha" style="padding:.5rem 0;border-bottom:1px solid var(--fio)"><div class="foto-caixa"><${Foto} produto=${p} categoria=${p.categoria} /></div>
+    <div>${lista.map((p) => html`<div key=${p.id} class="linha" style="padding:.5rem 0;border-bottom:1px solid var(--fio)"><div class="foto-caixa"><${Foto} produto=${p} /></div>
       <div class="cresce" style="overflow-wrap:anywhere"><div class="forte">${p.nome}</div><div class="suave" style="font-size:.92rem">${p.categoria}</div></div><button type="button" class="botao claro" aria-label=${'Controlar ' + p.nome} onClick=${() => escolher(p)}>Controlar</button></div>`)}
       ${!lista.length && html`<p class="suave">Nenhum produto encontrado.</p>`}</div><//>`;
 }
