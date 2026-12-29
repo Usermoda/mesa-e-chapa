@@ -250,16 +250,37 @@ test('escanear por foto (navegador sem https) e pelo número', async (t) => {
   const um = await a.pedido('Rua do Centro', '100'), dois = await a.pedido('Rua do Centro', '20'); await a.pagina.getByRole('checkbox').nth(1).waitFor();
   await a.botao('Escanear comandas').click(); await a.botao('Tirar foto da comanda').waitFor(); assert.equal(await a.pagina.getByRole('link', { name: 'Usar o aplicativo' }).count(), 0); await foto(a, 'escanear-foto'); await a.semRolar();
   const tirar = async (texto) => a.pagina.locator('input[type=file]').setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: await papel(texto) });
-  await tirar('https://www.google.com/maps/dir/?api=1&destination=Rua'); await a.ver(/Este é o código do mapa/);
+  await tirar('https://www.google.com/maps/dir/?api=1&destination=Rua'); await a.ver(/Este é o código do mapa/); await tirar('https://site.com/#levar-x'); await a.ver('Este código não é de uma comanda de entrega.');
   await tirar('https://site.com'); await a.ver('Este código não é de uma comanda de entrega.');
   await a.pagina.locator('input[type=file]').setInputFiles({ name: 'x.png', mimeType: 'image/png', buffer: Buffer.from('nada') }); await a.ver(/Não achei o código/);
-  await tirar('MC-PEDIDO:' + um.id); await a.ver(`Pedido ${um.id} marcado. 1 no total.`); await marcado(a, um);
-  await tirar('MC-PEDIDO:' + um.id); await a.ver(`Pedido ${um.id} marcado. 1 no total.`); // de novo não desmarca
+  await tirar('http://192.168.0.10:8090/#levar-' + um.id); await a.ver(`Pedido ${um.id} marcado. 1 no total.`); await marcado(a, um);
+  await tirar('MC-PEDIDO:' + um.id); await a.ver(`Pedido ${um.id} marcado. 1 no total.`); // de novo não desmarca, e a comanda antiga ainda vale
   const numero = a.pagina.getByLabel('Ou digite o número do pedido');
   await numero.fill('999'); await a.botao('Marcar').click(); await a.ver('O pedido 999 não está esperando entrega.');
   await numero.fill(String(dois.id)); await numero.press('Enter'); await a.ver(`Pedido ${dois.id} marcado. 2 no total.`); await foto(a, 'escanear-marcado');
   await a.botao('Pronto (2 pedidos)').click(); await a.botao('Sair com 2 pedidos').click(); await a.ver('Sua rota: faltam 2 entregas');
   assert.deepEqual(a.erros, []);
+});
+
+test('câmera comum do celular: o link abre o programa com o pedido marcado', async (t) => {
+  const a = await iniciar(t), p = a.pagina, um = await a.pedido('Rua do Centro', '100'), dois = await a.pedido('Rua do Centro', '20'), url = new URL(p.url()).origin;
+  // Já entrou: marca, soma o segundo e não marca de novo ao atualizar a página
+  await p.goto('about:blank'); await p.goto(`${url}/#levar-${um.id}`); await a.ver(`Pedido ${um.id} marcado. 1 no total.`); await marcado(a, um); assert.equal(new URL(p.url()).hash, '');
+  await p.evaluate((x) => location.replace('#levar-' + x), dois.id); await a.ver(`Pedido ${dois.id} marcado. 2 no total.`); await foto(a, 'levar-marcado');
+  await p.getByRole('checkbox', { name: 'Pedido ' + um.id }).click(); await p.reload(); await a.botao('Sair com 1 pedido').click(); await a.ver('Sua rota: falta 1 entrega');
+  // Já está na rua e lê mais uma: volta para a lista, com ela marcada
+  await p.evaluate((x) => location.replace('#levar-' + x), um.id); await marcado(a, um); await a.botao('Sair com 1 pedido').waitFor();
+  await p.evaluate(() => location.replace('#levar-999')); await a.ver('O pedido 999 não está esperando entrega.'); assert.deepEqual(a.erros, []);
+});
+
+test('câmera comum sem ter entrado: pede para entrar e depois marca', async (t) => {
+  const a = await iniciar(t), v = await a.pedido('Rua do Centro', '100'), url = new URL(a.pagina.url()).origin, c = await a.pagina.context().browser().newContext({ viewport: { width: 360, height: 640 }, userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/130.0 Mobile' }), p = await c.newPage();
+  await p.route('**/api/inicio', async (r) => { const x = await r.fetch(); await r.fulfill({ response: x, json: { ...(await x.json()), apk: true } }); });
+  await p.goto(`${url}/#levar-${v.id}`); await p.getByText(`Entre para levar o pedido ${v.id}.`).waitFor(); assert.equal(await p.getByRole('dialog').count(), 0);
+  assert.equal(await p.getByRole('link', { name: 'Abrir no aplicativo' }).getAttribute('href'), `mesaechapa://vincular?endereco=${encodeURIComponent(url)}&levar=${v.id}`);
+  if (process.env.CAPTURAS) await p.screenshot({ path: `${process.env.CAPTURAS}/levar-entrar.png` });
+  await p.getByLabel('Usuário').fill('motoboy'); await p.getByLabel('Senha', { exact: true }).fill(SENHAS.motoboy); await p.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await p.getByText(`Pedido ${v.id} marcado. 1 no total.`).waitFor(); await p.getByRole('checkbox', { name: 'Pedido ' + v.id, checked: true }).waitFor(); await c.close();
 });
 
 test('escanear com a câmera ao vivo (navegador com https)', async (t) => {

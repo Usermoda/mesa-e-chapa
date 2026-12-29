@@ -117,7 +117,7 @@ function Casca({ tela, sair }) {
   const { dados: entregas } = useDados('/entregas'), { dados: contas } = useDados('/vendas/abertas');
   useCampainha((entregas || []).filter((v) => v.entrega_status === 'novo').map((v) => v.id), config.online_som === '1');
   const menu = MENU.filter(([, , , papel, , ligado]) => pode(eu, papel) && (!ligado || config[ligado] === '1'));
-  const atual = menu.find(([id]) => id === tela.split('/')[0]) || menu[0], Tela = atual[4];
+  const atual = menu.find(([id]) => id === (tela.startsWith('levar-') ? 'entregas' : tela.split('/')[0])) || menu[0], Tela = atual[4];
   // Bolinha amarela: quantas coisas esperam alguém naquela tela
   const esperando = { caixa: contas?.filter((v) => v.quer_conta).length, entregas: entregas?.filter((v) => v.entrega_status === 'novo').length };
   const botao = ([id, nome, icone], classe = '') => html`<button key=${id} type="button" class=${classe} data-tecla=${TECLA[id]} aria-current=${id === atual[0] ? 'page' : undefined} onClick=${() => { ir(id); abrirMais(false); }}><${Icone} nome=${icone} />${nome}${esperando[id] > 0 && html`<span class="bolha" aria-label=${`${esperando[id]} esperando`}>${esperando[id]}</span>`}</button>`;

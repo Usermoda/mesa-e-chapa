@@ -17,12 +17,13 @@
 
 ## Escanear a comanda
 
-O código traz só `MC-PEDIDO:` e o número do pedido, sem dados do cliente. A imagem é lida no próprio celular e não é guardada nem enviada. Sempre dá para digitar o número.
+O código é um link do próprio programa com o número do pedido (`<endereço>/#levar-123`), sem dados do cliente. As comandas impressas até a versão 0.6.0, com o texto `MC-PEDIDO:123`, continuam valendo. A imagem é lida no próprio celular e não é guardada nem enviada. Sempre dá para digitar o número.
 
 | Onde | Como lê |
 |---|---|
 | Aplicativo (APK) | Câmera ao vivo. O Android pede a permissão na primeira vez |
 | Navegador em `https` (pela internet) | Câmera ao vivo |
+| Câmera comum do celular | Abre o programa no navegador com o pedido marcado. Se ele ainda não entrou, no Android aparece também **Abrir no aplicativo**. Sem o endereço da internet ligado, só funciona no Wi-Fi do restaurante |
 | Navegador na rede do restaurante (`http`) | O navegador só libera a câmera ao vivo em `https`. A tela oferece o aplicativo; sem ele, a câmera do próprio celular lê o código e abre o pedido marcado, ou ele tira uma foto |
 | iPhone | Não há aplicativo. Pelo endereço da internet, câmera ao vivo. Na rede do restaurante, foto ou número. O atalho da tela de início e o Safari têm entradas separadas, então a câmera do celular abre fora do atalho |
 
