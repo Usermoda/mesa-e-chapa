@@ -29,6 +29,6 @@ npm run teste       # roda todos os testes
 | `electron/` | Programa do Windows: janela, impressora, atualização |
 | `android/` | Aplicativo Android |
 | `testes/` | Testes automáticos |
-| `docs/` | [Como funciona](docs/como-funciona.md), [instalação](docs/instalacao.md), [Android](docs/celular-android.md), [motoboy](docs/motoboy.md), [usar pela internet](docs/internet.md), [publicar versão](docs/publicar-versao.md) |
+| `docs/` | [Como funciona](docs/como-funciona.md), [instalação](docs/instalacao.md), [Android](docs/celular-android.md), [motoboy](docs/motoboy.md), [usar pela internet](docs/internet.md), [pagamento pela internet (estudo)](docs/pagamento-online.md), [publicar versão](docs/publicar-versao.md) |
 
 Todos os direitos reservados. O código está visível, mas não é de uso livre.
