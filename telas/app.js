@@ -78,7 +78,8 @@ function Principal() {
     if (!idEu) return;
     const e = new EventSource('/api/eventos'); let caiu = false;
     const avisar = (m) => { if (m?.data === 'inicio') recarregarTudo(); window.dispatchEvent(new Event('mudou')); };
-    e.onmessage = avisar; e.onopen = () => { mudarRede(false); if (caiu) { caiu = false; avisar(); recarregarTudo(); } }; e.onerror = () => { caiu = true; mudarRede(true); };
+    e.onmessage = avisar; e.onopen = () => { mudarRede(false); avisar(); if (caiu) { caiu = false; recarregarTudo(); } }; // avisa sempre: algo pode ter mudado antes de a linha abrir
+    e.onerror = () => { caiu = true; mudarRede(true); };
     return () => { e.close(); mudarRede(false); };
   }, [idEu]);
 

@@ -127,6 +127,16 @@ test('motoboy: escolhe, segue a rota, entrega sem Wi-Fi e acerta no caixa', asyn
   assert.deepEqual(a.erros, []);
 });
 
+test('tela: pedido feito enquanto ela ainda se ligava ao servidor também aparece', async (t) => {
+  const a = await iniciar(t); let soltar; const espera = new Promise((ok) => { soltar = ok; });
+  // Segura a linha de avisos: a lista já foi lida, mas a tela ainda não está escutando
+  await a.pagina.route('**/api/eventos', async (r) => { await espera; await r.continue(); });
+  await a.pagina.reload(); await a.ver('Pedidos para entregar'); await a.pagina.waitForTimeout(500);
+  const v = await a.pedido('Rua do Centro', '100'); await a.pagina.waitForTimeout(300);
+  assert.equal(await a.pagina.getByRole('checkbox').count(), 0); soltar();
+  await a.pagina.getByRole('checkbox', { name: 'Pedido ' + v.id }).waitFor({ timeout: 5000 });
+});
+
 test('motoboy: abre a rota guardada sem o caixa, e muda a ordem', async (t) => {
   const a = await iniciar(t);
   const um = await a.pedido('Rua do Centro', '100'), dois = await a.pedido('Rua Que Não Existe', '1', { bairro: 'Outro Lugar' });
