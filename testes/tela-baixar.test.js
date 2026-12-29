@@ -31,12 +31,12 @@ test('celular baixa o aplicativo e abre vinculado', async (t) => {
   await medir(p, 'baixar', p.getByRole('link', { name: 'Já instalei, abrir agora' })); await cabe(p, p.getByRole('link', { name: 'Baixar no celular' }));
   await a.pagina.goto(a.url + '/baixar'); await a.pagina.getByText('é para celulares Android').waitFor(); assert.equal(await a.pagina.getByRole('link', { name: 'Baixar no celular' }).count(), 0);
   await medir(a.pagina, 'baixar-navegador', a.pagina.getByRole('link', { name: 'Usar no navegador' }));
-  await a.pagina.getByRole('link', { name: 'Usar no navegador' }).click(); await a.pagina.getByRole('button', { name: /Garçom/ }).waitFor();
+  await a.pagina.getByRole('link', { name: 'Usar no navegador' }).click(); await a.pagina.getByLabel(/^Usuário/).waitFor();
   // Quem abre pelo navegador já vê o convite para instalar, uma vez só
   for (const [ua, frase] of [['Mozilla/5.0 (Linux; Android 14) Chrome/140', 'três pontinhos'], ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_0) Safari/604', 'Adicionar à Tela de Início']]) {
     const n = await a.pagina.context().browser().newContext({ viewport: { width: 390, height: 844 }, userAgent: ua }), q = await n.newPage();
     await q.goto(a.url); await q.getByText(frase).waitFor(); await medir(q, `convite-${frase.length}`, q.getByRole('button', { name: 'Entendi' }));
-    await q.getByText('Entendi').click(); await q.reload(); await q.getByRole('button', { name: /Garçom/ }).waitFor(); assert.equal(await q.getByText('Colocar na tela inicial?').count(), 0);
+    await q.getByText('Entendi').click(); await q.reload(); await q.getByLabel(/^Usuário/).waitFor(); assert.equal(await q.getByText('Colocar na tela inicial?').count(), 0);
   }
   assert.deepEqual(a.erros, []); await a.fechar();
 });

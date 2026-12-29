@@ -51,6 +51,14 @@ public final class RegrasTeste {
         igual("http://172.31.255.254:8090", Regras.normalizar("172.31.255.254"));
         igual("http://localhost:8090", Regras.normalizar("localhost"));
         igual("http://127.0.0.1:8090", Regras.normalizar("127.0.0.1"));
+        // Endereço online: só https, com nome de site
+        igual("https://pedidos.exemplo.com.br", Regras.normalizar(" https://Pedidos.Exemplo.com.br/baixar "));
+        igual(true, Regras.pelaInternet("https://pedidos.exemplo.com.br"));
+        igual(false, Regras.pelaInternet("http://192.168.0.10:8090"));
+        igual("pedidos.exemplo.com.br", Regras.semProtocolo("https://pedidos.exemplo.com.br"));
+        for (String ruim : new String[] { "http://pedidos.exemplo.com.br", "pedidos.exemplo.com.br", "https://exemplo", "https://pedidos.exemplo.com.br:8443", "https://a@exemplo.com", "https://exemplo.com\\@outro.com", "https://-a.com", "https://a..com", "https://8.8.8.8" }) {
+            igual(null, Regras.normalizar(ruim));
+        }
         // Recusa
         for (String ruim : new String[] { null, "", "abc", "8.8.8.8", "172.15.0.1", "172.32.0.1", "192.169.0.1", "11.0.0.1", "192.168.0", "192.168.0.256",
                 "192.168.0.1.2", "192.168.0.010", "192.168.0.1:0", "192.168.0.1:70000", "https://192.168.0.1", "ftp://192.168.0.1", "file:///etc/hosts",

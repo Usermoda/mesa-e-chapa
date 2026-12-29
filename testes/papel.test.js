@@ -60,7 +60,7 @@ async function montar() {
     const r = await fetch(`http://localhost:${porta}/api${rota}`, { method: metodo, headers: { 'Content-Type': 'application/json', cookie }, body: metodo === 'POST' ? JSON.stringify(corpo || {}) : undefined });
     const c = r.headers.get('set-cookie'); if (c) cookie = c.split(';')[0]; const j = await r.json(); assert.equal(r.status, esperado, `${rota}: ${JSON.stringify(j)}`); return j;
   };
-  await pedir('POST', '/instalar', { nome_restaurante: 'Lancheria Exemplo', qtd_mesas: 5, pin: '1234', impressora_caixa: 'Caixa', impressora_cozinha: 'Cozinha', exemplo: true });
+  await pedir('POST', '/instalar', { nome_restaurante: 'Lancheria Exemplo', qtd_mesas: 5, senha: 'panela azul 11', impressora_caixa: 'Caixa', impressora_cozinha: 'Cozinha', exemplo: true });
   const card = await pedir('GET', '/cardapio');
   return { s, pedir, chave: () => `papel-${String(++n).padStart(6, '0')}`, prod: (x) => card.produtos.find((p) => p.nome === x).id, forma: (x) => card.formas.find((f) => f.nome === x).id,
     papel: (titulo) => { const p = s.banco.um('SELECT * FROM impressoes WHERE titulo LIKE ? ORDER BY id DESC LIMIT 1', titulo); return { ...p, linhas: JSON.parse(p.conteudo) }; } };

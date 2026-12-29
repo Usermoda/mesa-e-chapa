@@ -96,6 +96,7 @@ jobs:
           Invoke-RestMethod http://localhost:8090/api/instalar -Method Post -ContentType 'application/json' -Body $dados | Out-Null
           Instalar-Antiga '0.2.0' # passa por cada versão publicada, como um cliente que atualizou sempre
           Instalar-Antiga '0.3.0'
+          Instalar-Antiga '0.4.0'
           $nova = Get-ChildItem release/*.exe | Select-Object -First 1
           $versao = (Get-Content package.json | ConvertFrom-Json).version
           foreach ($vez in 1, 2) { # na segunda vez, a versão nova está aberta e só minimiza ao fechar
@@ -104,6 +105,9 @@ jobs:
             Write-Host "Versão instalada: $($r.versao), restaurante: $($r.config.nome_restaurante)"
             if ($r.versao -ne $versao) { throw 'Versão errada.' }
             if (-not $r.configurado -or $r.config.nome_restaurante -ne 'Lancheria Exemplo') { throw 'Os dados se perderam.' }
+            # Quem já usava entra com o nome e a senha de números que tinha na 0.1.0
+            $eu = Invoke-RestMethod http://localhost:8090/api/entrar -Method Post -ContentType 'application/json' -Body (@{ usuario = 'Admin'; senha = '1234' } | ConvertTo-Json)
+            if ($eu.papel -ne 'admin') { throw 'O Admin perdeu o acesso na atualização.' }
           }
           Invoke-WebRequest http://localhost:8090/baixar/Mesa-e-Chapa.apk -OutFile celular.apk
           if ((Get-Item celular.apk).Length -lt 10000) { throw 'O APK não veio junto.' }

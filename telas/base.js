@@ -68,6 +68,21 @@ export function Acao({ fazer, classe = '', disabled, children, tipo = 'button', 
 
 // ---------- Campos ----------
 export const Campo = ({ nome, ajuda, valor, mudar, ...resto }) => html`<label class="campo">${nome}<input value=${valor} onInput=${(e) => mudar(e.target.value)} ...${resto} />${ajuda && html`<small>${ajuda}</small>`}</label>`;
+// Campo de senha com o botão de mostrar. "trava" evita que o celular mude a primeira letra para maiúscula
+const trava = { autocapitalize: 'none', autocorrect: 'off', spellcheck: false };
+export function CampoSenha({ nome, ajuda, valor, mudar, autocomplete = 'new-password', ...resto }) {
+  const [ver, mudarVer] = useState(false);
+  return html`<div class="campo-senha"><${Campo} nome=${nome} ajuda=${ajuda} valor=${valor} mudar=${mudar} type=${ver ? 'text' : 'password'} autocomplete=${autocomplete} maxlength="64" ...${trava} ...${resto} />
+    <button type="button" class="botao claro" aria-pressed=${ver} aria-label=${(ver ? 'Esconder: ' : 'Mostrar: ') + nome} onClick=${() => mudarVer(!ver)}>${ver ? 'Esconder' : 'Mostrar'}</button></div>`;
+}
+export const CampoUsuario = (p) => html`<${Campo} nome="Usuário" autocomplete="username" maxlength="30" ...${trava} ...${p} />`;
+// As mesmas regras do servidor (servidor/acesso.js), para avisar antes de enviar. '' = tudo certo
+export const REGRA_SENHA = 'Pelo menos 8, misturando letras e números. Dica: duas palavras e um número.';
+export function problemaSenha(senha, outra) {
+  if (senha.length < 8) return 'A senha precisa ter pelo menos 8 letras e números.';
+  if (!/\p{L}/u.test(senha) || !/\d/.test(senha)) return 'Misture letras e números na senha.';
+  return senha === outra ? '' : 'As duas senhas não são iguais. Digite de novo.';
+}
 export const CampoDinheiro = (p) => html`<${Campo} inputmode="decimal" placeholder="0,00" autocomplete="off" ...${p} />`;
 export const Lista = ({ nome, ajuda, valor, mudar, opcoes, ...resto }) => html`<label class="campo">${nome}<select value=${valor} onChange=${(e) => mudar(e.target.value)} ...${resto}>${opcoes.map(([v, t]) => html`<option value=${v} selected=${String(v) === String(valor)}>${t}</option>`)}</select>${ajuda && html`<small>${ajuda}</small>`}</label>`;
 // Sim ou não com dois botões grandes. valor é true/false

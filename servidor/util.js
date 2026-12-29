@@ -23,20 +23,9 @@ const chave = (v) => {
   return v;
 };
 
-// PIN: guardamos só o resultado do scrypt com um "sal" aleatório
-const hashPin = (pin) => {
-  exigir(/^\d{4,8}$/.test(String(pin)), 'A senha precisa ter de 4 a 8 números.');
-  const sal = crypto.randomBytes(16);
-  return sal.toString('hex') + ':' + crypto.scryptSync(String(pin), sal, 32).toString('hex');
-};
-const conferirPin = (pin, guardado) => {
-  const [sal, hash] = guardado.split(':');
-  const calculado = crypto.scryptSync(String(pin ?? ''), Buffer.from(sal, 'hex'), 32);
-  return crypto.timingSafeEqual(calculado, Buffer.from(hash, 'hex'));
-};
 const hashToken = (t) => crypto.createHash('sha256').update(t).digest('hex');
 
 // 1234 (centavos) -> "R$ 12,34"
 const reais = (c) => (c < 0 ? '-' : '') + 'R$ ' + (Math.abs(c) / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d),)/g, '.');
 
-module.exports = { Aviso, exigir, texto, inteiro, chave, hashPin, conferirPin, hashToken, reais };
+module.exports = { Aviso, exigir, texto, inteiro, chave, hashToken, reais };

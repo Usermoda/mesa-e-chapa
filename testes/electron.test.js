@@ -55,7 +55,7 @@ test('abre, protege a janela, responde e avisa quando a impressora não existe',
     cookie = r.headers.get('set-cookie')?.split(';')[0] || cookie;
     return r.json();
   };
-  await api('POST', '/instalar', { nome_restaurante: 'Lancheria Exemplo', qtd_mesas: 5, pin: '1234', impressora_caixa: 'Não Existe', impressora_cozinha: 'Não Existe', exemplo: true });
+  await api('POST', '/instalar', { nome_restaurante: 'Lancheria Exemplo', qtd_mesas: 5, senha: 'panela azul 11', impressora_caixa: 'Não Existe', impressora_cozinha: 'Não Existe', exemplo: true });
   await api('POST', '/impressoes/teste', { impressora: 'Não Existe', largura: 80 });
   let papel;
   for (let i = 0; i < 50 && (!papel || papel.status === 'pendente'); i++) { await new Promise((ok) => setTimeout(ok, 200)); papel = (await api('GET', '/impressoes')).lista[0]; }

@@ -10,7 +10,8 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const QRCode = require('qrcode');
 const { abrirBanco, agora } = require('./banco');
-const { Aviso, exigir, texto, inteiro, hashPin, conferirPin, hashToken } = require('./util');
+const { Aviso, exigir, texto, inteiro, hashToken } = require('./util');
+const Acesso = require('./acesso');
 const { criarImpressao } = require('./impressao');
 const Papel = require('../telas/papel.js');
 const { criarFiscal } = require('./fiscal');
@@ -79,6 +80,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     fs.renameSync(restaurar, arquivoBanco);
   }
   const banco = abrirBanco(arquivoBanco);
+  const prova = crypto.randomBytes(16).toString('hex'); // número sorteado a cada vez que o programa liga
 
   // ---------- Avisos em tempo real: "algo mudou, atualize a tela" ----------
   const ouvintes = new Set();
@@ -117,20 +119,49 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
   const relogio = setInterval(rotina, 3600e3); relogio.unref();
 
   // ---------- Entrar e sair ----------
-  const erros = new Map(); // conta senhas erradas de cada pessoa
-  function entrar({ id, pin }) {
-    const f = banco.um('SELECT * FROM funcionarios WHERE id = ? AND ativo = 1', inteiro(id, 'usuário', 1));
-    exigir(f, 'Usuário não encontrado.');
-    const e = erros.get(id) || { vezes: 0, ate: 0 };
-    exigir(e.ate < Date.now(), 'Muitas tentativas. Espere 1 minuto.', 429);
-    if (!conferirPin(pin, f.pin_hash)) {
-      e.vezes += 1; if (e.vezes >= 5) { e.vezes = 0; e.ate = Date.now() + 60_000; }
-      erros.set(id, e);
-      throw new Aviso('Senha errada. Tente de novo.', 401);
+  const limite = Acesso.criarLimite(), naVez = Acesso.criarFila();
+  const semDono = Acesso.hashSenha(crypto.randomBytes(16).toString('hex')); // para usuário que não existe demorar o mesmo tempo
+  const livre = (usuario, meuId = 0) => !banco.um('SELECT 1 FROM funcionarios WHERE usuario = ? AND ativo = 1 AND id <> ?', usuario, meuId);
+  // O que contar quando a senha está errada: a pessoa e, vindo da internet, também o aparelho
+  const chavesLimite = (req, usuario) => (Acesso.daInternet(req) ? [['internet:' + usuario, 5, 60], ['ip:' + String(req.headers['cf-connecting-ip'] || '').slice(0, 45), 20, 60]] : [['rede:' + usuario, 5, 5]]);
+
+  const entrar = (req, corpo) => naVez(async () => {
+    exigir(typeof corpo.usuario === 'string' && typeof corpo.senha === 'string', 'O programa foi atualizado. Feche esta tela e abra de novo.');
+    const usuario = Acesso.paraUsuario(corpo.usuario), chaves = chavesLimite(req, usuario), online = Acesso.daInternet(req);
+    limite.conferir(chaves);
+    const f = banco.um('SELECT * FROM funcionarios WHERE usuario = ? AND ativo = 1', usuario);
+    const certa = corpo.senha.length <= 64 && await Acesso.conferirSenha(corpo.senha, f ? f.pin_hash : await semDono);
+    // Senha provisória ou do sistema antigo é curta: só vale dentro do restaurante. A resposta é a mesma de
+    // senha errada, para não contar nada a quem está tentando adivinhar.
+    if (!f || !certa || (online && f.trocar_pin)) {
+      limite.errou(chaves);
+      throw new Aviso(online ? 'Usuário ou senha errados. Se é o seu primeiro acesso, entre uma vez pelo Wi-Fi do restaurante.' : 'Usuário ou senha errados. Tente de novo.', 401);
     }
-    erros.delete(id);
+    limite.acertou(chaves.slice(0, 1));
     return { f, token: novaSessao(f.id) };
-  }
+  });
+
+  // Cada pessoa escolhe o próprio usuário e a própria senha
+  const criarAcesso = (req, corpo, eu) => naVez(async () => {
+    const f = banco.um('SELECT * FROM funcionarios WHERE id = ? AND ativo = 1', eu.id);
+    exigir(f, 'Entre de novo.', 401);
+    const usuario = corpo.usuario === undefined ? f.usuario : Acesso.regraUsuario(corpo.usuario);
+    const senha = Acesso.regraSenha(corpo.senha, usuario);
+    exigir(livre(usuario, f.id), 'Este usuário já existe. Escolha outro.', 409);
+    if (!f.trocar_pin) { // fora do primeiro acesso, confere quem está pedindo
+      const chaves = chavesLimite(req, f.usuario); limite.conferir(chaves);
+      if (!(await Acesso.conferirSenha(String(corpo.atual ?? '').slice(0, 64), f.pin_hash))) { limite.errou(chaves); throw new Aviso('A senha atual está errada.'); }
+      exigir(corpo.atual !== senha, 'Escolha uma senha diferente da atual.');
+    }
+    const hash = await Acesso.hashSenha(senha);
+    return banco.transacao(() => {
+      exigir(livre(usuario, f.id), 'Este usuário já existe. Escolha outro.', 409);
+      // Se o Admin gerou outra senha enquanto a pessoa digitava, vale a do Admin
+      exigir(banco.executar('UPDATE funcionarios SET usuario = ?, pin_hash = ?, trocar_pin = 0 WHERE id = ? AND pin_hash = ? AND ativo = 1', usuario, hash, f.id, f.pin_hash).linhas, 'Entre de novo.', 401);
+      banco.executar('DELETE FROM sessoes WHERE funcionario_id = ?', f.id); // derruba quem entrou com a senha antiga
+      return novaSessao(f.id);
+    });
+  });
   function novaSessao(id) {
     const token = crypto.randomBytes(32).toString('base64url');
     banco.executar('INSERT INTO sessoes (token_hash, funcionario_id, criada_em) VALUES (?,?,?)', hashToken(token), id, agora());
@@ -139,11 +170,10 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
   const lerCookie = (req) => /(?:^|;\s*)sessao=([\w-]+)/.exec(req.headers.cookie || '')?.[1];
   function quem(req) {
     const c = lerCookie(req);
-    return c && banco.um('SELECT f.id, f.nome, f.papel, f.trocar_pin FROM sessoes s JOIN funcionarios f ON f.id = s.funcionario_id WHERE s.token_hash = ? AND f.ativo = 1', hashToken(c));
+    return c && banco.um('SELECT f.id, f.nome, f.usuario, f.papel, f.trocar_pin FROM sessoes s JOIN funcionarios f ON f.id = s.funcionario_id WHERE s.token_hash = ? AND f.ativo = 1', hashToken(c));
   }
-  const local = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress) && /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host || '');
+  const { local, daInternet } = Acesso;
   const soMotoboy = (eu) => exigir(eu.papel === 'motoboy', 'Esta tela é do motoboy.', 403);
-  const pinProvisorio = () => String(crypto.randomInt(1000, 10000));
 
   function configPublica() {
     const c = banco.config();
@@ -151,21 +181,26 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
   }
 
   // ---------- Primeira configuração ----------
-  function configurar(d) {
-    exigir(banco.config().configurado !== '1', 'O sistema já foi configurado.', 409);
+  async function configurar(d) {
+    const aindaNao = () => exigir(banco.config().configurado !== '1', 'O sistema já foi configurado.', 409);
+    aindaNao();
+    const usuario = Acesso.regraUsuario(d.usuario || 'admin'), senha = Acesso.regraSenha(d.senha, usuario);
+    // Vendedor e Garçom nascem com senha provisória sorteada: criam a deles ao entrar
+    const provisorias = [['Vendedor', 'atendente'], ['Garçom', 'garcom']].map(([nome, papel]) => ({ nome, papel, senha: Acesso.senhaProvisoria() }));
+    const hashes = await Promise.all([senha, ...provisorias.map((p) => p.senha)].map(Acesso.hashSenha)); // antes da gravação, porque demora
     exigir(!TERMOS.versao || d.aceite === TERMOS.versao, 'É preciso aceitar os termos de uso.');
     return banco.transacao(() => {
+      aindaNao();
       banco.salvarConfig({ configurado: '1', nome_restaurante: AJUSTES.nome_restaurante(d.nome_restaurante),
         qtd_mesas: AJUSTES.qtd_mesas(String(d.qtd_mesas)), impressora_caixa: impressoraValida(d.impressora_caixa) });
-      const inserir = (nome, papel, pin, trocar) => banco.executar('INSERT INTO funcionarios (nome, papel, pin_hash, trocar_pin) VALUES (?,?,?,?)', nome, papel, hashPin(pin), trocar).id;
-      const admin = inserir(texto(d.nome_admin || 'Admin', 'Nome', 40), 'admin', d.pin, 0);
-      // Vendedor e Garçom nascem com senha provisória sorteada: trocam ao entrar
-      const provisorias = [['Vendedor', 'atendente'], ['Garçom', 'garcom']].map(([nome, papel]) => { const pin = pinProvisorio(); inserir(nome, papel, pin, 1); return { nome, pin }; });
+      const inserir = (nome, usuario, papel, hash, trocar) => banco.executar('INSERT INTO funcionarios (nome, usuario, papel, pin_hash, trocar_pin) VALUES (?,?,?,?,?)', nome, usuario, papel, hash, trocar).id;
+      const admin = inserir(texto(d.nome_admin || 'Admin', 'Nome', 40), usuario, 'admin', hashes[0], 0);
+      for (const [i, p] of provisorias.entries()) { p.usuario = Acesso.usuarioLivre(p.nome, (u) => !livre(u)); inserir(p.nome, p.usuario, p.papel, hashes[i + 1], 1); }
       banco.executar("INSERT INTO setores (nome, impressora) VALUES ('Cozinha', ?)", impressoraValida(d.impressora_cozinha));
       for (const [nome, tipo] of [['Dinheiro', 'dinheiro'], ['Pix', 'pix'], ['Cartão de débito', 'debito'], ['Cartão de crédito', 'credito']]) banco.executar('INSERT INTO formas_pagamento (nome, tipo) VALUES (?,?)', nome, tipo);
       if (d.exemplo) cardapioExemplo(banco);
       if (TERMOS.versao) banco.executar('INSERT INTO aceites (versao, funcionario_id, em) VALUES (?,?,?)', TERMOS.versao, admin, agora());
-      return { token: novaSessao(admin), provisorias };
+      return { token: novaSessao(admin), provisorias: provisorias.map(({ nome, usuario, senha }) => ({ nome, usuario, senha })) };
     });
   }
 
@@ -205,26 +240,23 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
   // =================================================================
   const ROTAS = [
     ['GET', '/api/inicio', 0, ({ req, eu }) => ({ configurado: banco.config().configurado === '1', local: local(req), termos: TERMOS.versao, config: configPublica(), versao: sistema.versao || 'teste', marca: MARCA.nome, apk: temApk(), licenca: licenca(), versao_nova: (local(req) && sistema.atualizacao?.().pronta) || '',
-      eu: eu || null, usuarios: banco.todos('SELECT id, nome, papel FROM funcionarios WHERE ativo = 1 ORDER BY id') })],
+      eu: eu || null, internet: daInternet(req),
+      usuarios: [] })], // até a 0.4 vinha a lista de nomes. Vazia, para um celular que ainda está com a tela antiga não travar
+    // Usado para conferir se o endereço do túnel chega mesmo neste computador
+    ['GET', '/api/prova', 0, () => ({ prova })],
     ['GET', '/api/instalar/impressoras', 0, async ({ req }) => { exigir(local(req) && banco.config().configurado !== '1', 'Sem permissão.', 403); return (await sistema.impressoras?.()) || []; }],
-    ['POST', '/api/instalar', 0, ({ req, corpo, res }) => {
+    ['POST', '/api/instalar', 0, async ({ req, corpo, res }) => {
       exigir(local(req), 'Faça a primeira configuração no computador principal.', 403);
-      const r = configurar(corpo); porCookie(res, r.token); return { provisorias: r.provisorias };
+      const r = await configurar(corpo); porCookie(req, res, r.token); return { provisorias: r.provisorias };
     }],
     ['POST', '/api/instalar/restaurar', 0, ({ req, corpo }) => {
       exigir(local(req) && banco.config().configurado !== '1', 'Só dá para restaurar antes de configurar.', 403);
       abrirCopia(texto(corpo.arquivo, 'Arquivo', 500), String(corpo.senha || ''), restaurar);
       setTimeout(() => sistema.reiniciar?.(), 500); return { ok: true };
     }],
-    ['POST', '/api/entrar', 0, ({ corpo, res }) => { const { f, token } = entrar(corpo); porCookie(res, token); return { id: f.id, nome: f.nome, papel: f.papel, trocar_pin: f.trocar_pin }; }],
-    ['POST', '/api/sair', 0, ({ req, res }) => { const c = lerCookie(req); if (c) banco.executar('DELETE FROM sessoes WHERE token_hash = ?', hashToken(c)); porCookie(res, '', 0); return { ok: true }; }],
-    ['POST', '/api/minha-senha', 0.5, ({ corpo, eu, res }) => {
-      const f = banco.um('SELECT pin_hash FROM funcionarios WHERE id = ?', eu.id);
-      exigir(!conferirPin(corpo.pin, f.pin_hash), 'Escolha uma senha diferente da provisória.');
-      banco.executar('UPDATE funcionarios SET pin_hash = ?, trocar_pin = 0 WHERE id = ?', hashPin(corpo.pin), eu.id);
-      banco.executar('DELETE FROM sessoes WHERE funcionario_id = ?', eu.id); // derruba quem entrou com a senha antiga
-      porCookie(res, novaSessao(eu.id)); return { ok: true };
-    }],
+    ['POST', '/api/entrar', 0, async ({ req, corpo, res }) => { const { f, token } = await entrar(req, corpo); porCookie(req, res, token); return { id: f.id, nome: f.nome, papel: f.papel, trocar_pin: f.trocar_pin }; }],
+    ['POST', '/api/sair', 0, ({ req, res }) => { const c = lerCookie(req); if (c) banco.executar('DELETE FROM sessoes WHERE token_hash = ?', hashToken(c)); porCookie(req, res, '', 0); return { ok: true }; }],
+    ['POST', '/api/minha-senha', 0.5, async ({ req, corpo, eu, res }) => { porCookie(req, res, await criarAcesso(req, corpo, eu)); return { ok: true }; }],
 
     ['GET', '/api/cardapio', 1, () => ({ categorias: banco.todos('SELECT id, nome FROM categorias WHERE ativo = 1 ORDER BY ordem, id'),
       produtos: banco.todos('SELECT p.id, p.categoria_id, p.nome, p.preco, p.disponivel, p.foto, CASE WHEN p.controla_estoque = 1 THEN p.estoque END AS estoque FROM produtos p JOIN categorias c ON c.id = p.categoria_id AND c.ativo = 1 WHERE p.ativo = 1 ORDER BY p.nome COLLATE NOCASE'),
@@ -360,7 +392,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
       const r = { config: c, impressoras: (await sistema.impressoras?.()) || [] };
       for (const tab of Object.keys(CADASTROS)) r[tab] = banco.todos(`SELECT * FROM ${tab} WHERE ativo = 1 ORDER BY ${tab === 'categorias' ? 'ordem, id' : 'id'}`);
       if (eu.papel === 'admin') {
-        r.funcionarios = banco.todos('SELECT id, nome, papel, trocar_pin FROM funcionarios WHERE ativo = 1 ORDER BY id');
+        r.funcionarios = banco.todos('SELECT id, nome, usuario, papel, trocar_pin FROM funcionarios WHERE ativo = 1 ORDER BY id');
         r.integracoes = integracoes.listar();
         r.notas = { guardadas: banco.um('SELECT COUNT(*) AS n FROM notas_fiscais').n, integrado: notas.integrado() };
         r.copia = { tem_senha: !!segredo('senha_copia'), pasta: copia?.pasta || '', no_programa: !!sistema.escolherPasta };
@@ -393,17 +425,26 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     ['POST', '/api/estoque/:n', 3, ({ p, corpo, eu }) => estoque.lancar(p[0], corpo, eu)],
 
     // Só o Admin: usuários, aplicativos, cópia de segurança, sistema
-    ['POST', '/api/usuarios', 4, ({ corpo, eu }) => {
+    ['POST', '/api/usuarios', 4, async ({ corpo, eu }) => {
       const nome = texto(corpo.nome, 'Nome', 40); exigir(Object.hasOwn(NIVEL, corpo.papel), 'Escolha o tipo de usuário.');
-      if (!corpo.id) { const pin = pinProvisorio(); banco.executar('INSERT INTO funcionarios (nome, papel, pin_hash) VALUES (?,?,?)', nome, corpo.papel, hashPin(pin)); return { nome, pin }; }
+      const escolhido = String(corpo.usuario ?? '').trim() ? Acesso.regraUsuario(corpo.usuario) : ''; // vazio = sai do nome
+      if (!corpo.id) {
+        const senha = Acesso.senhaProvisoria(), hash = await Acesso.hashSenha(senha);
+        exigir(!escolhido || livre(escolhido), 'Este usuário já existe. Escolha outro.', 409);
+        const usuario = escolhido || Acesso.usuarioLivre(nome, (u) => !livre(u));
+        banco.executar('INSERT INTO funcionarios (nome, usuario, papel, pin_hash) VALUES (?,?,?,?)', nome, usuario, corpo.papel, hash); return { nome, usuario, senha };
+      }
       const f = banco.um('SELECT * FROM funcionarios WHERE id = ? AND ativo = 1', inteiro(corpo.id, 'usuário', 1)); exigir(f, 'Usuário não encontrado.', 404);
       exigir(f.id !== eu.id || corpo.papel === 'admin', 'Você não pode tirar o seu próprio acesso de Admin.');
-      banco.executar('UPDATE funcionarios SET nome = ?, papel = ? WHERE id = ?', nome, corpo.papel, f.id); return { nome };
+      const usuario = escolhido || f.usuario; exigir(livre(usuario, f.id), 'Este usuário já existe. Escolha outro.', 409);
+      banco.executar('UPDATE funcionarios SET nome = ?, usuario = ?, papel = ? WHERE id = ?', nome, usuario, corpo.papel, f.id); return { nome, usuario };
     }],
-    ['POST', '/api/usuarios/:n/nova-senha', 4, ({ p, eu }) => {
+    ['POST', '/api/usuarios/:n/nova-senha', 4, async ({ p, eu }) => {
       exigir(p[0] !== eu.id, 'Para mudar a sua senha, use o botão Minha senha.');
-      const pin = pinProvisorio(); const r = banco.executar('UPDATE funcionarios SET pin_hash = ?, trocar_pin = 1 WHERE id = ? AND ativo = 1', hashPin(pin), p[0]); exigir(r.linhas, 'Usuário não encontrado.', 404);
-      banco.executar('DELETE FROM sessoes WHERE funcionario_id = ?', p[0]); return { nome: banco.um('SELECT nome FROM funcionarios WHERE id = ?', p[0]).nome, pin };
+      const senha = Acesso.senhaProvisoria(), hash = await Acesso.hashSenha(senha);
+      exigir(banco.executar('UPDATE funcionarios SET pin_hash = ?, trocar_pin = 1 WHERE id = ? AND ativo = 1', hash, p[0]).linhas, 'Usuário não encontrado.', 404);
+      banco.executar('DELETE FROM sessoes WHERE funcionario_id = ?', p[0]);
+      const { nome, usuario } = banco.um('SELECT nome, usuario FROM funcionarios WHERE id = ?', p[0]); return { nome, usuario, senha };
     }],
     ['DELETE', '/api/usuarios/:n', 4, ({ p, eu }) => { exigir(p[0] !== eu.id, 'Você não pode apagar o seu próprio usuário.'); banco.executar('UPDATE funcionarios SET ativo = 0 WHERE id = ?', p[0]); banco.executar('DELETE FROM sessoes WHERE funcionario_id = ?', p[0]); return { ok: true }; }],
     ['POST', '/api/integracoes/:t', 4, ({ p, corpo }) => { integracoes.salvar(p[0], corpo); return { ok: true }; }],
@@ -414,7 +455,22 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
       exigir(sistema.escolherPasta, 'Escolha a pasta no computador principal.'); const pasta = await sistema.escolherPasta(); exigir(pasta, 'Nenhuma pasta escolhida.');
       banco.salvarConfig({ pasta_copia: pasta, senha_copia: cofre.guardar(s) }); return copia.fazer();
     }],
-    ['GET', '/api/celulares', 2, async () => { const lista = enderecosRede().map((ip) => `http://${ip}:${servidor.address().port}`); return { enderecos: lista, apk: temApk(), qr: lista[0] ? await QRCode.toDataURL(`${lista[0]}/baixar`, { width: 320, margin: 2 }) : '' }; }],
+    ['GET', '/api/celulares', 2, async () => {
+      const lista = enderecosRede().map((ip) => `http://${ip}:${servidor.address().port}`), online = banco.config().endereco_online;
+      const qr = (endereco) => (endereco ? QRCode.toDataURL(`${endereco}/baixar`, { width: 320, margin: 2 }) : '');
+      return { enderecos: lista, apk: temApk(), qr: await qr(lista[0]), online, qr_online: await qr(online) };
+    }],
+    // Usar pela internet: só liga depois de provar que o endereço chega neste computador
+    ['POST', '/api/online', 4, async ({ corpo, eu }) => {
+      const endereco = Acesso.enderecoOnline(corpo.endereco);
+      let veio = ''; try { const r = await (sistema.buscarOnline || fetch)(endereco + '/api/prova', { redirect: 'manual', signal: AbortSignal.timeout(10_000) }); if (r.ok) veio = (await r.json()).prova; } catch { /* cai no aviso */ }
+      exigir(veio === prova, 'Este endereço ainda não chega neste computador. Confira se o túnel está ligado e apontando para http://localhost:' + servidor.address().port + '.');
+      banco.salvarConfig({ endereco_online: endereco }); vendas.anotar(eu, 'ligou o uso pela internet', endereco); return { endereco };
+    }],
+    ['DELETE', '/api/online', 4, ({ eu, req }) => {
+      exigir(!daInternet(req), 'Desligue pelo restaurante: por aqui você ficaria sem acesso na mesma hora.');
+      banco.salvarConfig({ endereco_online: '' }); vendas.anotar(eu, 'desligou o uso pela internet'); return { ok: true };
+    }],
     ['POST', '/api/celulares/liberar', 4, async () => { exigir(sistema.liberarFirewall, 'Só funciona no Windows.'); await sistema.liberarFirewall(porta); return { ok: true }; }],
     ['GET', '/api/atualizacao', 4, () => sistema.atualizacao?.() || { texto: 'A atualização só funciona no programa instalado.' }],
     ['POST', '/api/atualizacao/instalar', 2, ({ req }) => { exigir(local(req) && sistema.instalarAtualizacao, 'Instale pelo computador principal.', 403); setTimeout(sistema.instalarAtualizacao, 800); return { ok: true }; }],
@@ -440,7 +496,8 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     exigir(r.linhas, 'Cadastro não encontrado.', 404); return { id };
   }
 
-  const porCookie = (res, token, dias = 30) => res.setHeader('Set-Cookie', `sessao=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${dias * 86400}`);
+  // Secure = o navegador só manda por HTTPS. Na rede do restaurante é HTTP, então lá não dá para usar.
+  const porCookie = (req, res, token, dias = 30) => res.setHeader('Set-Cookie', `sessao=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${dias * 86400}${daInternet(req) ? '; Secure' : ''}`);
 
   const lerCorpo = (req) => new Promise((ok, falhou) => {
     const partes = []; let tamanho = 0;
@@ -467,6 +524,10 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     const responder = (status, dados) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(dados)); };
     try {
       const url = new URL(req.url, 'http://local');
+      if (daInternet(req)) {
+        res.setHeader('Strict-Transport-Security', 'max-age=31536000'); // da próxima vez o navegador já usa HTTPS
+        exigir(url.pathname === '/api/prova' || banco.config().endereco_online, 'O uso pela internet está desligado neste restaurante.', 403);
+      }
       if (url.pathname === '/app.webmanifest') { // "ficha" que o celular lê para criar o ícone
         const c = banco.config();
         res.writeHead(200, { 'Content-Type': TIPOS['.webmanifest'], 'Cache-Control': 'no-cache' });
@@ -485,7 +546,8 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
         if (!m) continue;
         if (r.nivel) {
           exigir(eu, 'Entre de novo.', 401);
-          exigir(!eu.trocar_pin || url.pathname === '/api/minha-senha', 'Crie a sua senha primeiro.', 403);
+          // 511 e não 403: assim o celular do motoboy guarda o que marcou na rua e manda depois de criar a senha
+          exigir(!eu.trocar_pin || url.pathname === '/api/minha-senha', 'Crie a sua senha primeiro.', 511);
           exigir(NIVEL[eu.papel] >= r.nivel, 'Você não tem permissão para isto.', 403);
         }
         // Só aceitamos JSON: impede que outro site mande formulários escondidos

@@ -25,14 +25,14 @@ async function montar(opcoes = {}) {
     };
   };
   const admin = pessoa();
-  const { provisorias } = await admin('POST', '/instalar', { nome_restaurante: 'Teste', qtd_mesas: 12, pin: '1234', impressora_caixa: 'Caixa', impressora_cozinha: 'Cozinha', exemplo: true });
-  const entrar = async (nome, pin) => {
-    const x = pessoa(), id = (await x('GET', '/inicio')).usuarios.find((u) => u.nome === nome).id;
-    await x('POST', '/entrar', { id, pin: provisorias.find((p) => p.nome === nome).pin });
-    await x('GET', '/mesas', null, 403); // antes de criar a senha não faz nada
-    await x('POST', '/minha-senha', { pin }); return x;
+  const { provisorias } = await admin('POST', '/instalar', { nome_restaurante: 'Teste', qtd_mesas: 12, senha: 'panela azul 11', impressora_caixa: 'Caixa', impressora_cozinha: 'Cozinha', exemplo: true });
+  const entrar = async (nome, senha) => {
+    const x = pessoa(), p = provisorias.find((p) => p.nome === nome);
+    await x('POST', '/entrar', { usuario: p.usuario, senha: p.senha });
+    await x('GET', '/mesas', null, 511); // antes de criar a senha não faz nada
+    await x('POST', '/minha-senha', { senha }); return x;
   };
-  const vendedor = await entrar('Vendedor', '2222'), garcom = await entrar('Garçom', '3333');
+  const vendedor = await entrar('Vendedor', 'panela azul 22'), garcom = await entrar('Garçom', 'panela azul 33');
   const card = await admin('GET', '/cardapio');
   const prod = (nome) => card.produtos.find((p) => p.nome === nome), forma = (nome) => card.formas.find((f) => f.nome === nome).id;
   const espera = () => new Promise((r) => setTimeout(r, 40));
@@ -138,12 +138,12 @@ test('permissões, senhas e ajustes', async () => {
   const m = await montar(); const x = m.pessoa();
   await x('GET', '/mesas', null, 401);
   await m.garcom('GET', '/clientes', null, 403); await m.vendedor('GET', '/ajustes', null, 403); await m.vendedor('GET', '/relatorio', null, 403);
-  await x('POST', '/instalar', { nome_restaurante: 'Outro', qtd_mesas: 1, pin: '9999' }, 409);
-  for (let i = 0; i < 5; i++) await x('POST', '/entrar', { id: 1, pin: '0000' }, 401);
-  await x('POST', '/entrar', { id: 1, pin: '1234' }, 429);
-  const novo = await m.admin('POST', '/usuarios', { nome: 'Gestora', papel: 'gestor' }); assert.match(novo.pin, /^\d{4}$/);
-  const g = m.pessoa(), id = (await g('GET', '/inicio')).usuarios.find((u) => u.nome === 'Gestora').id;
-  await g('POST', '/entrar', { id, pin: novo.pin }); await g('POST', '/minha-senha', { pin: novo.pin }, 400); await g('POST', '/minha-senha', { pin: '4444' });
+  await x('POST', '/instalar', { nome_restaurante: 'Outro', qtd_mesas: 1, senha: 'panela azul 99' }, 409);
+  for (let i = 0; i < 5; i++) await x('POST', '/entrar', { usuario: 'admin', senha: 'errada' }, 401);
+  await x('POST', '/entrar', { usuario: 'admin', senha: 'panela azul 11' }, 429);
+  const novo = await m.admin('POST', '/usuarios', { nome: 'Gestora', papel: 'gestor' }); assert.match(novo.senha, /^\d{6}$/);
+  const g = m.pessoa();
+  await g('POST', '/entrar', { usuario: 'Gestora', senha: novo.senha }); await g('POST', '/minha-senha', { senha: novo.senha }, 400); await g('POST', '/minha-senha', { senha: 'panela azul 44' });
   const aj = await g('GET', '/ajustes'); assert.equal(aj.funcionarios, undefined); assert.equal(aj.integracoes, undefined);
   await g('POST', '/ajustes', { cnpj: '1' }, 403); await g('POST', '/usuarios', { nome: 'x', papel: 'admin' }, 403);
   await m.admin('POST', '/ajustes', { configurado: '0' }, 400); await m.admin('POST', '/ajustes', { cor: 'red;}' }, 400);

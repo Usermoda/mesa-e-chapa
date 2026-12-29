@@ -78,6 +78,8 @@ public final class TelaPrincipal extends Activity {
     private int tentativa;        // muda a cada tela: resposta atrasada de uma tela antiga é ignorada
     private boolean voltarAoInicio; // na troca de endereço, voltar cancela e reabre o endereço salvo
     private ConnectivityManager redes;
+    private volatile Network wifi; // o Wi-Fi em uso, se houver
+    private volatile boolean online; // true = ligado ao endereço da internet (túnel), e não à rede local
     private ConnectivityManager.NetworkCallback vigiaWifi;
 
     // ---------- Vida do aplicativo ----------
@@ -123,15 +125,16 @@ public final class TelaPrincipal extends Activity {
         Uri link = pedido == null ? null : pedido.getData();
         if (link == null || !link.isHierarchical()) return false;
         String nova = Regras.normalizar(link.getQueryParameter("endereco"));
-        if (nova == null) return false; // só aceita endereço da rede do restaurante
+        if (nova == null) return false; // só aceita endereço da rede do restaurante ou https
         String atual = Regras.normalizar(memoria.getString("origem", ""));
         if (nova.equals(atual) && web != null) return true; // já está aberto nele
-        if (atual == null || nova.equals(atual)) { conectar(nova); return true; }
+        // Endereço da internet pergunta sempre: um site qualquer também consegue abrir este link
+        if (nova.equals(atual) || (atual == null && !Regras.pelaInternet(nova))) { conectar(nova); return true; }
         // Já usa outro computador: pergunta antes, para nenhum site trocar o endereço escondido
         if (web == null) comecar();
         new AlertDialog.Builder(this)
-                .setMessage("Este aplicativo já está ligado a outro computador. Quer trocar para " + nova.substring("http://".length()) + "?")
-                .setPositiveButton("Trocar", (d, q) -> conectar(nova))
+                .setMessage((atual == null ? "Quer ligar este aplicativo a " : "Este aplicativo já está ligado a outro endereço. Quer trocar para ") + Regras.semProtocolo(nova) + "?\n\nSó aceite se for o endereço do seu restaurante.")
+                .setPositiveButton(atual == null ? "Ligar" : "Trocar", (d, q) -> conectar(nova))
                 .setNegativeButton("Deixar como está", null)
                 .show();
         return true;
@@ -192,12 +195,18 @@ public final class TelaPrincipal extends Activity {
         redes = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
         if (redes == null) return;
         vigiaWifi = new ConnectivityManager.NetworkCallback() {
-            @Override public void onAvailable(Network rede) { redes.bindProcessToNetwork(rede); }
+            @Override public void onAvailable(Network rede) { wifi = rede; escolherRede(); }
             @Override public void onLost(Network rede) {
-                if (rede.equals(redes.getBoundNetworkForProcess())) redes.bindProcessToNetwork(null);
+                if (rede.equals(wifi)) wifi = null;
+                escolherRede();
             }
         };
         redes.registerNetworkCallback(new NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), vigiaWifi);
+    }
+
+    /** Pela rede do restaurante, só o Wi-Fi serve. Pela internet, o Android escolhe a melhor (Wi-Fi ou chip). */
+    private void escolherRede() {
+        if (redes != null) redes.bindProcessToNetwork(online ? null : wifi);
     }
 
     // ---------- Conectar ----------
@@ -208,6 +217,8 @@ public final class TelaPrincipal extends Activity {
     }
 
     private void conectar(String origem) {
+        online = Regras.pelaInternet(origem);
+        escolherRede();
         LinearLayout tela = novaTela();
         titulo(tela, "Conectando ao caixa...");
         tela.addView(new ProgressBar(this));
@@ -344,6 +355,8 @@ public final class TelaPrincipal extends Activity {
     // ---------- Telas nativas ----------
 
     private void mostrarProcura(String digitado) {
+        online = false; // procurar é sempre na rede do restaurante
+        escolherRede();
         LinearLayout tela = novaTela();
         voltarAoInicio = memoria.contains("origem");
         titulo(tela, "Vamos achar o caixa");
@@ -397,7 +410,7 @@ public final class TelaPrincipal extends Activity {
         } else {
             titulo(tela, "Qual é o seu restaurante?");
             for (Buscador.Caixa c : achados) {
-                String endereco = c.origem.substring("http://".length());
+                String endereco = Regras.semProtocolo(c.origem);
                 botao(tela, c.nome.isEmpty() ? endereco : c.nome + "\n" + endereco, true, () -> conectar(c.origem));
             }
         }
@@ -409,7 +422,7 @@ public final class TelaPrincipal extends Activity {
         titulo(tela, "Não deu para falar com o caixa");
         texto(tela, "1. O computador do caixa está ligado?\n2. O programa está aberto nele?\n3. Este aparelho está no Wi-Fi do restaurante?");
         botao(tela, "Tentar de novo", true, () -> conectar(origem));
-        botao(tela, "Trocar endereço", false, () -> mostrarProcura(origem.substring("http://".length())));
+        botao(tela, "Trocar endereço", false, () -> mostrarProcura(Regras.pelaInternet(origem) ? origem : Regras.semProtocolo(origem)));
     }
 
     private void mostrarNavegadorAntigo(int versao) {
