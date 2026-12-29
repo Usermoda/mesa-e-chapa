@@ -51,6 +51,7 @@ import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -75,6 +76,7 @@ public final class TelaPrincipal extends Activity {
     private volatile boolean usandoCopia; // sem o caixa por perto: a tela vem da cópia
     private FrameLayout raiz;
     private WebView web;          // null quando estamos em uma tela nativa
+    private Camera camera;        // janela que lê o código das comandas; null quando está fechada
     private int tentativa;        // muda a cada tela: resposta atrasada de uma tela antiga é ignorada
     private boolean voltarAoInicio; // na troca de endereço, voltar cancela e reabre o endereço salvo
     private ConnectivityManager redes;
@@ -144,6 +146,7 @@ public final class TelaPrincipal extends Activity {
     protected void onResume() {
         super.onResume();
         if (web != null) web.onResume();
+        if (camera != null) camera.voltou();
     }
 
     @Override
@@ -169,6 +172,7 @@ public final class TelaPrincipal extends Activity {
     public void onRequestPermissionsResult(int pedido, String[] permissoes, int[] respostas) {
         super.onRequestPermissionsResult(pedido, permissoes, respostas);
         if (pedido == Impressora.PEDIDO_BLUETOOTH) impressora.permissaoRespondida();
+        if (pedido == Camera.PEDIDO_CAMERA && camera != null) camera.permissaoRespondida();
     }
 
     // Botão voltar até o Android 12. Do 13 em diante vale o registro feito em onCreate.
@@ -177,6 +181,7 @@ public final class TelaPrincipal extends Activity {
     public void onBackPressed() { voltar(); }
 
     private void voltar() {
+        if (camera != null) { fecharCamera(true); return; }
         if (web == null) { if (voltarAoInicio) comecar(); else finish(); return; }
         if (web.canGoBack()) { web.goBack(); return; }
         new AlertDialog.Builder(this)
@@ -263,12 +268,14 @@ public final class TelaPrincipal extends Activity {
         web.setWebViewClient(new Porteiro(origem));
         web.addJavascriptInterface(impressora, "ImpressoraAndroid");
         web.addJavascriptInterface(new Telas(origem), "TelasAndroid");
+        web.addJavascriptInterface(new PonteCamera(), "CameraAndroid");
         raiz.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         impressora.liberada = true; // o Porteiro só deixa abrir páginas desta origem
         web.loadUrl(origem + "/");
     }
 
     private void fecharWeb() {
+        fecharCamera(false);
         impressora.liberada = false;
         if (web == null) return;
         raiz.removeView(web);
@@ -302,6 +309,44 @@ public final class TelaPrincipal extends Activity {
             copia.apagar();
             runOnUiThread(() -> { if (usandoCopia && web != null) conectar(origem); });
         }
+    }
+
+    // ---------- Câmera, para ler o código das comandas ----------
+
+    /** O que a tela do motoboy pede sobre a câmera. As respostas voltam para ela como eventos: codigo, camera-erro e camera-fechou. */
+    private final class PonteCamera {
+        @JavascriptInterface
+        public void abrir() {
+            runOnUiThread(() -> {
+                if (web == null || camera != null) return;
+                camera = new Camera(TelaPrincipal.this, new Camera.Ouvinte() {
+                    @Override public void leu(String texto) { contar("codigo", texto); }
+                    @Override public void pronto() { fecharCamera(true); }
+                    @Override public void falhou(String motivo) { fecharCamera(false); contar("camera-erro", motivo); }
+                });
+                raiz.addView(camera.visao(), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                camera.abrir();
+            });
+        }
+
+        @JavascriptInterface
+        public void mostrar(String texto, boolean certo) { runOnUiThread(() -> { if (camera != null) camera.mostrar(texto, certo); }); }
+
+        @JavascriptInterface
+        public void fechar() { runOnUiThread(() -> fecharCamera(false)); }
+    }
+
+    private void contar(String evento, String detalhe) {
+        if (web != null) web.evaluateJavascript("window.dispatchEvent(new CustomEvent(" + JSONObject.quote(evento) + ",{detail:" + JSONObject.quote(detalhe) + "}))", null);
+    }
+
+    private void fecharCamera(boolean avisar) {
+        if (camera == null) return;
+        Camera antiga = camera;
+        camera = null;
+        raiz.removeView(antiga.visao());
+        antiga.fechar();
+        if (avisar) contar("camera-fechou", "");
     }
 
     /** Não deixa a página sair do servidor do restaurante. */

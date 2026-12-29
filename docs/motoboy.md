@@ -9,11 +9,29 @@
 
 ## Usar
 
-1. O motoboy vê os pedidos, do mais perto ao mais longe, e marca os que vai levar.
+1. O motoboy vê os pedidos, do mais perto ao mais longe, e marca os que vai levar. Com **Escanear**, ele marca lendo o código no fim da comanda, uma atrás da outra.
 2. **Sair com os pedidos** registra a hora da saída e monta a rota: primeiro o endereço mais perto do restaurante, depois o mais perto desse, e assim por diante. Ele pode mudar a ordem com **Ir agora**.
 3. Cada entrega abre no **Google Maps** ou no **Waze**. **Ver a rota inteira** abre até 4 entregas por vez, que é o limite do Google Maps no celular.
-4. Na porta, toca em **Cheguei** e depois em **Entreguei** (e diz como o cliente pagou). Se não conseguiu entregar, toca em **Não deu**.
-5. Com a conexão de volta, tudo vai sozinho para o caixa. Pedido já pago fecha na hora. O que ele recebeu fecha quando o caixa receber o dinheiro, em **Entregas**, onde também aparecem os horários de saída, chegada e entrega.
+4. Na porta, toca em **Cheguei** e depois em **Entreguei**. A tela mostra quanto cobrar, em que forma e o troco, como está no pedido. Se o cliente mudou na hora, toca em **Pagou de outro jeito**. Se não conseguiu entregar, toca em **Não deu**.
+5. Com a conexão de volta, tudo vai sozinho para o caixa. Pedido já pago fecha na hora. O que ele recebeu aparece em **Entregas**, na coluna **Entregues**, com **Falta receber do motoboy**, e fecha quando o caixa recebe. Ali também aparecem os horários de saída, chegada e entrega.
+
+## Escanear a comanda
+
+O código traz só `MC-PEDIDO:` e o número do pedido, sem dados do cliente. A imagem é lida no próprio celular e não é guardada nem enviada. Sempre dá para digitar o número.
+
+| Onde | Como lê |
+|---|---|
+| Aplicativo (APK) | Câmera ao vivo. O Android pede a permissão na primeira vez |
+| Navegador em `https` (pela internet) | Câmera ao vivo |
+| Navegador na rede do restaurante (`http`) | Tira uma foto. O navegador só libera a câmera ao vivo em `https` |
+
+O aplicativo instalado antes da versão 0.6 não tem a câmera: baixe de novo em **Ajustes > Celulares**.
+
+## Bairros e taxas
+
+Em **Ajustes > Bairros e taxas**, **Trazer da cidade** cadastra os bairros da cidade do mapa, todos com a mesma taxa para começar. Depois é só mudar os valores na lista e salvar de uma vez. Os bairros que já existem não mudam. A busca também acha o bairro pelo nome da rua.
+
+Os nomes vêm do IBGE sem acento. O programa corrige as palavras mais comuns; as outras podem ser corrigidas no lápis. Mapa baixado antes da versão 0.6 precisa ser baixado de novo, e a própria tela oferece.
 
 ## Na rua, sem conexão
 

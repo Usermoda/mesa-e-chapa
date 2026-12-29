@@ -20,7 +20,7 @@ const { criarIntegracoes } = require('./integracoes');
 const { criarCopia, abrir: abrirCopia } = require('./copia');
 const { cardapioExemplo } = require('./exemplo');
 const { criarEstoque } = require('./estoque');
-const { criarMapa } = require('./mapa');
+const { criarMapa, nomeDeBairro, distancia } = require('./mapa');
 const { criarEntregador } = require('./rotas-entrega');
 const { licenca } = require('./licenca');
 const TERMOS = require('./termos');
@@ -294,9 +294,9 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     ['GET', '/api/vendas/abertas', 2, () => vendas.abertas()],
     ['GET', '/api/vendas/:n', 2, ({ p }) => vendas.ler(p[0])],
     ['POST', '/api/vendas', 2, ({ corpo, eu }) => vendas.novaVenda(corpo, eu)],
-    ['POST', '/api/vendas/:n/pagar', 2, ({ p, corpo, eu }) => vendas.pagar(p[0], corpo, eu)],
+    ['POST', '/api/vendas/:n/pagar', 2, ({ p, corpo, eu }) => entregador.fecharEntregue(vendas.pagar(p[0], corpo, eu))],
     ['POST', '/api/vendas/:n/servico', 2, ({ p, corpo }) => vendas.servico(p[0], !!corpo.cobrar)],
-    ['POST', '/api/vendas/:n/desconto', 2, ({ p, corpo, eu }) => vendas.desconto(p[0], corpo.valor, eu)],
+    ['POST', '/api/vendas/:n/desconto', 2, ({ p, corpo, eu }) => entregador.fecharEntregue(vendas.desconto(p[0], corpo.valor, eu))],
     ['POST', '/api/vendas/:n/imprimir', 2, ({ p }) => { impressao.conta(vendas.ler(p[0])); return { ok: true }; }],
     ['GET', '/api/vendas/:n/nota', 2, ({ p }) => impressao.verConta(vendas.ler(p[0]))],
     ['GET', '/api/vendas/:n/cupom', 2, ({ p, busca }) => ({ dados: impressao.contaEscPos(vendas.ler(p[0]), busca.get('largura') === '80' ? 80 : 58).toString('base64') })],
@@ -354,6 +354,33 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     // Mapa das entregas (gestor e admin)
     ['GET', '/api/mapa', 3, () => ({ ...mapa.situacao(), estados: mapa.estados, restaurante: entregador.restaurante()?.precisao || '' })],
     ['GET', '/api/mapa/cidades/:t', 3, ({ p }) => mapa.cidades(p[0])],
+    // Bairros da cidade, com a distância do restaurante e a ligação com os que já estão cadastrados
+    ['GET', '/api/mapa/bairros', 3, () => {
+      const s = mapa.situacao(), lista = mapa.bairros(), inicio = entregador.restaurante();
+      const nossos = new Map(banco.todos('SELECT id, nome FROM bairros WHERE ativo = 1').map((b) => [nomeDeBairro(b.nome), b.id]));
+      return { mapa: s.mapa && { uf: s.mapa.uf, codigo: s.mapa.codigo, cidade: s.mapa.cidade }, baixando: s.baixando, erro: s.erro, antigo: !!s.mapa && !lista,
+        bairros: (lista || []).map(({ lat, lng, ...b }) => ({ ...b, id: nossos.get(b.chave) || null, km: inicio ? Math.round(distancia(inicio, { lat, lng }) * 10) / 10 : null })) };
+    }],
+    ['GET', '/api/mapa/ruas', 3, ({ busca }) => mapa.ruas({ bairro: String(busca.get('bairro') || '').slice(0, 80), texto: String(busca.get('q') || '').slice(0, 80) })],
+    // Traz os bairros escolhidos, todos com a mesma taxa. Os que já existem não mudam.
+    ['POST', '/api/mapa/bairros', 3, ({ corpo }) => {
+      const taxa = inteiro(corpo.taxa, 'Taxa', 0, 10_000_000), lista = mapa.bairros();
+      exigir(lista, 'Baixe o mapa da cidade primeiro.'); exigir(Array.isArray(corpo.bairros) && corpo.bairros.length, 'Escolha pelo menos um bairro.');
+      return banco.transacao(() => {
+        const nossos = new Set(banco.todos('SELECT nome FROM bairros WHERE ativo = 1').map((b) => nomeDeBairro(b.nome))), pedidos = new Set(corpo.bairros.map(String));
+        const novos = lista.filter((b) => pedidos.has(b.chave) && !nossos.has(b.chave));
+        for (const b of novos) banco.executar('INSERT INTO bairros (nome, taxa) VALUES (?,?)', b.nome.slice(0, 80), taxa);
+        return { novos: novos.length };
+      });
+    }],
+    // Muda várias taxas de uma vez
+    ['POST', '/api/bairros/taxas', 3, ({ corpo }) => {
+      exigir(Array.isArray(corpo.taxas) && corpo.taxas.length && corpo.taxas.length <= 5000, 'Nada para mudar.');
+      return banco.transacao(() => {
+        for (const t of corpo.taxas) exigir(banco.executar('UPDATE bairros SET taxa = ? WHERE id = ? AND ativo = 1', inteiro(t?.taxa, 'Taxa', 0, 10_000_000), inteiro(t?.id, 'bairro', 1)).linhas, 'Bairro não encontrado.', 404);
+        return { ok: true };
+      });
+    }],
     ['POST', '/api/mapa/baixar', 3, ({ corpo }) => {
       const { cidade, pronto } = mapa.baixar(corpo.uf, corpo.codigo);
       banco.salvarConfig({ mapa_uf: corpo.uf, mapa_cidade: cidade }); pronto.then(avisar); return { cidade };

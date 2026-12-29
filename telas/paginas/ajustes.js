@@ -6,7 +6,8 @@ import { html, useState, useApp, useDados, api, recado, Espera } from '/base.js'
 import { Icone } from '/icones.js';
 import { Restaurante } from '/paginas/ajustes/restaurante.js';
 import { Cardapio } from '/paginas/ajustes/cardapio.js';
-import { Bairros, Formas } from '/paginas/ajustes/listas.js';
+import { Bairros } from '/paginas/ajustes/bairros.js';
+import { Formas } from '/paginas/ajustes/listas.js';
 import { Mapa } from '/paginas/ajustes/mapa.js';
 import { AjustesCaixa } from '/paginas/ajustes/caixa.js';
 import { Impressoras } from '/paginas/ajustes/impressoras.js';

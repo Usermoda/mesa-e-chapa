@@ -1,21 +1,7 @@
-// AJUSTES > BAIRROS E TAXAS  e  AJUSTES > FORMAS DE PAGAMENTO
-import { html, useState, reais, centavos, paraCampo, Campo, CampoDinheiro, Lista } from '/base.js';
+// AJUSTES > FORMAS DE PAGAMENTO
+import { html, useState, Campo, Lista } from '/base.js';
 import { Icone } from '/icones.js';
 import { Ficha, Parte, Novo, Mudar } from '/paginas/ajustes/comum.js';
-
-export function Bairros({ a }) {
-  const [aberto, abrir] = useState(null), item = aberto === 'novo' ? null : aberto;
-  const lista = [...a.dados.bairros].sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR'));
-  return html`<${Parte} a=${a} botao=${html`<${Novo} abrir=${() => abrir('novo')}>Novo bairro<//>`}>
-    ${lista.length ? html`<div class="aj-cartoes">${lista.map((b) => html`<div key=${b.id} class="cartao"><div class="linha quebra"><div class="linha" style="flex:1 1 8.5rem"><span class="aj-simbolo"><${Icone} nome="lugar" /></span><div class="cresce"><div class="forte">${b.nome}</div><div class="suave valor">${b.taxa ? reais(b.taxa) : 'Entrega grátis'}</div></div></div>
-        <${Mudar} nome=${b.nome} abrir=${() => abrir(b)} /></div></div>`)}</div>`
-      : html`<div class="vazio"><${Icone} nome="bairro" t="3" /><p>Nenhum bairro ainda. Sem bairro não dá para fazer entregas.</p></div>`}
-    ${aberto && html`<${Ficha} a=${a} tabela="bairros" item=${item} titulo=${item ? 'Mudar bairro' : 'Novo bairro'} fechar=${() => abrir(null)} apagar=${`Não vai mais dar para entregar em ${item?.nome}.`}
-      inicial=${{ nome: item?.nome || '', taxa: item ? paraCampo(item.taxa) : '' }}
-      montar=${(f) => { const taxa = centavos(f.taxa); if (taxa === null) throw new Error('Taxa: digite um valor, como 8,00.'); return { nome: f.nome.trim(), taxa }; }}
-      campos=${(f, m) => html`<${Campo} nome="Nome do bairro" valor=${f.nome} mudar=${m('nome')} maxlength="80" />
-        <${CampoDinheiro} nome="Taxa de entrega (R$)" ajuda="Se a entrega é grátis, digite 0." valor=${f.taxa} mudar=${m('taxa')} />`} />`}<//>`;
-}
 
 const TIPOS = [['dinheiro', 'Dinheiro (tem troco)'], ['pix', 'Pix'], ['debito', 'Cartão de débito'], ['credito', 'Cartão de crédito'], ['outro', 'Outro (vale, fiado...)']];
 const ICONES = { dinheiro: 'dinheiro', pix: 'pix', debito: 'cartao', credito: 'cartao', outro: 'conta' };

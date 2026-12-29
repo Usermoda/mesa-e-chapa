@@ -201,7 +201,11 @@ test('Entregas: mostra com qual motoboy está, e o texto dele não vira código'
   await mostra('rua', '', null, '', 'Com Moto <b>Um</b> desde 20:10');
   b.executar("UPDATE entregas_motoboy SET chegou_em = '2026-12-28 20:25:00' WHERE venda_id = ?", id); await mostra('rua', '', null, '', 'Chegou no cliente às 20:25.');
   await mostra('rua', 'voltou', null, 'Ninguém atendeu', 'Moto <b>Um</b> não conseguiu entregar: Ninguém atendeu'); await foto(a, 'entregas-motoboy');
-  await mostra('entregue', 'entregue', 1, '', 'Moto <b>Um</b> entregou às 20:32 e recebeu em Dinheiro'); await a.ver('Saiu às 20:10. Chegou no cliente às 20:25.');
+  // Entregue por ele, mas o dinheiro ainda não chegou no caixa: fica em Entregues, com o que falta
+  await mostra('rua', 'entregue', 1, '', 'Moto <b>Um</b> entregou às 20:32'); const pronto = a.pagina.getByRole('region', { name: 'Entregues' }).getByRole('article', { name: 'Pedido ' + id, exact: true });
+  await pronto.getByText(/Falta receber R\$.*do motoboy/).waitFor(); await foto(a, 'entregas-falta-receber'); await a.pagina.getByRole('region', { name: 'Na rua' }).getByText('Nenhum pedido.').waitFor();
+  await pronto.getByRole('button', { name: 'Receber do motoboy' }).click(); await a.pagina.getByRole('dialog').waitFor(); await a.pagina.keyboard.press('Escape');
+  await mostra('entregue', 'entregue', 1, '', 'Moto <b>Um</b> entregou às 20:32'); await a.ver('Saiu às 20:10. Chegou no cliente às 20:25.');
   b.executar('DELETE FROM entregas_motoboy WHERE venda_id = ?', id); await mudou(); await a.pagina.locator('.entregas-motoboy').waitFor({ state: 'detached' });
   a.semErros();
 });

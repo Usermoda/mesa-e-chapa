@@ -79,6 +79,13 @@ public final class RegrasTeste {
         for (String fora : new String[] { null, "https://www.google.com/", "https://www.google.com/maps/dir/", "https://www.google.com.site.com/maps/dir/?x", "http://www.google.com/maps/dir/?x", "https://waze.com.br/ul?q=a", "intent://x#Intent;end", "tel:*123%23", "sms:51900000000", "file:///etc/hosts" }) {
             igual(false, Regras.abreFora(fora));
         }
+        // Arquivos da janela da câmera
+        String l = "https://leitor.mesaechapa.invalid";
+        igual("leitor.html", Regras.arquivoDoLeitor(l + "/leitor.html", l));
+        igual("jsqr.js", Regras.arquivoDoLeitor(l + "/lib/jsqr.js", l));
+        for (String fora : new String[] { null, l, l + "/", l + "/../segredo", l + ".site.com/leitor.html", "https://site.com/leitor.html" }) {
+            igual(null, Regras.arquivoDoLeitor(fora, l));
+        }
         copia();
         // Versão do navegador
         igual(119, Regras.versaoChrome("Mozilla/5.0 (Linux; Android 7.1; wv) AppleWebKit/537.36 Version/4.0 Chrome/119.0.6045.193 Mobile Safari/537.36"));
