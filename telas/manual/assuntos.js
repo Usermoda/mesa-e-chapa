@@ -242,10 +242,10 @@ export const ASSUNTOS = [
       titulo: 'Escolher os pedidos', foto: 'motoboy-lista', celular: true,
       passos: [
         'Toque nos pedidos que vai levar.',
-        'Ou toque na câmera e aponte para o código do motoboy, no fim da comanda.',
+        'Ou toque na câmera e aponte para o código que sai no fim da comanda.',
         'Toque em sair. A hora da saída fica anotada e a rota aparece.',
       ],
-      dica: 'A câmera funciona no aplicativo Android. No navegador, tire uma foto do código ou digite o número do pedido.',
+      dica: 'A câmera comum do celular também lê o código e já abre o programa com o pedido marcado. Se não ler, digite o número do pedido.',
     }, {
       titulo: 'Na rua', foto: 'motoboy-rota', celular: true,
       passos: [
