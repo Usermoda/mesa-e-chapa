@@ -11,6 +11,9 @@
 3. **Anote as senhas provisórias** do Vendedor e do Garçom. Cada um cria a sua ao entrar.
 4. Em **Ajustes > Impressoras**, imprima um teste em cada impressora.
 5. Em **Ajustes > Cópia de segurança**, escolha um pendrive ou pasta e crie uma senha. Sem essa senha, ninguém abre a cópia.
+6. Em **Ajustes > Cardápio**, coloque as fotos dos produtos e confira as **Opções** de cada categoria ("Sem cebola", "Sem gelo"). Produto sem foto mostra um desenho.
+
+O programa inicia junto com o Windows e fica sempre ligado: fechar no X só minimiza a janela. Se ele parar, os celulares param também.
 
 ## Nos celulares
 Aponte a câmera para o código de **Ajustes > Celulares**.
@@ -24,7 +27,7 @@ Se o celular não abrir, use o botão **Liberar no Windows** e confira se a rede
 |---|---|
 | Admin | Tudo |
 | Gestor | Vendas, estoque, relatórios, cardápio, cancelamentos |
-| Atendente | Caixa, balcão, delivery e clientes |
+| Atendente | Caixa, delivery e clientes |
 | Garçom | Pedidos nas mesas |
 
 ## Onde ficam os dados

@@ -10,7 +10,7 @@ const { ibgeFalso, CIDADE } = require('./ibge-falso');
 const { criarMapa, ordenarRota, nomeDeRua } = require('../servidor/mapa');
 const { criarServidor } = require('../servidor/servidor');
 
-const foto = (a, nome) => process.env.CAPTURAS && a.pagina.screenshot({ path: `${process.env.CAPTURAS}/${nome}.png` });
+const foto = (a, nome) => process.env.CAPTURAS && a.pagina.waitForTimeout(300).then(() => a.pagina.screenshot({ path: `${process.env.CAPTURAS}/${nome}.png` }));
 let k = 0; const chave = () => `moto-${String(++k).padStart(6, '0')}`;
 async function iniciar(t, opcoes = {}) {
   const a = await abrir({ papel: 'motoboy', largura: 360, altura: 640, movimento: false, ...opcoes }); t.after(a.fechar); a.pagina.setDefaultTimeout(15000);
@@ -184,7 +184,7 @@ test('motoboy: só vê o que é dele, e dois não levam o mesmo pedido', async (
 
 test('Ajustes: escolhe a cidade, baixa o mapa e confere o endereço do restaurante', async (t) => {
   const a = await iniciar(t, { papel: 'admin', largura: 1280, altura: 800 });
-  await a.pagina.locator('.topo').waitFor(); await a.pagina.evaluate(() => { location.hash = 'ajustes/mapa'; });
+  await a.pagina.locator('.lado').waitFor(); await a.pagina.evaluate(() => { location.hash = 'ajustes/mapa'; });
   await a.botao('Escolher a cidade').click(); await a.pagina.getByRole('combobox').nth(1).selectOption({ label: 'Cidade de Teste' });
   await a.botao('Baixar o mapa desta cidade').click(); await a.ver('Cidade de Teste - RS');
   await a.pagina.getByLabel('Rua', { exact: true }).fill('Rua do Centro'); await a.pagina.getByLabel('Número', { exact: true }).fill('10'); await a.pagina.getByLabel('Bairro', { exact: true }).fill('Centro');

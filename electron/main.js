@@ -6,7 +6,8 @@
 //   3. entrega ao servidor o que só o Windows sabe fazer: imprimir, guardar
 //      senhas, escolher pasta, liberar a rede e atualizar.
 // =====================================================================
-const { app, BrowserWindow, Menu, Tray, dialog, nativeImage, powerSaveBlocker, safeStorage, session } = require('electron');
+const { app, BrowserWindow, Menu, Tray, dialog, nativeImage, powerMonitor, powerSaveBlocker, safeStorage, session } = require('electron');
+const fs = require('node:fs');
 const path = require('node:path');
 const { criarServidor } = require('../servidor/servidor');
 const { criarImpressora, listarImpressoras } = require('./impressora');
@@ -20,7 +21,7 @@ const ENDERECO = `http://localhost:${PORTA}`;
 const ICONE = path.join(__dirname, '..', 'telas', 'icones', '192.png');
 
 let janela = null, bandeja = null, servidor = null, atualizacao = null;
-let saindo = false; // true quando a pessoa já confirmou que quer sair
+let saindo = false; // true quando o Windows está desligando ou uma versão nova vai entrar
 
 app.setAppUserModelId('br.com.mesaechapa.app'); // liga a janela ao atalho do Windows
 
@@ -34,10 +35,11 @@ else {
 async function iniciar() {
   Menu.setApplicationMenu(null);
   protegerSessao();
-  atualizacao = criarAtualizacao(montarBandeja);
+  atualizacao = criarAtualizacao(() => { montarBandeja(); servidor?.avisar('inicio'); });
   criarJanela(); // antes do servidor: a impressão precisa dela
   await ligarServidor();
   janela.loadURL(ENDERECO).catch((e) => console.error('Tela:', e.message));
+  ligarComWindows();
   montarBandeja();
   powerSaveBlocker.start('prevent-app-suspension'); // se o computador dormir, os celulares param
 }
@@ -53,6 +55,7 @@ async function ligarServidor() {
     liberarFirewall,
     atualizacao: () => atualizacao.estado(),
     procurarAtualizacao: () => atualizacao.procurar(),
+    instalarAtualizacao: instalarSemPerguntar,
     reiniciar: religar,
   } });
   servidor.impressao.definirImpressora(criarImpressora(() => janela));
@@ -105,7 +108,8 @@ function criarJanela() {
   if (!app.isPackaged) paginas.on('before-input-event', (_, tecla) => { if (tecla.type === 'keyDown' && tecla.key === 'F12') paginas.toggleDevTools(); });
 
   janela.once('ready-to-show', () => { janela.maximize(); janela.show(); });
-  janela.on('close', (evento) => { if (!saindo) { evento.preventDefault(); perguntarAntesDeFechar(); } });
+  // Fechar no X só minimiza: os celulares dependem deste programa ligado
+  janela.on('close', (evento) => { if (!saindo) { evento.preventDefault(); janela.minimize(); } });
   janela.on('session-end', () => { saindo = true; if (servidor) desligar(); }); // o Windows está desligando
 }
 
@@ -115,21 +119,7 @@ function mostrar() {
   janela.show(); janela.focus();
 }
 
-// ---------- Fechar ----------
-let perguntando = false;
-async function perguntarAntesDeFechar() {
-  if (perguntando) return;
-  perguntando = true;
-  mostrar();
-  const { response } = await dialog.showMessageBox(janela, { type: 'question', title: NOME, noLink: true,
-    message: 'Se você fechar tudo, os celulares param de funcionar.',
-    detail: 'Você pode esconder a janela e deixar funcionando. O programa fica no ícone verde ao lado do relógio.' + (atualizacao.estado().pronta ? '\n\nHá uma versão nova: ela será instalada quando você fechar tudo.' : ''),
-    buttons: ['Deixar funcionando', 'Fechar tudo', 'Voltar'], defaultId: 0, cancelId: 2 });
-  perguntando = false;
-  if (response === 0) janela.hide();
-  if (response === 1) app.quit();
-}
-
+// ---------- Desligar (Windows desligando ou versão nova entrando) ----------
 // Desliga o servidor direito (guarda tudo no banco) antes de o programa sair
 let desligado = false, desligando = null;
 app.on('before-quit', (evento) => {
@@ -143,6 +133,14 @@ function desligar() {
   return desligando;
 }
 
+// Na primeira vez, liga o "Iniciar com o Windows". Depois vale o que a pessoa escolher no ícone.
+function ligarComWindows() {
+  const marca = path.join(app.getPath('userData'), 'inicia-com-windows');
+  if (process.platform !== 'win32' || !app.isPackaged || fs.existsSync(marca)) return;
+  app.setLoginItemSettings({ openAtLogin: true });
+  fs.writeFileSync(marca, '1');
+}
+
 // ---------- Ícone ao lado do relógio ----------
 function montarBandeja() {
   if (!janela) return;
@@ -154,7 +152,6 @@ function montarBandeja() {
   const itens = [{ label: 'Abrir', click: mostrar }];
   if (process.platform === 'win32' && app.isPackaged) itens.push({ label: 'Iniciar com o Windows', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked }) });
   if (atualizacao.estado().pronta) itens.push({ label: 'Instalar a versão nova agora', click: instalarAgora });
-  itens.push({ type: 'separator' }, { label: 'Sair', click: perguntarAntesDeFechar });
   bandeja.setContextMenu(Menu.buildFromTemplate(itens));
 }
 
@@ -163,7 +160,15 @@ async function instalarAgora() {
   const { response } = await dialog.showMessageBox(janela, { type: 'question', title: NOME, noLink: true, message: 'Instalar a versão nova agora?',
     detail: 'O programa fecha e abre de novo sozinho. Os celulares param por alguns minutos.', buttons: ['Instalar agora', 'Depois'], defaultId: 1, cancelId: 1 });
   if (response !== 0) return;
+  instalarSemPerguntar();
+}
+
+// O programa fica sempre aberto, então a versão nova entra sozinha quando o restaurante está
+// parado: caixa fechado, nenhuma conta aberta e ninguém mexendo há 10 minutos.
+async function instalarSemPerguntar() {
+  if (saindo || !atualizacao.estado().pronta) return;
   saindo = true;
   await desligar();
   atualizacao.instalarAgora();
 }
+setInterval(() => { try { if (servidor?.parado(10) && powerMonitor.getSystemIdleTime() > 600) instalarSemPerguntar(); } catch (e) { console.error('Atualização:', e.message); } }, 5 * 60_000).unref();

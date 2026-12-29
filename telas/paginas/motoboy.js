@@ -3,25 +3,23 @@
 // A página não rola: só a lista do meio. Os botões ficam sempre à vista.
 // =====================================================================
 import { html, useState, useEffect, useRef, useApp, useDados, api, reais, hora, telefone, recado, Acao, Janela, Espera } from '/base.js';
+import { Icone } from '/icones.js';
 import { lerGuardado, guardar, guardarQuem, esquecer, guardarTela, soltarTela } from '/paginas/motoboy-guardado.js';
 
 const ESTILO = `
-.mb { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--fundo); }
-.mb-topo { background: var(--cor); color: var(--sobre-cor); padding: .6rem 1rem; }
-.mb-topo h1 { font-size: 1.25rem; } .mb-topo .botao { min-height: 2.6rem; }
-.mb-faixa { padding: .4rem 1rem; font-weight: 700; font-size: .9rem; background: #FFF3D6; } .mb-faixa.certo { background: #D5EEE1; }
-.mb-lista { flex: 1; min-height: 0; overflow-y: auto; padding: .8rem; display: flex; flex-direction: column; gap: .7rem; overflow-wrap: anywhere; }
+.mb-topo { background: var(--lado); color: #FFF; flex-wrap: nowrap; } .mb-topo small { display: block; opacity: .8; font-weight: 450; }
+.mb-topo h1 { font-size: 1.3rem; } .mb-topo .botao { flex: none; }
+.mb-faixa { padding: .4rem 1rem; font-weight: 700; font-size: .9rem; background: var(--amarelo-claro); flex: none; } .mb-faixa.certo { background: var(--cor-clara); color: var(--cor-escura); }
+.mb-lista { padding-top: .8rem; display: flex; flex-direction: column; gap: .7rem; overflow-wrap: anywhere; }
 .mb-lista > * { flex: none; width: 100%; max-width: 40rem; margin: 0 auto; }
-.mb-pe { background: #FFF; padding: .7rem .8rem calc(.7rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--linha); }
+.mb-pe { padding-bottom: calc(.7rem + env(safe-area-inset-bottom)); }
 .mb-pe > div { max-width: 40rem; margin: 0 auto; } .mb-pe .botao { flex: 1; }
-.mb-pedido { font: inherit; color: inherit; text-align: left; border: 3px solid transparent; cursor: pointer; display: flex; gap: .8rem; align-items: flex-start; }
-.mb-pedido[aria-checked="true"] { border-color: var(--cor); }
-.mb-marca { flex: none; width: 2rem; height: 2rem; border: 3px solid var(--texto); border-radius: 8px; display: grid; place-items: center; font-weight: 700; }
+.mb-pedido { font: inherit; color: inherit; text-align: left; cursor: pointer; display: flex; gap: .8rem; align-items: flex-start; }
+.mb-pedido[aria-checked="true"] { border-color: var(--cor); box-shadow: inset 0 0 0 1.5px var(--cor); }
+.mb-marca { flex: none; width: 1.9rem; height: 1.9rem; border: 2px solid var(--campo); border-radius: 8px; display: grid; place-items: center; font-weight: 700; }
 [aria-checked="true"] > .mb-marca { background: var(--cor); border-color: var(--cor); color: var(--sobre-cor); }
-.mb-numero { flex: none; width: 2.2rem; height: 2.2rem; border-radius: 50%; background: var(--texto); color: #FFF; display: grid; place-items: center; font-weight: 700; }
+.mb-numero { flex: none; width: 2.2rem; height: 2.2rem; border-radius: 50%; background: var(--cor); color: var(--sobre-cor); display: grid; place-items: center; font-weight: 750; }
 .mb-endereco { font-size: 1.25rem; font-weight: 700; line-height: 1.25; }
-/* o recado rápido aparece acima dos botões, não em cima deles */
-.recado { bottom: 6.5rem; }
 .mb-dois { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }`;
 
 // ---------- Endereços dos aplicativos de mapa ----------
@@ -116,26 +114,26 @@ export function Motoboy() {
   const escolhidos = marcados.filter((id) => esperando.some((p) => p.id === id));
   const [agora, ...depois] = g.minhas;
 
-  return html`<div class="mb"><style>${ESTILO}</style>
-    <header class="mb-topo linha entre"><h1>${escolhendo ? 'Pedidos para entregar' : `Sua rota: ${g.minhas.length === 1 ? 'falta 1 entrega' : `faltam ${g.minhas.length} entregas`}`}</h1>
-      <button type="button" class="botao claro" onClick=${() => porSaindo(true)}>Sair</button></header>
+  return html`<div class="tela"><style>${ESTILO}</style>
+    <header class="tela-topo mb-topo"><h1>${escolhendo ? 'Pedidos para entregar' : `Sua rota: ${g.minhas.length === 1 ? 'falta 1 entrega' : `faltam ${g.minhas.length} entregas`}`}<small>${eu.nome}</small></h1>
+      <button type="button" class="botao claro" onClick=${() => porSaindo(true)}><${Icone} nome="sair" t="1.15" />Sair</button></header>
     <${Faixa} g=${g} comServidor=${comServidor} tela=${tela} salvar=${salvarTela} temRota=${temRota} />
-    ${escolhendo ? html`<main class="mb-lista">
+    ${escolhendo ? html`<main class="tela-meio mb-lista">
         ${g.acertar.length > 0 && html`<${Acerto} lista=${g.acertar} />`}
         ${!dados && html`<${Espera} erro=${erro} />`}
-        ${dados && !esperando.length && html`<div class="centro"><p class="forte" style="font-size:1.2rem">Nenhum pedido esperando.</p><p class="suave">Quando chegar, aparece aqui sozinho.</p></div>`}
+        ${dados && !esperando.length && html`<div class="vazio"><${Icone} nome="moto" t="3.2" /><p class="forte" style="font-size:1.2rem">Nenhum pedido esperando.</p><p class="suave">Quando chegar, aparece aqui sozinho.</p></div>`}
         ${dados && esperando.length > 0 && !dados.restaurante && html`<p class="aviso">Ainda não dá para ordenar por distância. Peça ao gestor para preencher Ajustes, Mapa das entregas.</p>`}
         ${esperando.map((p) => { const sim = escolhidos.includes(p.id); return html`<button key=${p.id} type="button" role="checkbox" aria-checked=${sim} aria-label=${'Pedido ' + p.id} class="cartao mb-pedido" onClick=${() => marcar(sim ? escolhidos.filter((x) => x !== p.id) : [...escolhidos, p.id])}>
-          <span class="mb-marca" aria-hidden="true">${sim ? '✓' : ''}</span><span class="cresce"><span class="linha entre"><b>Pedido ${p.id}</b><span class="suave">${hora(p.aberta_em)}</span></span>
+          <span class="mb-marca" aria-hidden="true">${sim && html`<${Icone} nome="certo" t="1.2" />`}</span><span class="cresce"><span class="linha entre"><b>Pedido ${p.id}</b><span class="suave">${hora(p.aberta_em)}</span></span>
           <span class="mb-endereco" style="display:block">${p.endereco}</span><span class="suave">${longe(p)}</span>
           ${p.na_cozinha && html`<br /><span class="etiqueta amarela">Confira se a cozinha terminou</span>`}${p.voltou && html`<br /><span class="etiqueta vermelha">Voltou: ${p.voltou}</span>`}</span></button>`; })}</main>
-      <footer class="mb-pe"><div class="linha">${pegando && html`<button type="button" class="botao claro grande" onClick=${() => { pegar(false); marcar([]); }}>Voltar</button>`}
+      <footer class="tela-pe mb-pe"><div class="linha">${pegando && html`<button type="button" class="botao claro grande" onClick=${() => { pegar(false); marcar([]); }}>Voltar</button>`}
         <${Acao} classe="grande" disabled=${!escolhidos.length || !comServidor} fazer=${sairComPedidos}>${!escolhidos.length ? 'Marque os pedidos' : escolhidos.length === 1 ? 'Sair com 1 pedido' : `Sair com ${escolhidos.length} pedidos`}<//></div></footer>`
-    : html`<main key=${vez(agora)} class="mb-lista"><${Agora} key=${vez(agora)} p=${agora} />
+    : html`<main key=${vez(agora)} class="tela-meio mb-lista"><${Agora} key=${vez(agora)} p=${agora} />
         ${depois.length > 0 && html`<h2>Depois</h2>${depois.map((p, i) => html`<div key=${vez(p)} class="cartao linha"><span class="mb-numero">${i + 2}</span><div class="cresce"><b>${curto(p)}</b><div class="suave">Pedido ${p.id}, ${longe(p)}</div></div><button type="button" class="botao claro" aria-label=${`Ir agora ao pedido ${p.id}`} onClick=${() => primeiro(p)}>Ir agora</button></div>`)}
           <h2>Rota inteira no mapa</h2>${partesDaRota(g.minhas).map((x, _, todas) => html`<${Fora} key=${x.de} href=${x.link} classe="claro largo">${todas.length === 1 ? 'Ver a rota inteira' : x.de === x.ate ? `Ver a entrega ${x.de}` : `Ver da entrega ${x.de} até a ${x.ate}`}<//>`)}`}
         ${comServidor && esperando.length > 0 && html`<button type="button" class="botao claro largo" onClick=${() => pegar(true)}>Levar mais pedidos (${esperando.length} esperando)</button>`}</main>
-      <footer class="mb-pe"><div class="linha"><button type="button" class="botao claro" onClick=${() => terminar({ p: agora, como: 'voltou' })}>Não deu</button><button type="button" class="botao grande" onClick=${() => terminar({ p: agora, como: 'entregue' })}>Entreguei</button></div></footer>`}
+      <footer class="tela-pe mb-pe"><div class="linha"><button type="button" class="botao claro" onClick=${() => terminar({ p: agora, como: 'voltou' })}>Não deu</button><button type="button" class="botao grande" onClick=${() => terminar({ p: agora, como: 'entregue' })}><${Icone} nome="certo" t="1.25" />Entreguei</button></div></footer>`}
     ${fim && html`<${Terminar} ...${fim} formas=${g.formas} concluir=${concluir} fechar=${() => terminar(null)} />`}
     ${saindo && html`<${Janela} titulo="Sair da conta?" fechar=${() => porSaindo(false)}><p>${g.minhas.length ? 'Você ainda tem entregas para fazer. Se sair, elas somem deste celular até você entrar de novo no Wi-Fi do restaurante.' : `Você está como ${eu.nome}.`}</p><${Acao} classe="perigo grande largo" fazer=${sairDaConta}>Sair<//><//>`}
   </div>`;
@@ -157,8 +155,8 @@ function Agora({ p }) {
     <div class="linha"><span class="mb-numero">1</span><div class="cresce"><b>Pedido ${p.id}${p.canal && ` (${p.canal} ${p.externo_numero})`}</b><div class="suave">${longe(p)}</div></div></div>
     <div class="mb-endereco">${p.endereco}</div><div>${p.cliente}</div>
     ${!p.posicao && html`<p class="aviso">Não achei este endereço no mapa guardado. Confira com o cliente antes de ir.</p>`}
-    <${Fora} href=${noGoogle(p)} classe="grande largo">Abrir no Google Maps<//>
-    <div class="mb-dois"><${Fora} href=${noWaze(p)} classe="claro">Waze<//>${p.telefone ? html`<a class="botao claro" href=${'tel:' + p.telefone.replace(/[^\d+]/g, '')} aria-label=${'Ligar para ' + telefone(p.telefone)}>Ligar</a>` : html`<span></span>`}</div>
+    <${Fora} href=${noGoogle(p)} classe="grande largo"><${Icone} nome="lugar" t="1.25" />Abrir no Google Maps<//>
+    <div class="mb-dois"><${Fora} href=${noWaze(p)} classe="claro">Waze<//>${p.telefone ? html`<a class="botao claro" href=${'tel:' + p.telefone.replace(/[^\d+]/g, '')} aria-label=${'Ligar para ' + telefone(p.telefone)}><${Icone} nome="telefone" t="1.1" />Ligar</a>` : html`<span></span>`}</div>
     ${p.falta > 0 ? html`<div class="forte" style="color:var(--laranja);font-size:1.2rem">Cobrar ${reais(p.falta)}<br />${p.pagamento}${troco > 0 && html`<br />Levar ${reais(troco)} de troco (para ${reais(p.troco_para)})`}</div>` : html`<div class="forte" style="color:#0B6B45">Já está pago</div>`}
     <div>${p.itens.map((i) => html`<div><b>${i.qtd}x</b> ${i.nome}${i.detalhes && html` <span class="suave">(${i.detalhes})</span>`}</div>`)}</div>
     ${p.recado && html`<div><b>Recado:</b> ${p.recado}</div>`}</section>`;
@@ -174,5 +172,5 @@ function Terminar({ p, como, formas, concluir, fechar }) {
 // O que ele recebeu e ainda não passou para o caixa
 function Acerto({ lista }) {
   const soma = {}; for (const a of lista) soma[a.forma] = (soma[a.forma] || 0) + a.valor;
-  return html`<section class="cartao coluna" aria-label="Acertar no caixa" style="border:3px solid var(--amarelo)"><h2>Acerte no caixa</h2>${Object.entries(soma).map(([f, v]) => html`<div class="linha entre forte"><span>${f}</span><span class="valor">${reais(v)}</span></div>`)}<p class="suave">${lista.length === 1 ? 'Pedido' : 'Pedidos'} ${lista.map((a) => a.id).join(', ')}. Some daqui quando o caixa receber. Devolva também o troco que sobrou.</p></section>`;
+  return html`<section class="cartao coluna" aria-label="Acertar no caixa" style="border:2px solid var(--amarelo)"><h2>Acerte no caixa</h2>${Object.entries(soma).map(([f, v]) => html`<div class="linha entre forte"><span>${f}</span><span class="valor">${reais(v)}</span></div>`)}<p class="suave">${lista.length === 1 ? 'Pedido' : 'Pedidos'} ${lista.map((a) => a.id).join(', ')}. Some daqui quando o caixa receber. Devolva também o troco que sobrou.</p></section>`;
 }

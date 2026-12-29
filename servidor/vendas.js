@@ -47,10 +47,12 @@ function criarVendas(banco, impressao, fiscal, estoque) {
       const detalhes = [];
       exigir(!it.opcoes || (Array.isArray(it.opcoes) && it.opcoes.length <= 30), 'Opções inválidas.');
       for (const opId of new Set(it.opcoes || [])) {
-        const o = um('SELECT * FROM opcoes WHERE id = ? AND categoria_id = ? AND ativo = 1', inteiro(opId, 'opção', 1), p.categoria_id);
+        const o = um('SELECT * FROM opcoes WHERE id = ? AND ativo = 1 AND (produto_id = ? OR (produto_id IS NULL AND categoria_id = ?))', inteiro(opId, 'opção', 1), p.id, p.categoria_id);
         exigir(o, `Uma opção de ${p.nome} não existe mais.`);
         preco += o.preco; detalhes.push(o.nome);
       }
+      const obs = texto(it.obs, 'Observação', 80, false); // o que o cliente pediu e não está nas opções
+      if (obs) detalhes.push(obs);
       const qtd = inteiro(it.qtd, 'quantidade', 1, 999);
       const item = executar('INSERT INTO venda_itens (venda_id, envio_id, produto_id, nome, preco, qtd, detalhes) VALUES (?,?,?,?,?,?,?)',
         vendaId, envioId, p.id, p.nome, preco, qtd, detalhes.join(', ')).id;

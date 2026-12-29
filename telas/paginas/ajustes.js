@@ -3,6 +3,7 @@
 // Cada assunto fica num arquivo da pasta "ajustes".
 // =====================================================================
 import { html, useState, useApp, useDados, api, recado, Espera } from '/base.js';
+import { Icone } from '/icones.js';
 import { Restaurante } from '/paginas/ajustes/restaurante.js';
 import { Cardapio } from '/paginas/ajustes/cardapio.js';
 import { Bairros, Formas } from '/paginas/ajustes/listas.js';
@@ -16,40 +17,54 @@ import { NotaFiscal } from '/paginas/ajustes/nota.js';
 import { Copia } from '/paginas/ajustes/copia.js';
 import { Sobre } from '/paginas/ajustes/sobre.js';
 
-// [endereço, nome no menu, componente, só o Admin vê?, ajustes gerais que esse assunto muda]
+// [endereço, nome no menu, componente, só o Admin vê?, ajustes gerais que esse assunto muda, ícone (telas/icones.js)]
+// Para criar um assunto: acrescente uma linha aqui e monte a tela dele com a peça Parte (ajustes/comum.js).
 const ASSUNTOS = [
-  ['restaurante', 'Restaurante', Restaurante, false, ['nome_restaurante', 'nome_programa', 'logo', 'cor', 'letra', 'palavra_mesa', 'qtd_mesas', 'usa_mesas', 'usa_balcao', 'usa_delivery', 'rodape_cupom']],
-  ['cardapio', 'Cardápio', Cardapio, false, []],
-  ['bairros', 'Bairros e taxas', Bairros, false, []],
-  ['mapa', 'Mapa das entregas', Mapa, false, ['origem_rua', 'origem_numero', 'origem_bairro']],
-  ['formas', 'Formas de pagamento', Formas, false, []],
-  ['caixa', 'Caixa', AjustesCaixa, false, ['pedir_inicial', 'comprovante_auto', 'abrir_gaveta', 'fechamento_cego', 'servico_pct', 'desconto_max', 'avisar_retirada', 'estoque_bloquear', 'fiscal_pedir_cpf']],
-  ['impressoras', 'Impressoras', Impressoras, false, ['rede_sem_acento']],
-  ['celulares', 'Celulares', Celulares, false, []],
-  ['usuarios', 'Usuários', Usuarios, true, []],
-  ['aplicativos', 'Aplicativos', Aplicativos, true, []],
-  ['nota', 'Nota fiscal', NotaFiscal, true, ['fiscal_preparar', 'razao_social', 'cnpj', 'inscricao_estadual', 'regime_tributario', 'endereco_fiscal', 'municipio_ibge', 'uf']],
-  ['copia', 'Cópia de segurança', Copia, true, []],
-  ['sobre', 'Sobre e minha senha', Sobre, false, []],
+  ['restaurante', 'Restaurante', Restaurante, false, ['nome_restaurante', 'nome_programa', 'logo', 'cor', 'letra', 'palavra_mesa', 'qtd_mesas', 'usa_mesas', 'usa_balcao', 'usa_delivery', 'rodape_cupom'], 'loja'],
+  ['cardapio', 'Cardápio', Cardapio, false, [], 'cardapio'],
+  ['bairros', 'Bairros e taxas', Bairros, false, [], 'bairro'],
+  ['mapa', 'Mapa das entregas', Mapa, false, ['origem_rua', 'origem_numero', 'origem_bairro'], 'lugar'],
+  ['formas', 'Formas de pagamento', Formas, false, [], 'cartao'],
+  ['caixa', 'Caixa', AjustesCaixa, false, ['pedir_inicial', 'comprovante_auto', 'abrir_gaveta', 'fechamento_cego', 'servico_pct', 'desconto_max', 'avisar_retirada', 'estoque_bloquear', 'fiscal_pedir_cpf'], 'dinheiro'],
+  ['impressoras', 'Impressoras', Impressoras, false, ['rede_sem_acento'], 'impressora'],
+  ['celulares', 'Celulares', Celulares, false, [], 'celular'],
+  ['usuarios', 'Usuários', Usuarios, true, [], 'clientes'],
+  ['aplicativos', 'Aplicativos', Aplicativos, true, [], 'ligado'],
+  ['nota', 'Nota fiscal', NotaFiscal, true, ['fiscal_preparar', 'razao_social', 'cnpj', 'inscricao_estadual', 'regime_tributario', 'endereco_fiscal', 'municipio_ibge', 'uf'], 'nota'],
+  ['copia', 'Cópia de segurança', Copia, true, [], 'copia'],
+  ['sobre', 'Sobre e minha senha', Sobre, false, [], 'info'],
 ];
 
-// No computador o menu fica ao lado. No celular aparece uma coisa de cada vez.
+// No computador o menu de assuntos fica ao lado. No celular aparece uma coisa de cada vez.
 const ESTILO = `
-.aj { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 1.2rem; align-items: start; }
-.aj-menu { display: flex; flex-direction: column; gap: .4rem; }
-.aj-menu .escolha { text-align: left; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .2rem .5rem; border-color: transparent; }
-.aj-dois { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 1rem; align-items: start; }
-.aj-item { border: 2px solid #C9D2CD; border-radius: var(--raio); padding: .8rem 1rem; }
-.aj-linha { border-bottom: 1px solid #D5DBD8; padding: .7rem 0; }
-.aj-salvar { position: sticky; bottom: 0; background: #FFF; padding: .7rem 0 0; }
-.aj-voltar { display: none; }
-.aj summary, .aj-resumo { cursor: pointer; font-weight: 700; min-height: 3rem; display: flex; align-items: center; }
-.aj summary::before { content: '+'; font-size: 1.5rem; width: 1.6rem; flex: none; } .aj details[open] > summary::before { content: '−'; }
-.aj p, .aj .forte, .aj small { overflow-wrap: anywhere; }
+.aj { height: 100%; display: grid; grid-template-columns: 15rem minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.aj-menu { background: #FFF; border-right: 1px solid var(--fio); } .aj-menu .tela-topo { padding: .9rem 1.1rem .5rem; } .aj-menu .tela-meio { padding: .2rem .6rem .8rem; display: flex; flex-direction: column; gap: .15rem; }
+.aj-assunto { font: inherit; font-weight: 600; color: var(--texto); background: none; border: 0; border-radius: 10px; flex: none; min-height: 2.75rem; padding: .3rem .6rem; display: flex; align-items: center; gap: .7rem; text-align: left; line-height: 1.15; cursor: pointer; }
+.aj-assunto .icone { color: var(--suave); } .aj-assunto:hover { background: var(--fundo); }
+.aj-assunto[aria-current] { background: var(--cor-clara); color: var(--cor-escura); font-weight: 750; } .aj-assunto[aria-current] .icone { color: var(--cor); }
+.aj-assunto .aj-seta { display: none; margin-left: auto; }
+.aj-titulo { flex: 1 1 auto; }
+.aj-corpo { overflow-y: auto; } .aj-corpo > .tela-topo { min-height: 4.2rem; } .aj-corpo > .tela-meio { display: flex; flex-direction: column; gap: 1rem; } .aj-corpo > .tela-meio > * { flex: none; }
+.aj-barra { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: 0 1.2rem .7rem; } .aj-barra .campo { flex: 1 1 7rem; }
+.aj-janela-pe .botao { padding: .4rem .7rem; }
+.aj-pe { display: flex; justify-content: flex-end; } .aj-pe .botao { min-width: min(100%, 18rem); }
+.aj-blocos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); gap: 1rem; align-items: start; }
+.aj-cartoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: .75rem; }
+.aj-cartoes > .cartao { padding: .8rem; display: flex; flex-direction: column; justify-content: space-between; gap: .7rem; }
+.aj-dois { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr)); gap: .9rem; align-items: start; }
+.aj-ligas > .linha > .cresce { flex-basis: 9rem !important; } .aj-ligas > * + * { border-top: 1px solid var(--fio); padding-top: .8rem; }
+.aj-botoes { display: flex; gap: .5rem; } .aj-botoes .botao { flex: 1 1 0; padding: .3rem .5rem; }
+.aj-simbolo { width: 2.7rem; height: 2.7rem; border-radius: 10px; flex: none; display: grid; place-items: center; background: var(--cor-clara); color: var(--cor-escura); }
+.aj .abas { flex-wrap: wrap; } .aj-voltar { display: none; }
+.aj-resumo { cursor: pointer; font-weight: 700; min-height: 3rem; display: flex; align-items: center; }
+.aj-resumo::before { content: '+'; font-size: 1.5rem; width: 1.6rem; flex: none; } .aj details[open] > summary::before { content: '−'; }
+.aj p, .aj .forte, .aj small, .aj h2 { overflow-wrap: anywhere; }
+@media (max-height: 620px) { .aj .tela-topo { padding-top: .55rem; padding-bottom: .5rem; } .aj-corpo > .tela-topo { min-height: 0; } .aj-assunto { min-height: 2.45rem; } .aj .tela-pe { padding: .55rem 1.2rem; } }
+@media (max-width: 400px) { .aj-janela-pe .perigo .icone { display: none; } }
 @media (max-width: 860px) {
-  .aj { grid-template-columns: minmax(0, 1fr); }
-  .aj.com-assunto .aj-menu, .aj.sem-assunto .aj-corpo { display: none; }
-  .aj-voltar { display: inline-flex; align-self: flex-start; }
+  .aj { grid-template-columns: minmax(0, 1fr); } .aj.com-assunto > .aj-menu, .aj.sem-assunto > .aj-corpo { display: none; }
+  .aj-menu { border-right: 0; } .aj-assunto { min-height: 3.1rem; } .aj-assunto .aj-seta { display: block; } .aj.sem-assunto .aj-assunto[aria-current] { background: none; color: inherit; font-weight: 600; }
+  .aj-voltar { display: inline-flex; } .aj-corpo > .tela-topo > .botao { flex: 0 1 auto; } .aj-pe .botao { flex: 1; } .aj-barra { padding: 0 .9rem .6rem; } .aj-barra .abas { width: 100%; } .aj-barra .abas button { flex: 1 1 auto; justify-content: center; padding: .3rem .5rem; }
 }`;
 
 // O que a pessoa mudou e ainda não salvou. Fica aqui fora para não se perder ao trocar de tela.
@@ -69,7 +84,7 @@ export function Ajustes() {
 
   // "a" é o pacote que todo assunto recebe
   const a = {
-    dados, cfg, eu, recarregar, recarregarTudo,
+    nome, dados, cfg, eu, recarregar, recarregarTudo,
     // "salvo" só é preciso quando a tela mostra o valor de outro jeito (dinheiro, por exemplo)
     valor: (k, salvo = cfg[k]) => mudancas[k] ?? salvo,
     mudar: (k, v, salvo = cfg[k]) => { const m = { ...guardado.mudancas, [k]: String(v) }; if (m[k] === salvo) delete m[k]; guardar(m); },
@@ -86,10 +101,8 @@ export function Ajustes() {
     },
   };
 
-  return html`<style>${ESTILO}</style><div class=${'aj ' + (pedido ? 'com-assunto' : 'sem-assunto')}>
-    <nav class="aj-menu" aria-label="Assuntos dos ajustes"><h1 style="margin-bottom:.4rem">Ajustes</h1>
-      ${lista.map(([x, n, , , ks]) => html`<button type="button" class="escolha" aria-current=${x === id ? 'page' : undefined} onClick=${() => ir('ajustes/' + x)}>${n}${ks.some((k) => mudancas[k] !== undefined) && html`<span class="etiqueta amarela" style="color:var(--texto)">Falta salvar</span>`}</button>`)}</nav>
-    <section class="cartao coluna aj-corpo" aria-label=${nome}>
-      <button type="button" class="botao claro aj-voltar" onClick=${() => ir('ajustes')}>Voltar aos assuntos</button>
-      <${Assunto} key=${id} a=${a} /></section></div>`;
+  return html`<div class=${'aj ' + (pedido ? 'com-assunto' : 'sem-assunto')}><style>${ESTILO}</style>
+    <nav class="tela aj-menu" aria-label="Assuntos dos ajustes"><div class="tela-topo"><h1>Ajustes</h1></div>
+      <div class="tela-meio">${lista.map(([x, n, , , ks, icone]) => html`<button key=${x} type="button" class="aj-assunto" aria-current=${x === id ? 'page' : undefined} onClick=${() => ir('ajustes/' + x)}><${Icone} nome=${icone || 'ajustes'} />${n}${ks.some((k) => mudancas[k] !== undefined) && html`<span class="etiqueta amarela">Falta salvar</span>`}<span class="aj-seta"><${Icone} nome="avancar" t="1.1" /></span></button>`)}</div></nav>
+    <section class="tela aj-corpo" aria-label=${nome}><${Assunto} key=${id} a=${a} /></section></div>`;
 }

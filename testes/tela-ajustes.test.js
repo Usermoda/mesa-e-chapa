@@ -1,15 +1,23 @@
-// Testa no navegador as telas Ajustes, Estoque e Relatórios
+// Testa no navegador a tela Ajustes
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const { abrir } = require('./apoio');
 
 // Fotos das telas, só quando a variável FOTOS diz em que pasta guardar
-const foto = async (p, nome) => { if (process.env.FOTOS) { await p.waitForTimeout(150); await p.screenshot({ path: `${process.env.FOTOS}/${nome}.png`, fullPage: true }); } };
-const semRolagem = async (p, onde) => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `rolagem para o lado em ${onde}`);
-const ir = async (p, t) => { await p.locator('.topo').waitFor(); await p.evaluate((x) => { location.hash = x; }, t); };
+const foto = async (p, nome) => { if (process.env.FOTOS) { await p.waitForTimeout(150); await p.screenshot({ path: `${process.env.FOTOS}/v2-${nome}.png` }); } };
+// A página nunca rola: nem para o lado, nem para baixo. Só o meio (.tela-meio, .janela-meio) rola, e nunca para o lado.
+const semRolagem = async (p, onde) => assert.deepEqual(await p.evaluate(() => {
+  const d = document.documentElement, ruins = [];
+  if (d.scrollWidth > innerWidth || d.scrollHeight > innerHeight) ruins.push('página');
+  for (const e of document.querySelectorAll('.aj-corpo, .aj-menu, .tela-topo, .tela-meio, .tela-pe, .aj-barra, .cartao, dialog, .janela-meio, .janela-pe, .botao')) if (e.getClientRects().length && e.scrollWidth > e.clientWidth + 1) ruins.push(e.className || e.tagName);
+  for (const e of document.querySelectorAll('.aj-corpo > .tela-topo .botao, .aj-corpo > .tela-pe .botao, .janela-pe .botao')) { const r = e.getBoundingClientRect(); if (r.width && (r.bottom > innerHeight || r.top < 0 || r.right > innerWidth)) ruins.push('fora da tela: ' + e.textContent); }
+  for (const e of document.querySelectorAll('.aj-corpo h2')) if (e.offsetHeight > 70) ruins.push('título espremido');
+  return ruins;
+}), [], `rolagem ou corte em ${onde}`);
+const ir = async (p, t) => { await p.locator('.casca').waitFor(); await p.evaluate((x) => { location.hash = x; }, t); };
 const botao = (p, name, exact = true) => p.getByRole('button', { name, exact });
 const salvo = (p) => p.locator('.recado', { hasText: 'Salvo' }).waitFor();
+const menuAjustes = (p) => p.getByRole('navigation', { name: 'Assuntos dos ajustes' });
 const janela = (p) => p.locator('dialog').last();
 // Um gestor já com a senha criada
 async function gestor(a, contexto) {
@@ -19,21 +27,21 @@ async function gestor(a, contexto) {
 }
 
 test('restaurante: salva só o que mudou, guarda o que falta salvar e mostra erro', async () => {
-  const a = await abrir(), p = a.pagina;
+  const a = await abrir(), p = a.pagina; p.setDefaultTimeout(8000);
   try {
-    await ir(p, 'ajustes'); await p.getByText('Deixe com a cara do seu restaurante').waitFor(); await foto(p, 'ajustes-restaurante');
+    await ir(p, 'ajustes'); await p.getByText('Nome e mesas').waitFor(); await foto(p, 'ajustes-restaurante');
     assert.ok(await botao(p, 'Tudo salvo').isDisabled());
     await p.getByLabel('Nome do restaurante').fill('Cantina Exemplo'); await botao(p, 'Azul').click();
     const png = await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 1600; c.height = 900; const x = c.getContext('2d'), d = x.createImageData(1600, 900); for (let i = 0; i < d.data.length; i++) d.data[i] = Math.random() * 255; x.putImageData(d, 0, 0); return c.toDataURL('image/png').split(',')[1]; });
     await p.locator('input[type=file]').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
     await p.getByAltText('Logo do restaurante').waitFor({ timeout: 15000 });
     // Trocar de assunto e uma mudança de outra pessoa não apagam o que foi digitado
-    await botao(p, 'Caixa').first().click(); await ir(p, 'ajustes/caixa'); await p.getByText('Como o caixa funciona').waitFor();
+    await menuAjustes(p).getByRole('button', { name: 'Caixa' }).click(); await p.getByText('Taxa e desconto').waitFor(); await menuAjustes(p).getByText('Falta salvar').waitFor();
     await a.admin('POST', '/ajustes', { rodape_cupom: 'Volte sempre' }); await p.waitForTimeout(300);
     await ir(p, 'ajustes/restaurante'); assert.equal(await p.getByLabel('Nome do restaurante').inputValue(), 'Cantina Exemplo');
     const pedido = p.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/api/ajustes'));
     await botao(p, 'Salvar').click(); assert.deepEqual(Object.keys((await pedido).postDataJSON()).sort(), ['cor', 'logo', 'nome_restaurante']);
-    await salvo(p); await p.locator('.topo', { hasText: 'Cantina Exemplo' }).waitFor();
+    await salvo(p); await p.locator('.lado .marca', { hasText: 'Cantina Exemplo' }).waitFor();
     const c = (await a.admin('GET', '/ajustes')).config; assert.equal(c.cor, '#123E7C'); assert.ok(c.logo.length < 700_000 && c.logo.startsWith('data:image/png')); assert.equal(c.rodape_cupom, 'Volte sempre');
     await p.getByLabel('Quantas mesas?').fill('0'); await botao(p, 'Salvar').click(); await p.getByText('Mesas: use um número de 1 a 300.').waitFor();
     // Caixa: dinheiro digitado com vírgula
@@ -48,9 +56,9 @@ test('restaurante: salva só o que mudou, guarda o que falta salvar e mostra err
 });
 
 test('cardápio, bairros, formas e impressoras', async () => {
-  const a = await abrir(), p = a.pagina;
+  const a = await abrir(), p = a.pagina; p.setDefaultTimeout(8000);
   try {
-    await ir(p, 'ajustes/cardapio'); await botao(p, 'Cadastrar um produto').click();
+    await ir(p, 'ajustes/cardapio'); await botao(p, 'Novo produto').click();
     await janela(p).getByLabel(/^Nome/).fill('X-Teste'); await botao(p, 'Salvar').click(); await janela(p).getByText('Preço: digite um valor').waitFor();
     await p.getByLabel('Preço (R$)').fill('25,90'); await p.getByRole('group', { name: 'Controlar o estoque?' }).getByRole('button', { name: 'Sim' }).click(); await p.getByLabel('Avisar quando chegar em').fill('3');
     await p.getByText('Dados para nota fiscal e aplicativos').click(); await p.getByLabel('NCM').fill('12'); await botao(p, 'Salvar').click(); await janela(p).getByText('NCM inválido.').waitFor(); await foto(p, 'ajustes-produto');
@@ -60,17 +68,17 @@ test('cardápio, bairros, formas e impressoras', async () => {
     await botao(p, 'Mudar X-Teste').click(); await botao(p, 'Apagar').click(); await janela(p).getByRole('button', { name: 'Apagar', exact: true }).click(); await p.locator('.recado', { hasText: 'Apagado' }).waitFor();
     x = (await a.admin('GET', '/ajustes')).produtos.find((y) => y.nome === 'X-Teste'); assert.equal(x, undefined);
 
-    await botao(p, 'Categorias').click(); await botao(p, 'Descer Lanches').click(); await p.waitForFunction(() => document.querySelector('.aj-linha .forte').textContent === 'Pratos'); await foto(p, 'ajustes-categorias');
+    await botao(p, 'Categorias').click(); await botao(p, 'Descer Lanches').click(); await p.waitForFunction(() => document.querySelector('.aj-categoria .forte').textContent === 'Pratos'); await foto(p, 'ajustes-categorias');
     assert.deepEqual((await a.admin('GET', '/cardapio')).categorias.map((c) => c.nome), ['Pratos', 'Lanches', 'Bebidas', 'Doces']);
     // Erro do servidor aparece dentro da janela
     await botao(p, 'Mudar Doces').click(); await botao(p, 'Apagar').click(); await janela(p).getByRole('button', { name: 'Apagar', exact: true }).click(); await p.locator('dialog .aviso.erro', { hasText: 'ainda tem produtos' }).waitFor(); await foto(p, 'ajustes-erro-janela'); await botao(p, 'Fechar').click();
-    await botao(p, 'Opções').click(); await botao(p, 'Criar opção em Doces').click(); await janela(p).getByLabel(/^Nome/).fill('Calda extra'); await p.getByLabel('Quanto cobra a mais?').fill('3'); await botao(p, 'Salvar').click(); await p.getByText('Calda extra + R$ 3,00').waitFor(); await foto(p, 'ajustes-opcoes');
+    await botao(p, 'Opções').click(); await botao(p, 'Criar opção em Doces').click(); await janela(p).getByLabel(/^Nome/).fill('Chantilly extra'); await p.getByLabel('Quanto cobra a mais?').fill('3'); await botao(p, 'Salvar').click(); await p.getByText('Chantilly extra + R$ 3,00').waitFor(); await foto(p, 'ajustes-opcoes');
 
-    await ir(p, 'ajustes/bairros'); await botao(p, 'Cadastrar um bairro').click(); await p.getByLabel('Nome do bairro').fill('Jardim Exemplo'); await p.getByLabel('Taxa de entrega').fill('7,5'); await botao(p, 'Salvar').click(); await p.getByText('R$ 7,50').waitFor(); await foto(p, 'ajustes-bairros');
-    await ir(p, 'ajustes/formas'); await botao(p, 'Criar forma de pagamento').click(); await janela(p).getByLabel(/^Nome/).fill('Vale'); await p.getByLabel('Que tipo é?').selectOption('outro'); await botao(p, 'Salvar').click(); await botao(p, 'Mudar Vale').waitFor(); await foto(p, 'ajustes-formas');
+    await ir(p, 'ajustes/bairros'); await botao(p, 'Novo bairro').click(); await p.getByLabel('Nome do bairro').fill('Jardim Exemplo'); await p.getByLabel('Taxa de entrega').fill('7,5'); await botao(p, 'Salvar').click(); await p.getByText('R$ 7,50').waitFor(); await foto(p, 'ajustes-bairros');
+    await ir(p, 'ajustes/formas'); await botao(p, 'Nova forma').click(); await janela(p).getByLabel(/^Nome/).fill('Vale'); await p.getByLabel('Que tipo é?').selectOption('outro'); await botao(p, 'Salvar').click(); await botao(p, 'Mudar Vale').waitFor(); await foto(p, 'ajustes-formas');
 
     await ir(p, 'ajustes/impressoras'); await botao(p, 'Imprimir um teste: Caixa').click(); await p.getByText('Teste enviado.').waitFor();
-    await botao(p, 'Acrescentar um lugar, como Bar').click(); await p.getByLabel('Nome do lugar').fill('Bar'); await janela(p).getByLabel(/^Impressora/).selectOption('rede:'); await p.getByLabel('Endereço da impressora').fill('192.168'); await botao(p, 'Salvar').click();
+    await botao(p, 'Novo lugar').click(); await p.getByLabel('Nome do lugar').fill('Bar'); await janela(p).getByLabel(/^Impressora/).selectOption('rede:'); await p.getByLabel('Endereço da impressora').fill('192.168'); await botao(p, 'Salvar').click();
     await janela(p).getByText('Endereço da impressora inválido').waitFor(); await foto(p, 'ajustes-bar'); await p.getByLabel('Endereço da impressora').fill('127.0.0.1'); await botao(p, 'Salvar').click(); await p.getByText('Pela rede: 127.0.0.1').waitFor();
     await botao(p, 'Imprimir um teste: Bar').click(); await p.getByText('O teste não saiu.').waitFor(); await foto(p, 'ajustes-impressoras');
     await botao(p, 'Mudar impressora: Caixa').click(); await p.getByLabel('Largura do papel').selectOption('58'); await botao(p, 'Salvar').click(); await p.getByText('Papel de 58 mm').waitFor();
@@ -80,14 +88,14 @@ test('cardápio, bairros, formas e impressoras', async () => {
 });
 
 test('só do Admin: usuários, aplicativos, nota, cópia e sobre', async () => {
-  let pasta = ''; const a = await abrir({ sistema: { escolherPasta: async () => pasta } }), p = a.pagina;
+  let pasta = ''; const a = await abrir({ sistema: { escolherPasta: async () => pasta } }), p = a.pagina; p.setDefaultTimeout(8000);
   try {
-    await ir(p, 'ajustes/usuarios'); await botao(p, 'Cadastrar um usuário').click(); await botao(p, 'Salvar').click(); await janela(p).getByText('Preencha: Nome.').waitFor();
+    await ir(p, 'ajustes/usuarios'); await botao(p, 'Novo usuário').click(); await botao(p, 'Salvar').click(); await janela(p).getByText('Preencha: Nome.').waitFor();
     await janela(p).getByLabel(/^Nome/).fill('Pessoa Exemplo'); await p.getByLabel('Tipo').selectOption('gestor'); await botao(p, 'Salvar').click(); await p.getByText('Esta senha aparece só agora').waitFor();
     const pin = await p.locator('dialog .total').textContent(); assert.match(pin, /^\d{4}$/); await foto(p, 'ajustes-senha-provisoria'); await botao(p, 'Já anotei').click(); assert.equal(await p.getByText(pin, { exact: true }).count(), 0);
     await botao(p, 'Mudar Garçom').click(); await botao(p, 'Esqueceu a senha: criar outra').click(); await janela(p).getByRole('button', { name: 'Criar outra senha' }).click(); await p.getByText('Senha de Garçom').waitFor(); await botao(p, 'Já anotei').click();
     await botao(p, 'Mudar Pessoa Exemplo').click(); await botao(p, 'Apagar').click(); await janela(p).getByRole('button', { name: 'Apagar', exact: true }).click(); await p.locator('.recado', { hasText: 'Apagado' }).waitFor(); assert.equal(await p.getByText('Pessoa Exemplo').count(), 0); await foto(p, 'ajustes-usuarios');
-    await botao(p, 'Mudar Admin').click(); await janela(p).getByLabel(/^Nome/).fill('Dona Exemplo'); await botao(p, 'Salvar').click(); await p.getByText('Dona Exemplo: sair').waitFor();
+    await botao(p, 'Mudar Admin').click(); await janela(p).getByLabel(/^Nome/).fill('Dona Exemplo'); await botao(p, 'Salvar').click(); await p.getByRole('button', { name: /^Sair\. Você é Dona Exemplo/ }).waitFor();
 
     await ir(p, 'ajustes/aplicativos'); await botao(p, 'Configurar iFood').click(); await p.getByLabel('Client ID').fill('valor-inventado'); await p.getByRole('group').getByRole('button', { name: 'Sim' }).click(); await botao(p, 'Salvar').click(); await janela(p).getByText('Preencha: Client Secret.').waitFor();
     await p.getByRole('group').getByRole('button', { name: 'Não' }).click(); await botao(p, 'Salvar').click(); await salvo(p); await botao(p, 'Configurar iFood').click(); await p.getByPlaceholder('já preenchido').waitFor(); assert.equal(await p.getByLabel('Client ID').inputValue(), ''); await foto(p, 'ajustes-ifood'); await botao(p, 'Fechar').click();
@@ -98,72 +106,107 @@ test('só do Admin: usuários, aplicativos, nota, cópia e sobre', async () => {
     await ir(p, 'ajustes/copia'); await foto(p, 'ajustes-copia'); await botao(p, 'Escolher a pasta').click(); await p.getByLabel('Senha da cópia').fill('senha-de-teste'); await p.getByLabel('Digite a senha de novo').fill('outra'); await botao(p, 'Escolher a pasta').last().click(); await janela(p).getByText('estão diferentes').waitFor();
     await p.getByLabel('Digite a senha de novo').fill('senha-de-teste'); await p.getByRole('group').getByRole('button', { name: 'Sim' }).click(); await foto(p, 'ajustes-copia-senha'); await janela(p).getByRole('button', { name: 'Escolher a pasta' }).click(); await janela(p).getByText('Nenhuma pasta escolhida.').waitFor(); await botao(p, 'Fechar').click();
 
-    await ir(p, 'ajustes/celulares'); await p.getByText('Usar no celular').waitFor(); await botao(p, 'Liberar no Windows').click(); await p.getByText('Só funciona no Windows.').waitFor(); await foto(p, 'ajustes-celulares');
+    await ir(p, 'ajustes/celulares'); await p.getByText('Usar no celular', { exact: true }).waitFor(); await botao(p, 'Liberar no Windows').click(); await p.getByText('Só funciona no Windows.').waitFor(); await foto(p, 'ajustes-celulares');
     await ir(p, 'ajustes/sobre'); await p.getByText('Uso liberado').waitFor(); await p.getByText('A atualização só funciona no programa instalado.').waitFor(); await foto(p, 'ajustes-sobre');
     await botao(p, 'Programas de terceiros usados aqui').click(); await janela(p).getByText('MIT').first().waitFor(); await botao(p, 'Fechar').click();
     await botao(p, 'Mudar minha senha').click(); await p.getByLabel('Senha nova').fill('5678'); await p.getByLabel('Digite de novo').fill('5679'); await botao(p, 'Mudar a senha').click(); await janela(p).getByText('estão diferentes').waitFor();
-    await p.getByLabel('Digite de novo').fill('5678'); await botao(p, 'Mudar a senha').click(); await p.getByText('Senha mudada').waitFor(); await ir(p, 'ajustes/usuarios'); await p.getByText('Quem usa o sistema?').waitFor();
+    await p.getByLabel('Digite de novo').fill('5678'); await botao(p, 'Mudar a senha').click(); await p.getByText('Senha mudada').waitFor(); await ir(p, 'ajustes/usuarios'); await botao(p, 'Novo usuário').waitFor();
     assert.deepEqual(a.erros, []);
   } finally { await a.fechar(); }
 });
 
 test('Gestor não vê os assuntos do Admin', async () => {
-  const a = await abrir({ papel: null }), p = a.pagina;
+  const a = await abrir({ papel: null }), p = a.pagina; p.setDefaultTimeout(8000);
   try {
-    await gestor(a, p.context()); await p.reload(); await ir(p, 'ajustes/usuarios'); await p.getByText('Deixe com a cara do seu restaurante').waitFor();
+    await gestor(a, p.context()); await p.reload(); await ir(p, 'ajustes/usuarios'); await p.getByText('Nome e mesas').waitFor();
     const menu = p.getByRole('navigation', { name: 'Assuntos dos ajustes' });
-    assert.deepEqual(await menu.getByRole('button').allTextContents(), ['Restaurante', 'Cardápio', 'Bairros e taxas', 'Mapa das entregas', 'Formas de pagamento', 'Caixa', 'Impressoras', 'Celulares', 'Sobre e minha senha']);
+    assert.deepEqual(await menu.getByRole('button').evaluateAll((l) => l.map((b) => b.textContent.trim())), ['Restaurante', 'Cardápio', 'Bairros e taxas', 'Mapa das entregas', 'Formas de pagamento', 'Caixa', 'Impressoras', 'Celulares', 'Sobre e minha senha']);
     await ir(p, 'ajustes/sobre'); await botao(p, 'Mudar minha senha').waitFor(); assert.equal(await p.getByText('Procurar atualização').count(), 0);
     await ir(p, 'ajustes/celulares'); await p.getByText('peça ao Admin').waitFor(); assert.deepEqual(a.erros, []);
   } finally { await a.fechar(); }
 });
 
-test('estoque: chegou, perdeu, contou, ligou e desligou', async () => {
-  const a = await abrir(), p = a.pagina;
+// Uma imagem feita no próprio navegador, com ruído para ficar pesada
+const imagem = async (p, largura, altura, tipo) => Buffer.from(await p.evaluate(([l, a, t]) => { const c = document.createElement('canvas'); c.width = l; c.height = a; const x = c.getContext('2d'), d = x.createImageData(l, a); for (let i = 0; i < d.data.length; i++) d.data[i] = Math.random() * 255; x.putImageData(d, 0, 0); return c.toDataURL(t).split(',')[1]; }, [largura, altura, tipo]), 'base64');
+const produto = async (a, nome) => (await a.admin('GET', '/ajustes')).produtos.find((x) => x.nome === nome);
+const opcoes = async (a) => (await a.admin('GET', '/ajustes')).opcoes;
+const fechou = (p) => p.waitForFunction(() => !document.querySelector('dialog'));
+
+test('foto do produto: diminui, mostra a prévia, troca, tira e avisa quando falha', async () => {
+  const a = await abrir({ largura: 1366, altura: 700 }), p = a.pagina; p.setDefaultTimeout(8000);
   try {
-    await ir(p, 'estoque'); await p.getByText('Está acabando (1)').waitFor(); // 13 comprados, 2 vendidos, avisa em 12
-    assert.equal(await p.locator('.est-item.baixo .est-numero').textContent(), '11');
-    await botao(p, 'Chegou mercadoria: Refrigerante lata').click(); await p.getByLabel('Quantos chegaram?').fill('1,5'); await botao(p, 'Salvar').click(); await janela(p).getByText('números inteiros').waitFor();
-    await p.getByLabel('Quantos chegaram?').fill('24'); await botao(p, 'Salvar').click(); await p.getByText('Tem o suficiente').waitFor(); assert.equal(await p.locator('.est-numero').textContent(), '35');
-    await botao(p, 'Perdi ou estragou: Refrigerante lata').click(); await p.getByLabel('Quantos perdeu?').fill('2'); await botao(p, 'Salvar').click(); await janela(p).getByText('Diga o motivo').waitFor(); await foto(p, 'estoque-perda'); await p.getByLabel('O que aconteceu?').fill('Caiu no chão'); await botao(p, 'Salvar').click(); await p.locator('.est-numero', { hasText: '33' }).waitFor();
-    await botao(p, 'Contei tudo: Refrigerante lata').click(); await p.getByLabel('Quantos você contou?').fill('10'); await botao(p, 'Salvar').click(); await p.getByText('Está acabando (1)').waitFor();
-    await p.getByText('Começar a controlar outro produto').click(); await botao(p, 'Controlar Pudim').click(); await p.getByLabel('Quantos você tem agora?').fill('8'); await p.getByLabel('Avisar quando chegar em').fill('2'); await botao(p, 'Salvar').click(); await botao(p, 'Contei tudo: Pudim').waitFor();
-    await p.getByText('O que aconteceu com o estoque').click(); await p.getByText('Perderam-se 2 de Refrigerante lata').waitFor(); await p.getByText('Contagem de Refrigerante lata: antes 33, agora 10').waitFor(); await foto(p, 'estoque'); await semRolagem(p, 'estoque');
-    await botao(p, 'Avisa em 2: mudar: Pudim').click(); await botao(p, 'Parar de controlar este produto').click(); await botao(p, 'Contei tudo: Pudim').waitFor({ state: 'detached' });
+    await ir(p, 'ajustes/cardapio'); await botao(p, 'Mudar X-Burger').click();
+    const arquivo = janela(p).locator('input[type=file]'), previa = p.getByAltText('Prévia da foto nova');
+    await arquivo.setInputFiles({ name: 'foto.gif', mimeType: 'image/gif', buffer: Buffer.from('x') }); await p.getByText('Escolha uma foto JPG, PNG ou WEBP.').waitFor();
+    await arquivo.setInputFiles({ name: 'ruim.png', mimeType: 'image/png', buffer: Buffer.from('x') }); await p.getByText('Não consegui abrir esta imagem').waitFor();
+    // O pior caso: imagem alta e cheia de detalhes
+    await arquivo.setInputFiles({ name: 'foto.webp', mimeType: 'image/webp', buffer: await imagem(p, 1500, 2200, 'image/webp') }); await previa.waitFor();
+    assert.equal((await produto(a, 'X-Burger')).foto, ''); // só grava ao salvar
+    const envio = p.waitForRequest((r) => r.url().endsWith('/foto') && r.method() === 'POST');
+    await botao(p, 'Salvar').click(); const texto = (await envio).postDataJSON().imagem; await fechou(p);
+    assert.ok(texto.startsWith('data:image/jpeg;base64,') && Buffer.from(texto.split(',')[1], 'base64').length < 250_000);
+    assert.deepEqual(await p.evaluate(async (t) => { const i = new Image(); i.src = t; await i.decode(); return [i.width, i.height]; }, texto), [640, 480]);
+    assert.notEqual((await produto(a, 'X-Burger')).foto, ''); await p.locator('.aj-produto', { hasText: 'X-Burger' }).locator('img[src*="/foto?v="]').waitFor(); await foto(p, 'ajustes-foto-1366');
+    // Foto transparente ganha fundo branco
+    await botao(p, 'Mudar X-Burger').click(); await botao(p, 'Trocar foto').waitFor();
+    const vazia = Buffer.from(await p.evaluate(() => { const c = document.createElement('canvas'); c.width = c.height = 50; return c.toDataURL('image/png').split(',')[1]; }), 'base64');
+    await arquivo.setInputFiles({ name: 'vazia.png', mimeType: 'image/png', buffer: vazia }); await previa.waitFor();
+    assert.ok(await previa.evaluate(async (i) => { await i.decode(); const c = document.createElement('canvas'), x = c.getContext('2d'); x.drawImage(i, 0, 0); return x.getImageData(5, 5, 1, 1).data[0] > 250; }));
+    await botao(p, 'Remover foto').click(); await botao(p, 'Salvar').click(); await fechou(p); assert.equal((await produto(a, 'X-Burger')).foto, '');
+    // Produto novo com foto que falha: o produto fica salvo, com a opção, e a pessoa é avisada
+    await p.route('**/foto', (r) => r.abort());
+    await botao(p, 'Novo produto').click(); await janela(p).getByLabel(/^Nome/).fill('Suco de uva'); await p.getByLabel('Preço (R$)').fill('9'); await janela(p).getByLabel('Categoria').selectOption({ label: 'Bebidas' });
+    await arquivo.setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: vazia }); await previa.waitFor();
+    await botao(p, 'Criar opção').click(); await p.getByLabel('Qual opção?').fill('Sem açúcar'); await botao(p, 'Salvar').click(); await janela(p).getByText('Falta tocar em Criar').waitFor(); await botao(p, 'Criar').click();
+    await janela(p).getByText('Sem açúcar').waitFor(); assert.ok(!(await opcoes(a)).some((o) => o.nome === 'Sem açúcar')); // espera o produto existir
+    await botao(p, 'Salvar').click(); await p.getByText('Suco de uva foi salvo.').waitFor(); await p.getByText('A foto não foi guardada.').waitFor(); await foto(p, 'ajustes-foto-falhou-1366'); await botao(p, 'Entendi').click();
+    const suco = await produto(a, 'Suco de uva'); assert.equal((await opcoes(a)).find((o) => o.nome === 'Sem açúcar').produto_id, suco.id);
+    // De novo, agora com a rede boa
+    await p.unroute('**/foto'); await botao(p, 'Mudar Suco de uva').click(); await arquivo.setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: vazia }); await previa.waitFor(); await botao(p, 'Salvar').click(); await fechou(p); assert.notEqual((await produto(a, 'Suco de uva')).foto, '');
+    // No aplicativo Android não dá para escolher arquivo
+    await p.evaluate(() => { window.ImpressoraAndroid = {}; }); await botao(p, 'Mudar X-Bacon').click(); await janela(p).getByText('abra o sistema no computador').waitFor(); assert.equal(await arquivo.count(), 0);
     assert.deepEqual(a.erros, []);
   } finally { await a.fechar(); }
 });
 
-test('relatórios: números, planilha protegida, fechamento e cancelamento', async () => {
-  const a = await abrir(), p = a.pagina;
+test('opções: da categoria, só de um produto e sugestões prontas', async () => {
+  const a = await abrir({ largura: 1366, altura: 700 }), p = a.pagina; p.setDefaultTimeout(8000);
   try {
-    const card = await a.admin('GET', '/cardapio'), pudim = card.produtos.find((x) => x.nome === 'Pudim'), perigoso = await a.admin('POST', '/cadastro/produtos', { nome: '=1+1;"x"', categoria_id: pudim.categoria_id, preco: 500 });
-    const v = await a.admin('POST', '/vendas', { chave: 'relatorio-01', tipo: 'balcao', itens: [{ produto_id: perigoso.id, qtd: 1 }] }); await a.admin('POST', `/vendas/${v.id}/pagar`, { chave: 'relatorio-02', forma_id: card.formas[0].id, recebido: 500 });
-    await ir(p, 'relatorios'); await p.locator('.total', { hasText: 'R$ 33,00' }).waitFor(); // 2 pudins + 5,00
-    await botao(p, `Ver venda ${v.id}`).click(); await botao(p, 'Cancelar esta venda').click(); assert.ok(await botao(p, 'Cancelar a venda').isDisabled()); await foto(p, 'relatorios-cancelar');
-    await botao(p, 'Fechar').last().click(); await botao(p, 'Fechar').click();
-    const espera = p.waitForEvent('download'); await botao(p, 'Baixar planilha').click(); const csv = fs.readFileSync(await (await espera).path(), 'utf8');
-    assert.ok(csv.startsWith('\ufeffPeríodo;')); assert.ok(csv.includes(`"'=1+1;""x""";1;5,00`)); assert.ok(csv.includes('Total vendido;33,00'));
-    // Cancela uma venda com o caixa ainda aberto
-    await botao(p, `Ver venda ${v.id}`).click(); await botao(p, 'Cancelar esta venda').click(); await p.getByLabel('Qual o motivo?').fill('Pedido errado'); await botao(p, 'Cancelar a venda').click(); await p.getByText('Cancelada. Pedido errado').waitFor(); await botao(p, 'Fechar').click(); await p.locator('.total', { hasText: 'R$ 28,00' }).first().waitFor();
-    // Depois de fechar o caixa, não dá mais: o erro aparece na janela
-    await a.admin('POST', '/caixa/fechar', { contado: 19000 }); await p.getByText('Faltou R$ 10,00').waitFor(); await foto(p, 'relatorios');
-    const outra = (await a.admin('GET', '/relatorio?de=2000-01-01&ate=2999-01-01')).ultimas.find((x) => x.status === 'paga').id;
-    await botao(p, `Ver venda ${outra}`).click(); await botao(p, 'Cancelar esta venda').click(); await p.getByLabel('Qual o motivo?').fill('Teste'); await botao(p, 'Cancelar a venda').click(); await janela(p).getByText('já foi fechado').waitFor(); await foto(p, 'relatorios-erro'); await botao(p, 'Fechar').click();
-    await botao(p, 'Ontem').click(); await p.getByText('Nenhuma venda paga neste período.').waitFor(); await botao(p, 'Escolher datas').click(); await p.getByLabel('Do dia').fill('2026-02-02'); await p.getByLabel('Até o dia').fill('2026-02-01'); await p.getByText('O primeiro dia precisa ser antes').waitFor();
+    await ir(p, 'ajustes/cardapio'); await botao(p, 'Mudar X-Burger').click(); const lista = p.getByRole('region', { name: 'Opções do produto' });
+    await lista.getByText('Bacon extra + R$ 5,00').waitFor(); await janela(p).getByLabel(/^Nome/).fill('X-Burger da casa');
+    await botao(p, 'Criar opção').click(); await botao(p, 'Criar').click(); await p.getByText('Digite o nome da opção.').waitFor();
+    await p.getByLabel('Qual opção?').fill('Sem picles'); await foto(p, 'ajustes-opcao-nova-1366'); await semRolagem(p, 'opção nova'); await botao(p, 'Criar').click(); await lista.getByText('Sem picles').waitFor();
+    assert.equal(await janela(p).getByLabel(/^Nome/).inputValue(), 'X-Burger da casa'); // não perde o que estava digitado
+    await botao(p, 'Criar opção').click(); await p.getByLabel('Qual opção?').fill('Pão sem glúten'); await p.getByLabel('Quanto cobra a mais?').fill('4'); await botao(p, 'Todos de Lanches').click(); await botao(p, 'Criar').click(); await lista.getByText('Pão sem glúten + R$ 4,00').waitFor();
+    const x = await produto(a, 'X-Burger'); let todas = await opcoes(a); assert.equal(todas.find((o) => o.nome === 'Sem picles').produto_id, x.id); assert.equal(todas.find((o) => o.nome === 'Pão sem glúten').produto_id, null);
+    await botao(p, 'Apagar opção Sem milho').click(); await p.getByText('em nenhum produto de Lanches').waitFor(); await janela(p).getByRole('button', { name: 'Apagar opção', exact: true }).click(); await lista.getByText('Sem milho', { exact: true }).waitFor({ state: 'detached' });
+    await botao(p, 'Fechar').click();
+    // Aba Opções: a categoria vazia avisa e cria as sugestões
+    const doces = todas.filter((o) => o.categoria_id === todas.find((y) => y.nome === 'Sem calda').categoria_id); for (const o of doces) await a.admin('DELETE', `/cadastro/opcoes/${o.id}`);
+    await botao(p, 'Opções').click(); await p.getByText('Doces não tem opções.').waitFor(); await botao(p, 'Mudar Sem picles').waitFor(); await foto(p, 'ajustes-opcoes-1366'); await semRolagem(p, 'opções');
+    await botao(p, 'Criar opções prontas em Doces').click(); await botao(p, 'Mudar Para dividir').waitFor(); await botao(p, 'Mudar Sem calda').click(); await p.getByLabel('Vale para').selectOption({ label: 'Só Pudim' }); await botao(p, 'Salvar').click(); await p.getByText('Pudim: Sem calda').waitFor();
+    await botao(p, 'Mudar Sem calda').click(); await p.getByLabel('Vale para').selectOption({ label: 'Todos de Doces' }); await botao(p, 'Salvar').click(); await p.getByText('Pudim: Sem calda').waitFor({ state: 'detached' });
+    // Categoria nova: oferece as sugestões na hora
+    await botao(p, 'Categorias').click(); await botao(p, 'Nova categoria').click(); await janela(p).getByLabel(/^Nome/).fill('Pizzas'); await botao(p, 'Salvar').click();
+    await p.getByText('Sem azeitona').waitFor(); await foto(p, 'ajustes-sugestoes-1366'); await botao(p, 'Criar opções prontas em Pizzas').click(); await fechou(p);
+    const { categorias } = await a.admin('GET', '/ajustes'); todas = await opcoes(a);
+    assert.deepEqual(todas.filter((o) => o.categoria_id === categorias.find((c) => c.nome === 'Pizzas').id).map((o) => [o.nome, o.preco]), [['Sem cebola', 0], ['Sem azeitona', 0]]);
+    await botao(p, 'Nova categoria').click(); await janela(p).getByLabel(/^Nome/).fill('Entradas'); await botao(p, 'Salvar').click(); await botao(p, 'Agora não').click(); await botao(p, 'Mudar Entradas').waitFor(); assert.equal((await opcoes(a)).length, todas.length);
     assert.deepEqual(a.erros, []);
   } finally { await a.fechar(); }
 });
 
-test('cabe no celular de 360px com letra enorme e na tela de 1920px', async () => {
-  const a = await abrir({ largura: 360, altura: 740 }), p = a.pagina;
+test('a página nunca rola: notebook, notebook ampliado, celular, tela larga e letra enorme', async () => {
+  const a = await abrir({ largura: 360, altura: 600 }), p = a.pagina; p.setDefaultTimeout(8000);
   try {
-    await a.admin('POST', '/ajustes', { letra: 'enorme' }); await p.reload(); await ir(p, 'ajustes'); const menu = p.getByRole('navigation', { name: 'Assuntos dos ajustes' }); await menu.waitFor(); await foto(p, 'ajustes-celular'); await semRolagem(p, 'menu');
-    await menu.getByRole('button', { name: 'Restaurante' }).click(); await p.getByText('Deixe com a cara').waitFor(); assert.ok(!(await menu.isVisible())); await botao(p, 'Voltar aos assuntos').click(); await menu.waitFor();
-    const telas = ['restaurante', 'cardapio', 'bairros', 'formas', 'caixa', 'impressoras', 'celulares', 'usuarios', 'aplicativos', 'nota', 'copia', 'sobre'].map((x) => 'ajustes/' + x).concat('estoque', 'relatorios');
-    for (const [largura, sufixo] of [[360, 'celular'], [820, ''], [1024, ''], [1920, '']]) {
-      await p.setViewportSize({ width: largura, height: 800 });
-      for (const t of telas) { await ir(p, t); await p.locator('main h1, main h2').filter({ visible: true }).first().waitFor(); await p.waitForTimeout(80); await semRolagem(p, `${t} em ${largura}px`); if (sufixo) await foto(p, `${t.replace('/', '-')}-${sufixo}`); }
+    const telas = ['restaurante', 'cardapio', 'bairros', 'formas', 'caixa', 'impressoras', 'celulares', 'usuarios', 'aplicativos', 'nota', 'copia', 'sobre'], menu = menuAjustes(p);
+    await ir(p, 'ajustes'); await menu.waitFor(); await foto(p, 'ajustes-menu-360'); await semRolagem(p, 'menu');
+    await menu.getByRole('button', { name: 'Restaurante' }).click(); await p.getByText('Nome e mesas').waitFor(); assert.ok(!(await menu.isVisible())); await botao(p, 'Voltar aos assuntos').click(); await menu.waitFor();
+    for (const [largura, altura, letra] of [[1366, 700, 'normal'], [911, 460, 'normal'], [390, 780, 'normal'], [360, 600, 'normal'], [1920, 1000, 'normal'], [820, 700, 'normal'], [1366, 700, 'enorme'], [360, 600, 'enorme']]) {
+      await a.admin('POST', '/ajustes', { letra }); await p.reload();
+      await p.setViewportSize({ width: largura, height: altura }); const nome = largura + (letra === 'enorme' ? '-enorme' : '');
+      for (const t of telas) { await ir(p, 'ajustes/' + t); await p.locator('.aj-corpo h2').first().waitFor(); await p.waitForTimeout(80); await semRolagem(p, `${t} em ${nome}`); await foto(p, `ajustes-${t}-${nome}`); }
+      await ir(p, 'ajustes/cardapio'); await botao(p, 'Mudar X-Burger').click(); await botao(p, 'Salvar').waitFor(); await semRolagem(p, `ficha em ${nome}`); await foto(p, `ajustes-ficha-${nome}`); await botao(p, 'Fechar').click();
     }
     assert.deepEqual(a.erros, []);
   } finally { await a.fechar(); }

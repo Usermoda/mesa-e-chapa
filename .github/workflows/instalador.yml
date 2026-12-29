@@ -72,18 +72,31 @@ jobs:
       # Daqui para baixo conferimos num Windows de verdade
       - run: npx install-electron --no
       - run: node --test --test-force-exit --test-timeout=120000 testes/electron.test.js
-      - name: Instalar, abrir e conferir se responde
+      # Faz o caminho de um cliente: versão antiga aberta e com dados, depois a nova por cima
+      - name: Instalar, atualizar e conferir se os dados continuam
         shell: pwsh
         run: |
-          $instalador = Get-ChildItem release/*.exe | Select-Object -First 1
-          Start-Process $instalador.FullName -ArgumentList '/S' -Wait
-          $programa = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter 'Mesa e Chapa.exe' | Select-Object -First 1
-          if (-not $programa) { throw 'O programa não foi instalado.' }
-          Start-Process $programa.FullName
-          $r = Invoke-RestMethod http://localhost:8090/api/inicio -MaximumRetryCount 20 -RetryIntervalSec 2
-          Write-Host "Versão instalada: $($r.versao)"
-          if ($r.versao -ne (Get-Content package.json | ConvertFrom-Json).version) { throw 'Versão errada.' }
-          $apk = Invoke-WebRequest http://localhost:8090/baixar/Mesa-e-Chapa.apk -OutFile celular.apk -PassThru
+          function Abrir {
+            $p = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter 'Mesa e Chapa.exe' | Select-Object -First 1
+            if (-not $p) { throw 'O programa não foi instalado.' }
+            Start-Process $p.FullName
+            Invoke-RestMethod http://localhost:8090/api/inicio -MaximumRetryCount 20 -RetryIntervalSec 2
+          }
+          Invoke-WebRequest https://github.com/Usermoda/mesa-e-chapa/releases/download/v0.1.0/Mesa-e-Chapa-Instalador-0.1.0.exe -OutFile antiga.exe
+          Start-Process ./antiga.exe -ArgumentList '/S' -Wait
+          Write-Host "Versão antiga: $((Abrir).versao)"
+          $dados = @{ nome_restaurante = 'Lancheria Exemplo'; qtd_mesas = 5; pin = '1234'; impressora_caixa = ''; impressora_cozinha = ''; exemplo = $true } | ConvertTo-Json
+          Invoke-RestMethod http://localhost:8090/api/instalar -Method Post -ContentType 'application/json' -Body $dados | Out-Null
+          $nova = Get-ChildItem release/*.exe | Select-Object -First 1
+          $versao = (Get-Content package.json | ConvertFrom-Json).version
+          foreach ($vez in 1, 2) { # na segunda vez, a versão nova está aberta e só minimiza ao fechar
+            Start-Process $nova.FullName -ArgumentList '/S' -Wait
+            $r = Abrir
+            Write-Host "Versão instalada: $($r.versao), restaurante: $($r.config.nome_restaurante)"
+            if ($r.versao -ne $versao) { throw 'Versão errada.' }
+            if (-not $r.configurado -or $r.config.nome_restaurante -ne 'Lancheria Exemplo') { throw 'Os dados se perderam.' }
+          }
+          Invoke-WebRequest http://localhost:8090/baixar/Mesa-e-Chapa.apk -OutFile celular.apk
           if ((Get-Item celular.apk).Length -lt 10000) { throw 'O APK não veio junto.' }
       - name: Conferir a regra que libera os celulares
         shell: pwsh

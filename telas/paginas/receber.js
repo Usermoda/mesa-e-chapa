@@ -6,7 +6,10 @@
 //   pronto(venda)  tudo pago: chamado quando a pessoa sai da tela do troco
 // =====================================================================
 import { html, useState, useEffect, useRef, api, useDados, useApp, novaChave, reais, centavos, paraCampo, Acao, Campo, CampoDinheiro, Quantidade, Janela, Espera } from '/base.js';
+import { Icone } from '/icones.js';
 import { BotaoImprimirAqui } from '/paginas/impressao-celular.js';
+
+const ICONES = { dinheiro: 'dinheiro', pix: 'pix', debito: 'cartao', credito: 'cartao', outro: 'conta' };
 
 // "Mesa 4", "Balcão 12", "Entrega 13"
 export const nomeConta = (v, config) => ({ mesa: `${config.palavra_mesa} ${v.mesa}`, balcao: `Balcão ${v.id}`, entrega: `Entrega ${v.id}`, retirada: `Retirada ${v.id}` })[v.tipo];
@@ -90,17 +93,17 @@ export function Receber({ venda, fechar, pronto }) {
   const dividir = (modo) => { mudarDivisao(modo); mudarJaPagaram(0); mudarEntregue(null); };
 
   // ---------- O que mostrar ----------
-  let corpo;
+  let corpo, pe; // "pe" = botões que ficam sempre à vista embaixo
   if (recebido) {
     const { venda: r } = recebido, quitou = r.falta === 0;
     corpo = html`<div class="coluna" style="text-align:center">
       <h1 style="color:var(--cor)" role="status">${quitou ? 'Pagamento recebido!' : html`Recebido: <span class="valor">${reais(recebido.valor)}</span>`}</h1>
       ${recebido.troco > 0 ? html`<div class="receber-troco" style="flex-direction:column"><span>Dê de troco</span><strong class="valor" style="font-size:2.8rem;line-height:1.1">${reais(recebido.troco)}</strong></div>` : html`<p class="forte">Não tem troco.</p>`}
-      ${quitou ? html`<${BotaoImprimirAqui} vendaId=${r.id} /><button type="button" class="botao grande largo" onClick=${sair}>Pronto</button>`
-        : html`<p class="total">Ainda falta <span class="valor">${reais(r.falta)}</span></p>
-          <button type="button" class="botao grande largo" onClick=${() => mudarRecebido(null)}>Receber o resto</button>
-          <button type="button" class="botao claro largo" onClick=${fechar}>Deixar o resto para depois</button>`}
+      ${quitou ? html`<${BotaoImprimirAqui} vendaId=${r.id} />` : html`<p class="total">Ainda falta <span class="valor">${reais(r.falta)}</span></p>`}
     </div>`;
+    pe = quitou ? html`<button type="button" class="botao grande largo" onClick=${sair}>Pronto</button>`
+      : html`<button type="button" class="botao grande largo" onClick=${() => mudarRecebido(null)}>Receber o resto</button>
+        <button type="button" class="botao claro largo" onClick=${fechar}>Deixar o resto para depois</button>`;
   } else if (semResposta) {
     corpo = html`<p class="aviso erro" role="alert">A conexão caiu. Não sabemos se o pagamento foi gravado.</p><p>Toque no botão para conferir. O cliente não será cobrado duas vezes.</p>
       <${Acao} classe="grande largo" fazer=${comErro(mudarErro, () => enviar(semResposta))}>Conferir o pagamento<//>`;
@@ -140,7 +143,7 @@ export function Receber({ venda, fechar, pronto }) {
         </section>`}
 
       <h3>Como vai pagar?</h3>
-      <div class="receber-dois">${formas.map((f) => html`<button type="button" class="escolha receber-forma" key=${f.id} aria-pressed=${forma?.id === f.id} onClick=${() => { mudarForma(f.id); mudarEntregue(null); }}>${f.nome}</button>`)}</div>
+      <div class="receber-dois">${formas.map((f) => html`<button type="button" class="escolha receber-forma" key=${f.id} aria-pressed=${forma?.id === f.id} onClick=${() => { mudarForma(f.id); mudarEntregue(null); }}><${Icone} nome=${ICONES[f.tipo] || 'cartao'} />${f.nome}</button>`)}</div>
 
       ${dinheiro && parteCerta && html`
         <${CampoDinheiro} nome="Quanto o cliente entregou?" valor=${entregue ?? paraCampo(parte)} mudar=${mudarEntregue} onFocus=${(e) => e.target.select()} />
@@ -153,18 +156,17 @@ export function Receber({ venda, fechar, pronto }) {
         </div>`}
 
       ${config.fiscal_pedir_cpf === '1' && html`<${Campo} nome="CPF na nota" ajuda="Só se o cliente pedir." inputmode="numeric" autocomplete="off" maxlength="14" placeholder="000.000.000-00" valor=${cpf} mudar=${mudarCpf} />`}
-      <${Erro} texto=${erro} />
-      <div class="receber-fim"><${Acao} classe="grande largo" disabled=${!podeReceber} fazer=${receber}>${!forma ? 'Escolha como vai pagar' : !podeReceber ? 'Confira o valor' : `Receber ${reais(Math.min(naMao, parte))}`}<//></div>`;
+`;
+    pe = html`<${Erro} texto=${erro} /><${Acao} classe="grande largo" disabled=${!podeReceber} fazer=${receber}>${!forma ? 'Escolha como vai pagar' : !podeReceber ? 'Confira o valor' : `Receber ${reais(Math.min(naMao, parte))}`}<//>`;
   }
 
-  return html`<${Janela} titulo=${nomeConta(v, config)} fechar=${sair}>
+  return html`<${Janela} titulo=${nomeConta(v, config)} fechar=${sair} pe=${pe}>
     <style>
       .receber-dois { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: .6rem; }
-      .receber-forma { min-height: 3.9rem; font-size: 1.1rem; padding: .4rem; }
+      .receber-forma { min-height: 3.4rem; padding: .4rem .8rem; display: flex; align-items: center; justify-content: center; gap: .55rem; line-height: 1.15; }
       .receber-notas { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.2rem, 1fr)); gap: .5rem; } .receber-notas .botao { padding: .4rem; }
-      .receber-fim { position: sticky; bottom: -1.4rem; background: #FFF; margin-bottom: -1.4rem; padding: .5rem 0 1.4rem; } /* o botão fica sempre à vista */
       .receber-dividir { border: 2px solid var(--linha); border-radius: var(--raio); padding: .8rem; }
-      .receber-troco { background: #D5EEE1; border-radius: var(--raio); padding: .8rem 1rem; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .2rem .8rem; font-weight: 700; font-size: 1.2rem; } .receber-troco.falta { background: #FFE0AD; }
+      .receber-troco { background: var(--cor-clara); border-radius: var(--raio); padding: .8rem 1rem; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .2rem .8rem; font-weight: 700; font-size: 1.2rem; } .receber-troco.falta { background: var(--amarelo-claro); }
     </style>
     ${corpo}<//>`;
 }
