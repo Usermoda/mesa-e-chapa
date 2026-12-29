@@ -1,0 +1,63 @@
+# Cardápio online
+
+O cliente abre um endereço no celular, escolhe, diz onde entregar e envia. O pedido aparece em **Entregas**, na coluna **Novos**, e paga na entrega ou ao buscar. O pagamento pela internet ainda não existe: veja o [estudo](pagamento-online.md).
+
+A página do cliente fica **separada** do sistema do restaurante, em outra porta deste computador (`8091`). Por ela não dá para chegar no caixa, nos ajustes nem no login. Ela vem **desligada**.
+
+> Ainda não foi testado com um túnel de verdade do Cloudflare. Faça o teste do fim desta página antes de divulgar.
+
+## Ligar
+1. Em **Ajustes > Cardápio online**, preencha o horário, os prazos e o WhatsApp. Marque **Cardápio online ligado** e salve.
+2. Confira os bairros e as taxas em **Ajustes > Bairros e taxas**. Só dá para pedir nos bairros cadastrados.
+3. Em **Ajustes > Cardápio**, escreva a descrição dos produtos. Dá para esconder um produto só do cardápio online.
+4. Crie o endereço dos clientes, como mostra a próxima parte.
+
+## Criar o endereço dos clientes
+Precisa do túnel do Cloudflare já criado: veja [usar pela internet](internet.md).
+
+1. No túnel do restaurante, toque de novo em **Add route > Published application**.
+2. Em **Hostname**, escolha um endereço diferente do usado pela equipe, como `cardapio.seurestaurante.com.br`.
+3. Em **Service URL**, coloque `http://localhost:8091`.
+4. No programa, como Admin, digite o endereço em **Ajustes > Cardápio online** e toque em **Testar e ligar**. Se ele levar para as telas internas, o programa avisa e não liga.
+
+Depois é só copiar o endereço para o WhatsApp e o Instagram, ou imprimir o código para o balcão e as embalagens.
+
+## No dia a dia
+| Situação | O que acontece |
+|---|---|
+| Chega um pedido | O computador toca até alguém aceitar. Nada sai na cozinha antes disso |
+| Aceitar | Imprime na cozinha, cadastra o cliente com o endereço e avisa na página dele |
+| Recusar | O cliente vê o motivo. O estoque e o cupom voltam |
+| Pausar | O cliente vê o cardápio, mas não pede. Volta sozinho na próxima abertura |
+| Fora do horário | O cliente vê quando abre e pode deixar o pedido montado |
+| Preço ou produto mudou no meio | O pedido não entra. O cliente vê o valor novo e confirma |
+
+## Com o computador desligado
+Os pedidos dependem deste computador ligado e com internet. Quem já abriu a página antes vê o horário e o WhatsApp. Quem abre pela primeira vez vê um erro do Cloudflare.
+
+Para trocar esse erro por uma página com o seu horário, é opcional: em **Ajustes > Cardápio online > Quando o computador está desligado**, copie o código e cole num **Worker** da sua conta do Cloudflare, com uma rota para `cardapio.seurestaurante.com.br/*`. Mudou o horário, cole de novo.
+
+## Dados das pessoas
+- No celular do cliente ficam o endereço, a sacola e a lista de pedidos dele, e um código sorteado que só reconhece aquele celular.
+- No restaurante, o cliente só entra no cadastro quando o pedido é aceito. Pedido recusado perde nome, telefone e endereço depois de 7 dias.
+- A página de acompanhar não mostra nome, telefone nem endereço.
+- O cliente apaga os dados sozinho em **Meus pedidos > Apagar meus dados**. As vendas ficam, sem o nome.
+- Os dados passam pela rede do Cloudflare no caminho.
+
+## Limites contra pedido de brincadeira
+Dois pedidos esperando por celular e por telefone, 8 por hora em cada celular, 20 por hora em cada internet e 60 esperando no total. Há limite também para testar cupons e procurar ruas. Os números ficam em `servidor/pedidos-online.js` e `servidor/publico.js`.
+
+## Teste antes de divulgar
+1. Com o celular **fora do Wi-Fi**, abra o endereço e faça um pedido.
+2. Confira se o computador tocou, aceite, e veja a página mudar no celular.
+3. Coloque `/api/ajustes` no fim do endereço: precisa aparecer "Não encontrado".
+4. Desligue o túnel no meio de um pedido e tente enviar. Ligue de novo e envie: tem que entrar um pedido só.
+
+## Onde está no código
+| Arquivo | O que faz |
+|---|---|
+| `servidor/publico.js` | A porta dos clientes e a lista do que ela pode entregar |
+| `servidor/pedidos-online.js` | Pedido, limites, acompanhamento, cupom e dados pessoais |
+| `servidor/horarios.js` | Aberto ou fechado, e quando abre |
+| `telas/publico/` | As páginas do cliente |
+| `telas/paginas/ajustes/online.js` | A tela de ajustes |

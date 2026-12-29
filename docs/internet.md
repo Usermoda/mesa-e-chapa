@@ -24,6 +24,9 @@ Em **Ajustes > Celulares > Usar pela internet**, o Admin digita o endereço e to
 
 Um celular que já usa o Wi-Fi não muda sozinho: aponte a câmera para o código novo. O aplicativo Android precisa ser baixado de novo, porque o antigo só aceita endereço da rede local.
 
+## Cardápio para os clientes
+Usa o mesmo túnel, com **outro** endereço, que aponta para `http://localhost:8091`. Veja [cardapio-online.md](cardapio-online.md).
+
 ## Segurança
 - Enquanto está desligado, o programa recusa tudo o que chega pelo túnel.
 - Pela internet só entra quem já criou a própria senha. O primeiro acesso é sempre no Wi-Fi.
