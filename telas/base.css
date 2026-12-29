@@ -93,7 +93,7 @@ dialog:focus { outline: none; }
 table { border-collapse: collapse; width: 100%; } th { font-size: .88rem; color: var(--suave); font-weight: 650; } th, td { text-align: left; padding: .6rem .5rem; border-bottom: 1px solid var(--fio); } td.valor, th.valor { text-align: right; } .rolar { overflow-x: auto; }
 
 /* ---------- Moldura do programa: menu ao lado e a tela ---------- */
-.casca { height: 100%; display: grid; grid-template-columns: 12.5rem minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.casca { height: 100%; display: grid; grid-template-columns: 13.2rem minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .lado { background: var(--lado); color: #FFF; display: flex; flex-direction: column; min-height: 0; padding: .9rem .7rem .7rem; gap: .6rem; }
 .lado .marca { display: flex; align-items: center; gap: .6rem; font-weight: 750; font-size: 1.05rem; line-height: 1.15; padding: .1rem .4rem .5rem; overflow-wrap: anywhere; }
 .lado .marca img { width: 2.6rem; height: 2.6rem; object-fit: contain; background: #FFF; border-radius: 10px; padding: 3px; flex: none; }
@@ -103,7 +103,7 @@ table { border-collapse: collapse; width: 100%; } th { font-size: .88rem; color:
 .lado button[aria-current="page"] { background: #FFF; color: var(--cor-escura); font-weight: 750; }
 .lado button:focus-visible { outline-color: #FFF; outline-offset: -3px; }
 .lado .bolha { margin-left: auto; }
-.lado button[data-tecla]::after { order: 3; margin-left: auto; opacity: .5; } .lado button:has(.bolha)::after { margin-left: 0; }
+.lado button[data-tecla]::after { order: 3; margin-left: auto; opacity: .5; } .lado button:has(.bolha)[data-tecla]::after { margin-left: -.4rem; }
 @media not all and (pointer: fine) { .so-teclado { display: none !important; } }
 .bolha { min-width: 1.45rem; height: 1.45rem; padding: 0 .4rem; border-radius: 99px; background: var(--amarelo); color: #16201B; font-size: .82rem; font-weight: 750; display: inline-flex; align-items: center; justify-content: center; }
 .lado-pe { border-top: 1px solid rgba(255, 255, 255, .16); padding-top: .5rem; display: flex; flex-direction: column; } .lado-pe small { display: block; font-weight: 450; opacity: .8; }
