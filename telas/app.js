@@ -62,7 +62,7 @@ function Principal() {
     const saiu = () => mudarInicio((i) => i && { ...i, eu: null });
     const hash = () => mudarTela(location.hash.slice(1));
     let relogio; const mostrar = (e) => { clearTimeout(relogio); mudarAviso({ ...e.detail, vez: Date.now() }); relogio = setTimeout(() => mudarAviso(null), e.detail.erro ? 6000 : 3000); };
-    window.addEventListener('saiu', saiu); window.addEventListener('hashchange', hash); window.addEventListener('recado', mostrar);
+    window.addEventListener('saiu', saiu); window.addEventListener('hashchange', hash); window.addEventListener('recado', mostrar); hash(); // o endereço pode ter mudado antes de começarmos a escutar
     return () => { window.removeEventListener('saiu', saiu); window.removeEventListener('hashchange', hash); window.removeEventListener('recado', mostrar); };
   }, []);
 
