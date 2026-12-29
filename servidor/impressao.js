@@ -1,30 +1,37 @@
 // =====================================================================
 // IMPRESSÃO
-// 1) Monta o papel (cozinha, conta, comprovante) como uma lista de linhas.
+// 1) Junta os dados do pedido e monta o papel com o modelo escolhido em
+//    Ajustes > Modelos de impressão (as regras do papel estão em telas/papel.js).
 // 2) Guarda na fila (tabela impressoes).
 // 3) Manda para a impressora do Windows. Quem imprime de verdade é o
 //    Electron (electron/main.js), que passa a função "imprimir" para cá.
 // =====================================================================
 const net = require('node:net');
+const fs = require('node:fs');
+const path = require('node:path');
+const QRCode = require('qrcode');
+const Papel = require('../telas/papel.js');
 const { agora } = require('./banco');
-const { reais } = require('./util');
+const { reais, exigir } = require('./util');
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-// Transforma as linhas em HTML, no tamanho da bobina (80 ou 58 mm)
+// A mesma letra da prévia vai dentro do papel, porque o Windows não tem essa fonte
+let fontes;
+const letra = () => (fontes ??= [400, 700].map((peso) => `@font-face{font-family:Papel;font-weight:${peso};src:url(data:font/woff2;base64,${fs.readFileSync(path.join(__dirname, '..', 'telas', 'lib', `papel-${peso}.woff2`)).toString('base64')})}`).join(''));
+
+// Transforma as linhas em HTML, no tamanho da bobina (80 ou 58 mm). É assim que sai na impressora instalada no Windows.
 function paraHtml(linhas, largura = 80) {
-  const corpo = linhas.map((l) => {
-    if (l.traco) return '<hr>';
-    const classe = [l.grande && 'g', l.negrito && 'n', l.centro && 'c'].filter(Boolean).join(' ');
-    return l.direita !== undefined
-      ? `<div class="par ${classe}"><span>${esc(l.t)}</span><span>${esc(l.direita)}</span></div>`
-      : `<div class="${classe}">${esc(l.t)}</div>`;
+  const area = Number(largura) === 58 ? 48 : 72; // área que a impressora consegue usar, em milímetros
+  const lado = { e: 'left', c: 'center', d: 'right' };
+  const corpo = Papel.diagramar(linhas, largura).map((l) => {
+    if (l.desenho) return `<div style="text-align:${lado[l.pos]};padding:1mm 0"><svg width="${Papel.larguraMm(l)}mm" height="${Papel.larguraMm(l) * l.desenho.a / l.desenho.l}mm" viewBox="0 0 ${l.desenho.l} ${l.desenho.a}" shape-rendering="crispEdges"><path d="${Papel.caminho(l.desenho)}"/></svg></div>`;
+    const m = Papel.medidas(l, largura), mm = (n) => `${n.toFixed(3)}mm`;
+    return `<div class="l${l.negrito ? ' n' : ''}${l.fundo ? ' f' : ''}" style="height:${mm(m.alto)};text-align:${lado[l.pos]}"><span style="font-size:${mm(m.letra)};line-height:${mm(m.linha)};height:${mm(m.linha)};transform:scaleY(${m.estica})">${esc(l.x)}</span></div>`;
   }).join('');
-  const util = Number(largura) === 58 ? 48 : 72; // área que a impressora consegue usar
-  return `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><style>
-    @page{margin:0} *{box-sizing:border-box} body{margin:0;width:${util}mm;padding:2mm 1mm 8mm;font:${util === 48 ? 12 : 14}px/1.3 Arial,sans-serif;color:#000}
-    .g{font-size:1.6em;line-height:1.2} .n{font-weight:700} .c{text-align:center} hr{border:0;border-top:1px dashed #000;margin:6px 0}
-    .par{display:flex;justify-content:space-between;gap:8px} .par span:last-child{white-space:nowrap} div{overflow-wrap:anywhere}
+  return `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><style>${letra()}
+    @page{margin:0} *{box-sizing:border-box} body{margin:0;width:${area}mm;padding:2mm 1mm 8mm;font-family:Papel,Consolas,monospace;color:#000;-webkit-print-color-adjust:exact}
+    .l{overflow:hidden} .l span{display:block;white-space:pre;transform-origin:0 0} .n{font-weight:700} .f{background:#000;color:#fff} svg{display:inline-block;vertical-align:top}
   </style><body>${corpo}</body></html>`;
 }
 
@@ -42,31 +49,28 @@ const bytesTexto = (t, simples) => Buffer.from([...(simples ? semAcentos(t) : t)
   return p >= 0 ? 0x80 + p : (semAcentos(c) || '?').charCodeAt(0);
 }));
 
-// Quebra o texto em linhas que cabem no papel, sem cortar palavras
-function quebrar(t, n) {
-  const saida = []; let atual = '';
-  for (let p of String(t).split(' ')) {
-    while (p.length > n) { if (atual) { saida.push(atual); atual = ''; } saida.push(p.slice(0, n)); p = p.slice(n); }
-    if (atual && (atual + ' ' + p).length > n) { saida.push(atual); atual = p; } else atual = atual ? atual + ' ' + p : p;
+// Um desenho vira pontos: 8 por milímetro. Vai com a margem já incluída, para sair no lugar certo em qualquer impressora.
+function pontos(l, largura) {
+  const { desenho } = l, k = Papel.vezes(l), ponto = Papel.lerBits(desenho), total = Papel.colunas(largura) * 12;
+  const larg = desenho.l * k, sobra = Math.max(0, total - larg), antes = l.pos === 'c' ? Math.floor(sobra / 2) : l.pos === 'd' ? sobra : 0;
+  const bytes = Math.ceil(Math.min(total, antes + larg) / 8), partes = [];
+  const altura = desenho.a * k;
+  for (let y0 = 0; y0 < altura; y0 += 240) { // em pedaços, porque algumas impressoras têm pouca memória
+    const h = Math.min(240, altura - y0), imagem = Buffer.alloc(bytes * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < larg && antes + x < total; x++) if (ponto(Math.floor(x / k), Math.floor((y0 + y) / k))) imagem[y * bytes + ((antes + x) >> 3)] |= 128 >> ((antes + x) & 7);
+    partes.push(Buffer.from([0x1d, 0x76, 0x30, 0, bytes & 255, bytes >> 8, h & 255, h >> 8]), imagem);
   }
-  return [...saida, atual];
+  return Buffer.concat(partes);
 }
 
 function paraEscPos(linhas, { largura = 80, gaveta = false, semAcento = false } = {}) {
-  const colunas = Number(largura) === 58 ? 32 : 48;
   const b = [Buffer.from([0x1b, 0x40, 0x1b, 0x74, 3])]; // reinicia e escolhe a tabela PC860
-  for (const l of linhas) {
-    if (l.traco) { b.push(Buffer.from('-'.repeat(colunas) + '\n')); continue; }
-    const cabe = l.grande ? colunas / 2 : colunas;
-    b.push(Buffer.from([0x1b, 0x61, l.centro ? 1 : 0, 0x1b, 0x45, l.negrito ? 1 : 0, 0x1d, 0x21, l.grande ? 0x11 : 0]));
-    let textos;
-    if (l.direita !== undefined) {
-      const d = String(l.direita), partes = quebrar(l.t, Math.max(4, cabe - d.length - 1)), fim = partes.pop();
-      textos = [...partes, fim + ' '.repeat(Math.max(1, cabe - fim.length - d.length)) + d];
-    } else textos = quebrar(l.t, cabe);
-    for (const t of textos) b.push(bytesTexto(t, semAcento), Buffer.from('\n'));
+  for (const l of Papel.diagramar(linhas, largura)) {
+    if (l.desenho) { b.push(Buffer.from([0x1b, 0x61, 0, 0x1d, 0x21, 0, 0x1d, 0x42, 0, 0x0a]), pontos(l, largura), Buffer.from('\n')); continue; }
+    // ESC a = lugar na linha, ESC E = negrito, GS ! = tamanho, GS B = fundo preto
+    b.push(Buffer.from([0x1b, 0x61, { e: 0, c: 1, d: 2 }[l.pos], 0x1b, 0x45, l.negrito ? 1 : 0, 0x1d, 0x21, ((l.l - 1) << 4) | (l.a - 1), 0x1d, 0x42, l.fundo ? 1 : 0]), bytesTexto(l.x, semAcento), Buffer.from('\n'));
   }
-  b.push(Buffer.from([0x1b, 0x61, 0, 0x1b, 0x45, 0, 0x1d, 0x21, 0, 0x0a, 0x0a, 0x0a, 0x0a, 0x1d, 0x56, 0x42, 0])); // avança e corta
+  b.push(Buffer.from([0x1b, 0x61, 0, 0x1b, 0x45, 0, 0x1d, 0x21, 0, 0x1d, 0x42, 0, 0x0a, 0x0a, 0x0a, 0x0a, 0x1d, 0x56, 0x42, 0])); // avança e corta
   if (gaveta) b.push(GAVETA);
   return Buffer.concat(b);
 }
@@ -125,6 +129,8 @@ function criarImpressao(banco, avisar) {
     } finally { trabalhando = false; avisar(); }
   }
 
+  const modelo = (tipo, cfg) => Papel.arrumar(tipo, cfg[`modelo_${tipo}`]);
+
   // Papel da cozinha: um para cada setor (Cozinha recebe comida, Bar recebe bebida)
   function pedido(envioId) {
     const cfg = banco.config();
@@ -137,14 +143,9 @@ function criarImpressao(banco, avisar) {
     for (const i of itens) { if (!setores.has(i.setor_id)) setores.set(i.setor_id, []); setores.get(i.setor_id).push(i); }
     const titulo = tituloVenda(venda, cfg);
     for (const lista of setores.values()) {
-      enfileirar(`${lista[0].setor}: ${titulo}`, lista[0].impressora, [
-        { t: lista[0].setor.toUpperCase(), centro: true, negrito: true },
-        { t: titulo.toUpperCase(), centro: true, negrito: true, grande: true },
-        ...(venda.cliente ? [{ t: venda.cliente, centro: true }] : []),
-        { t: `${envio.em.slice(11, 16)}  -  ${envio.quem}`, centro: true }, { traco: true },
-        ...lista.flatMap((i) => [{ t: `${i.qtd}x ${i.nome}`, negrito: true, grande: true }, ...(i.detalhes ? [{ t: `>> ${i.detalhes}`, negrito: true }] : [])]),
-        ...(envio.recado ? [{ traco: true }, { t: `RECADO: ${envio.recado}`, negrito: true }] : []),
-      ], lista[0].largura);
+      const dados = { setor: lista[0].setor.toUpperCase(), titulo: titulo.toUpperCase(), hora: `${envio.em.slice(11, 16)} - ${envio.quem}`, cliente: venda.cliente,
+        itens: lista.map(({ qtd, nome, detalhes }) => ({ qtd, nome, detalhes })), recado: envio.recado && `RECADO: ${envio.recado}` };
+      enfileirar(`${lista[0].setor}: ${titulo}`, lista[0].impressora, Papel.montar(modelo('cozinha', cfg), dados), lista[0].largura);
     }
   }
 
@@ -160,33 +161,49 @@ function criarImpressao(banco, avisar) {
     ], i.largura);
   }
 
-  // Conta do cliente (antes de pagar) ou comprovante (depois de pagar)
-  function linhasConta(v) {
-    const cfg = banco.config();
-    const linhas = [{ t: cfg.nome_restaurante, centro: true, negrito: true, grande: true },
-      { t: `${tituloVenda(v, cfg)}  -  ${agora().slice(8, 10)}/${agora().slice(5, 7)}/${agora().slice(0, 4)} ${agora().slice(11, 16)}`, centro: true }, { traco: true }];
-    for (const i of v.itens.filter((x) => !x.cancelado_em)) {
-      linhas.push({ t: `${i.qtd}x ${i.nome}`, direita: reais(i.preco * i.qtd) });
-      if (i.detalhes) linhas.push({ t: `   ${i.detalhes}` });
-    }
-    linhas.push({ traco: true });
-    if (v.servico) linhas.push({ t: `Serviço (${v.servico_pct}%, opcional)`, direita: reais(v.servico) });
-    if (v.taxa_entrega) linhas.push({ t: `Entrega (${v.bairro})`, direita: reais(v.taxa_entrega) });
-    if (v.ajuste_canal) linhas.push({ t: `Taxas e descontos ${v.canal}`, direita: reais(v.ajuste_canal) });
-    if (v.desconto) linhas.push({ t: 'Desconto', direita: reais(-v.desconto) });
-    linhas.push({ t: 'TOTAL', direita: reais(v.total), negrito: true, grande: true });
-    for (const p of v.pagamentos) linhas.push({ t: `Pago: ${p.forma}`, direita: reais(p.valor) }, ...(p.troco ? [{ t: 'Troco', direita: reais(p.troco) }] : []));
-    if (v.pago_online) linhas.push({ t: `Pago no ${v.canal}`, direita: reais(v.pago_online) });
-    if ((v.pagamentos.length || v.pago_online) && v.falta > 0) linhas.push({ t: 'Falta pagar', direita: reais(v.falta), negrito: true });
-    if (v.tipo === 'entrega' || v.tipo === 'retirada') {
-      linhas.push({ traco: true }, { t: v.cliente?.nome || '', negrito: true, grande: true }, { t: v.cliente?.telefone || '' });
-      if (v.endereco) linhas.push({ t: v.endereco, negrito: true });
-      if (v.falta > 0) linhas.push({ t: `Receber em: ${v.pagamento_previsto}`, negrito: true });
-      if (v.falta > 0 && v.troco_para > v.falta) linhas.push({ t: `Levar troco: ${reais(v.troco_para - v.falta)} (para ${reais(v.troco_para)})`, negrito: true });
-    }
-    linhas.push({ traco: true }, ...(cfg.rodape_cupom ? [{ t: cfg.rodape_cupom, centro: true }] : []), { t: 'Sem valor fiscal', centro: true });
-    return linhas;
+  // Endereço da venda separado em partes. Ele é guardado como "Rua, número - complemento - bairro - Ref.: ..."
+  function separarEndereco(v) {
+    const [lugar, ...resto] = v.endereco.split(' - Ref.: '), partes = lugar.split(' - ');
+    if (v.bairro && partes.length > 1 && partes.at(-1) === v.bairro) partes.pop();
+    return { rua: partes[0], endereco: partes.join(', '), ref: resto.length ? `Ref.: ${resto.join(' - Ref.: ')}` : '' };
   }
+  // Código que abre a rota no celular. Leva só o endereço: nada de nome, telefone ou complemento
+  function codigoMapa(rua, v, cfg) {
+    if (!rua) return null;
+    const busca = [rua, v.bairro, [cfg.mapa_cidade, cfg.mapa_uf].filter(Boolean).join(' - ')].filter(Boolean).join(', ');
+    // Sem acentos o código fica menor e mais fácil de ler
+    const { size, data } = QRCode.create(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(semAcentos(busca)).replace(/%20/g, '+')}`, { errorCorrectionLevel: 'L' }).modules;
+    const passo = Math.ceil(size / 8), bits = Buffer.alloc(passo * size);
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (data[y * size + x]) bits[y * passo + (x >> 3)] |= 128 >> (x & 7);
+    return { l: size, a: size, bits: bits.toString('base64') };
+  }
+  const telefone = (n) => String(n || '').replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3');
+
+  // Conta do cliente (antes de pagar), comprovante (depois de pagar) ou papel que vai com a entrega
+  function linhasConta(v) {
+    const cfg = banco.config(), quando = agora(), entrega = v.tipo === 'entrega', titulo = tituloVenda(v, cfg);
+    const troco = v.falta > 0 && v.troco_para > v.falta ? v.troco_para - v.falta : 0, dados = {
+      logo: Papel.lerLogo(cfg.logo_papel), nome: cfg.nome_restaurante, titulo: entrega ? titulo.toUpperCase() : titulo,
+      hora: `${quando.slice(8, 10)}/${quando.slice(5, 7)}/${quando.slice(0, 4)} ${quando.slice(11, 16)}`,
+      itens: v.itens.filter((i) => !i.cancelado_em).map((i) => ({ qtd: i.qtd, nome: i.nome, detalhes: i.detalhes, valor: reais(i.preco * i.qtd) })),
+      taxas: [v.servico && [`Serviço (${v.servico_pct}%, opcional)`, reais(v.servico)], v.taxa_entrega && [`Entrega (${v.bairro})`, reais(v.taxa_entrega)],
+        v.ajuste_canal && [`Taxas e descontos ${v.canal}`, reais(v.ajuste_canal)], v.desconto && ['Desconto', reais(-v.desconto)]].filter(Boolean),
+      total: [['TOTAL', reais(v.total)]],
+      pago: [...v.pagamentos.map((p) => [`Pago: ${p.forma}`, reais(p.valor)]), ...(v.pago_online ? [[`Pago no ${v.canal}`, reais(v.pago_online)]] : [])],
+      rodape: cfg.rodape_cupom, fiscal: 'Sem valor fiscal',
+    };
+    if (entrega) {
+      const { rua, endereco, ref } = separarEndereco(v), forma = v.pagamento_previsto ? ` EM ${v.pagamento_previsto.toUpperCase()}` : '';
+      Object.assign(dados, { cliente: v.cliente?.nome, fone: telefone(v.cliente?.telefone), endereco, bairro: v.bairro && (/^bairro\b/i.test(v.bairro) ? v.bairro : `Bairro ${v.bairro}`), ref, mapa: codigoMapa(rua, v, cfg),
+        cobrar: v.falta > 0 ? `COBRAR ${reais(v.falta)}${forma}` : 'JÁ ESTÁ PAGO', troco: troco && `LEVAR TROCO DE ${reais(troco)}` });
+    } else {
+      const voltou = v.pagamentos.reduce((s, p) => s + p.troco, 0), retirada = v.tipo === 'retirada';
+      Object.assign(dados, { quem: quemAtendeu(v), cliente: v.cliente && [v.cliente.nome, telefone(v.cliente.telefone)], troco: voltou && [['Troco', reais(voltou)]],
+        falta: v.falta > 0 ? [...(retirada || dados.pago.length ? [['Falta pagar', reais(v.falta)]] : []), retirada && v.pagamento_previsto && `Receber em: ${v.pagamento_previsto}`, troco && `Troco: ${reais(troco)} (para ${reais(v.troco_para)})`] : [] });
+    }
+    return Papel.montar(modelo(entrega ? 'motoboy' : 'balcao', cfg), dados);
+  }
+  const quemAtendeu = (v) => { const f = banco.um('SELECT nome FROM funcionarios WHERE id = ?', v.funcionario_id); return f && `Atendente: ${f.nome}`; };
   function conta(v, gaveta = false) {
     const cfg = banco.config();
     enfileirar(`Conta: ${tituloVenda(v, cfg)}`, cfg.impressora_caixa, linhasConta(v), cfg.largura_papel, gaveta);
@@ -198,7 +215,16 @@ function criarImpressao(banco, avisar) {
     { t: 'TESTE', centro: true, negrito: true, grande: true }, { t: 'Se você está lendo isto, a impressora está funcionando.', centro: true },
     { t: 'Acentos: ção, pão, maçã, água', centro: true }], largura);
 
-  return { pedido, cancelamento, conta, contaEscPos, teste, processar, definirImpressora: (fn) => { imprimir = fn; } };
+  // Imprime um pedido inventado no modelo que está na tela, mesmo sem salvar
+  function testeModelo(tipo, partes, mudancas) {
+    const cfg = { ...banco.config(), ...mudancas }, setor = banco.um('SELECT impressora, largura FROM setores WHERE ativo = 1 ORDER BY id LIMIT 1');
+    const onde = tipo === 'cozinha' ? setor : { impressora: cfg.impressora_caixa, largura: Number(cfg.largura_papel) };
+    exigir(onde?.impressora, `Escolha a impressora ${tipo === 'cozinha' ? 'da cozinha' : 'do caixa'} em Ajustes, Impressoras.`);
+    enfileirar('Teste de impressão', onde.impressora, Papel.montar(Papel.arrumar(tipo, partes), Papel.exemplo(tipo, cfg)), onde.largura);
+    return onde;
+  }
+
+  return { testeModelo, pedido, cancelamento, conta, contaEscPos, teste, processar, definirImpressora: (fn) => { imprimir = fn; } };
 }
 
 module.exports = { criarImpressao, paraHtml, paraEscPos };

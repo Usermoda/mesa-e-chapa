@@ -101,7 +101,7 @@ test('delivery por bairro, balcão e dados do cliente', async () => {
   assert.equal((await m.vendedor('GET', '/clientes?telefone=1&q=51900000000')).id, cli.id);
   const base = { chave: chave(), tipo: 'entrega', cliente_id: cli.id, endereco_id: cli.enderecos[0].id, forma_id: m.forma('Dinheiro'), troco_para: 10000, itens: [{ produto_id: m.prod('X-Burger').id, qtd: 1 }] };
   let v = await m.vendedor('POST', '/vendas', base); assert.equal(v.total, 3600); assert.equal(v.taxa_entrega, 800);
-  await m.espera(); assert.equal(m.papeis.length, 2); assert.match(m.papeis[1].html, /Levar troco: R\$ 64,00/);
+  await m.espera(); assert.equal(m.papeis.length, 2); assert.match(m.papeis[1].html, /LEVAR TROCO DE R\$ 64,00/);
   await m.vendedor('POST', `/entregas/${v.id}`, { para: 'rua' });
   await m.vendedor('POST', `/entregas/${v.id}`, { para: 'entregue' }, 409); // falta receber
   await m.vendedor('POST', '/caixa/abrir', { valor: 0 });

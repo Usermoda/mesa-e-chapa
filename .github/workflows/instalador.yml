@@ -1,7 +1,8 @@
 # Roda os testes e monta o instalador do Windows.
 # - Em cada mudança: o instalador fica em Actions > (a execução) > Artifacts.
-# - Ao criar a tag v0.1.0 (igual à versão do package.json): publica em Releases,
-#   e os programas já instalados se atualizam sozinhos.
+# - Quando o número da versão muda no ramo main (package.json) e tudo passa: publica
+#   em Releases sozinho, e os programas já instalados se atualizam.
+# - Criar a tag v0.1.0 à mão (igual à versão do package.json) também publica.
 name: Instalador
 
 on:
@@ -15,7 +16,8 @@ permissions:
 
 concurrency:
   group: instalador-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  # Só um pull request pode ser cortado no meio. Uma publicação sempre vai até o fim.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   testes:
@@ -82,11 +84,17 @@ jobs:
             Start-Process $p.FullName
             Invoke-RestMethod http://localhost:8090/api/inicio -MaximumRetryCount 20 -RetryIntervalSec 2
           }
-          Invoke-WebRequest https://github.com/Usermoda/mesa-e-chapa/releases/download/v0.1.0/Mesa-e-Chapa-Instalador-0.1.0.exe -OutFile antiga.exe
-          Start-Process ./antiga.exe -ArgumentList '/S' -Wait
-          Write-Host "Versão antiga: $((Abrir).versao)"
+          function Instalar-Antiga($numero) {
+            Invoke-WebRequest "https://github.com/Usermoda/mesa-e-chapa/releases/download/v$numero/Mesa-e-Chapa-Instalador-$numero.exe" -OutFile antiga.exe
+            Start-Process ./antiga.exe -ArgumentList '/S' -Wait
+            $r = Abrir
+            Write-Host "Versão antiga: $($r.versao)"
+            if ($r.versao -ne $numero) { throw 'A versão antiga não abriu.' }
+          }
+          Instalar-Antiga '0.1.0'
           $dados = @{ nome_restaurante = 'Lancheria Exemplo'; qtd_mesas = 5; pin = '1234'; impressora_caixa = ''; impressora_cozinha = ''; exemplo = $true } | ConvertTo-Json
           Invoke-RestMethod http://localhost:8090/api/instalar -Method Post -ContentType 'application/json' -Body $dados | Out-Null
+          Instalar-Antiga '0.2.0' # passa por cada versão publicada, como um cliente que atualizou sempre
           $nova = Get-ChildItem release/*.exe | Select-Object -First 1
           $versao = (Get-Content package.json | ConvertFrom-Json).version
           foreach ($vez in 1, 2) { # na segunda vez, a versão nova está aberta e só minimiza ao fechar
@@ -105,8 +113,8 @@ jobs:
           Get-NetFirewallRule -DisplayName 'Mesa e Chapa (celulares)' | Format-List DisplayName, Enabled, Direction, Action, Profile
 
   publicar:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: windows
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    needs: windows # que só roda depois dos testes e do Android
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -114,15 +122,36 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ github.repository }}
-      TAG: ${{ github.ref_name }}
     steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - name: Esta versão já foi publicada?
+        id: versao
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          # rascunho = true ou false; vazio quando a Release ainda não existe
+          rascunho=$(gh api "repos/$GH_REPO/releases?per_page=100" --jq "[.[] | select(.tag_name == \"$tag\") | .draft | tostring][0] // \"\"")
+          if [ "$GITHUB_REF_TYPE" = branch ] && [ "$rascunho" = false ]; then
+            echo "A $tag já está publicada. Para publicar outra, mude o número no package.json."
+            exit 0
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "rascunho=$rascunho" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v8
+        if: steps.versao.outputs.tag
         with: { name: instalador-windows, path: release }
       - uses: actions/download-artifact@v8
+        if: steps.versao.outputs.tag
         with: { name: aplicativo-android, path: apk }
-      - name: Criar a Release, se ainda não existir
-        run: gh release create "$TAG" --verify-tag --title "Mesa e Chapa $TAG" --generate-notes || gh release view "$TAG"
-      # latest.yml vai por último: é ele que avisa os programas que há versão nova
-      - run: |
+      # Nasce como rascunho e só aparece para todos com os arquivos já dentro.
+      # latest.yml vai por último: é ele que avisa os programas que há versão nova.
+      - name: Publicar
+        if: steps.versao.outputs.tag
+        env:
+          TAG: ${{ steps.versao.outputs.tag }}
+          RASCUNHO: ${{ steps.versao.outputs.rascunho }}
+        run: |
+          if [ -z "$RASCUNHO" ]; then gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Mesa e Chapa $TAG" --generate-notes; fi
           gh release upload "$TAG" release/*.exe release/*.blockmap apk/*.apk --clobber
           gh release upload "$TAG" release/latest.yml --clobber
+          if [ "$RASCUNHO" != false ]; then gh release edit "$TAG" --draft=false --latest --target "$GITHUB_SHA"; fi

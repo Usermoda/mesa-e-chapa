@@ -9,7 +9,7 @@
 1. Abra o instalador. O Windows pode mostrar **"O Windows protegeu o computador"**, porque o instalador ainda não tem assinatura digital. Toque em **Mais informações** e **Executar assim mesmo**.
 2. Siga os passos: restaurante, senha do Admin, impressoras, cardápio e celulares.
 3. **Anote as senhas provisórias** do Vendedor e do Garçom. Cada um cria a sua ao entrar.
-4. Em **Ajustes > Impressoras**, imprima um teste em cada impressora.
+4. Em **Ajustes > Impressoras**, imprima um teste em cada impressora. Em **Ajustes > Modelos de impressão**, escolha o que sai em cada papel, onde e de que tamanho.
 5. Em **Ajustes > Cópia de segurança**, escolha um pendrive ou pasta e crie uma senha. Sem essa senha, ninguém abre a cópia.
 6. Em **Ajustes > Cardápio**, coloque as fotos dos produtos e confira as **Opções** de cada categoria ("Sem cebola", "Sem gelo"). Produto sem foto mostra um desenho.
 

@@ -10,6 +10,7 @@ import { Bairros, Formas } from '/paginas/ajustes/listas.js';
 import { Mapa } from '/paginas/ajustes/mapa.js';
 import { AjustesCaixa } from '/paginas/ajustes/caixa.js';
 import { Impressoras } from '/paginas/ajustes/impressoras.js';
+import { Modelos } from '/paginas/ajustes/modelos.js';
 import { Celulares } from '/paginas/ajustes/celulares.js';
 import { Usuarios } from '/paginas/ajustes/usuarios.js';
 import { Aplicativos } from '/paginas/ajustes/aplicativos.js';
@@ -20,13 +21,14 @@ import { Sobre } from '/paginas/ajustes/sobre.js';
 // [endereço, nome no menu, componente, só o Admin vê?, ajustes gerais que esse assunto muda, ícone (telas/icones.js)]
 // Para criar um assunto: acrescente uma linha aqui e monte a tela dele com a peça Parte (ajustes/comum.js).
 const ASSUNTOS = [
-  ['restaurante', 'Restaurante', Restaurante, false, ['nome_restaurante', 'nome_programa', 'logo', 'cor', 'letra', 'palavra_mesa', 'qtd_mesas', 'usa_mesas', 'usa_balcao', 'usa_delivery', 'rodape_cupom'], 'loja'],
+  ['restaurante', 'Restaurante', Restaurante, false, ['nome_restaurante', 'nome_programa', 'logo', 'logo_papel', 'cor', 'letra', 'palavra_mesa', 'qtd_mesas', 'usa_mesas', 'usa_balcao', 'usa_delivery', 'rodape_cupom'], 'loja'],
   ['cardapio', 'Cardápio', Cardapio, false, [], 'cardapio'],
   ['bairros', 'Bairros e taxas', Bairros, false, [], 'bairro'],
   ['mapa', 'Mapa das entregas', Mapa, false, ['origem_rua', 'origem_numero', 'origem_bairro'], 'lugar'],
   ['formas', 'Formas de pagamento', Formas, false, [], 'cartao'],
   ['caixa', 'Caixa', AjustesCaixa, false, ['pedir_inicial', 'comprovante_auto', 'abrir_gaveta', 'fechamento_cego', 'servico_pct', 'desconto_max', 'avisar_retirada', 'estoque_bloquear', 'fiscal_pedir_cpf'], 'dinheiro'],
   ['impressoras', 'Impressoras', Impressoras, false, ['rede_sem_acento'], 'impressora'],
+  ['modelos', 'Modelos de impressão', Modelos, false, ['modelo_balcao', 'modelo_cozinha', 'modelo_motoboy', 'rodape_cupom', 'logo_papel'], 'conta'],
   ['celulares', 'Celulares', Celulares, false, [], 'celular'],
   ['usuarios', 'Usuários', Usuarios, true, [], 'clientes'],
   ['aplicativos', 'Aplicativos', Aplicativos, true, [], 'ligado'],
@@ -59,6 +61,8 @@ const ESTILO = `
 .aj-resumo { cursor: pointer; font-weight: 700; min-height: 3rem; display: flex; align-items: center; }
 .aj-resumo::before { content: '+'; font-size: 1.5rem; width: 1.6rem; flex: none; } .aj details[open] > summary::before { content: '−'; }
 .aj p, .aj .forte, .aj small, .aj h2 { overflow-wrap: anywhere; }
+/* Modelos de impressão usa a tela toda: o menu de assuntos some e aparece o Voltar */
+.aj.aj-cheio { grid-template-columns: minmax(0, 1fr); } .aj-cheio > .aj-menu { display: none; } .aj-cheio .aj-voltar { display: inline-flex; }
 @media (max-height: 620px) { .aj .tela-topo { padding-top: .55rem; padding-bottom: .5rem; } .aj-corpo > .tela-topo { min-height: 0; } .aj-assunto { min-height: 2.45rem; } .aj .tela-pe { padding: .55rem 1.2rem; } }
 @media (max-width: 400px) { .aj-janela-pe .perigo .icone { display: none; } }
 @media (max-width: 860px) {
@@ -101,8 +105,8 @@ export function Ajustes() {
     },
   };
 
-  return html`<div class=${'aj ' + (pedido ? 'com-assunto' : 'sem-assunto')}><style>${ESTILO}</style>
+  return html`<div class=${'aj ' + (pedido ? 'com-assunto' : 'sem-assunto') + (id === 'modelos' ? ' aj-cheio' : '')}><style>${ESTILO}</style>
     <nav class="tela aj-menu" aria-label="Assuntos dos ajustes"><div class="tela-topo"><h1>Ajustes</h1></div>
-      <div class="tela-meio">${lista.map(([x, n, , , ks, icone]) => html`<button key=${x} type="button" class="aj-assunto" aria-current=${x === id ? 'page' : undefined} onClick=${() => ir('ajustes/' + x)}><${Icone} nome=${icone || 'ajustes'} />${n}${ks.some((k) => mudancas[k] !== undefined) && html`<span class="etiqueta amarela">Falta salvar</span>`}<span class="aj-seta"><${Icone} nome="avancar" t="1.1" /></span></button>`)}</div></nav>
+      <div class="tela-meio">${lista.map(([x, n, , , ks, icone]) => html`<button key=${x} type="button" class="aj-assunto" aria-current=${x === id ? 'page' : undefined} onClick=${() => ir('ajustes/' + x)}><${Icone} nome=${icone || 'ajustes'} />${n}${ks.some((k) => mudancas[k] !== undefined && lista.find((l) => l[4].includes(k))[0] === x) && html`<span class="etiqueta amarela">Falta salvar</span>`}<span class="aj-seta"><${Icone} nome="avancar" t="1.1" /></span></button>`)}</div></nav>
     <section class="tela aj-corpo" aria-label=${nome}><${Assunto} key=${id} a=${a} /></section></div>`;
 }

@@ -24,7 +24,8 @@ juntar('Chromium, Node.js e demais partes do Electron', 'As licenças completas 
 juntar('SQLite', 'O SQLite é de domínio público. https://www.sqlite.org/copyright.html\n\nThe author disclaims copyright to this source code. In place of a legal notice, here is a blessing:\n\n   May you do good and not evil.\n   May you find forgiveness for yourself and forgive others.\n   May you share freely, never taking more than you give.');
 juntar('Preact (telas/lib/preact.js)', MIT('2015-present Jason Miller'));
 juntar('htm (telas/lib/preact.js)', ler('node_modules', 'htm', 'LICENSE'));
-juntar('Fonte Atkinson Hyperlegible', ler('telas', 'lib', 'LICENCA-FONTE.txt'));
+juntar('Fonte Figtree', ler('telas', 'lib', 'LICENCA-FONTE.txt'));
+juntar('Fonte Roboto Mono (papel da impressora)', ler('telas', 'lib', 'LICENCA-FONTE-PAPEL.txt'));
 
 // Dependências do programa e as dependências delas
 const vistos = new Map();

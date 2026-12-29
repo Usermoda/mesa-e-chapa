@@ -50,4 +50,4 @@ A próxima versão sai como `Mesa-e-Chapa.apk`.
 
 ## Lançar uma versão
 
-O número vem do `package.json`. A mesma tag `v...` que publica o instalador do Windows também anexa o APK na Release.
+O número vem do `package.json`. A publicação que leva o instalador do Windows para a Release também leva o APK.

@@ -25,6 +25,7 @@ async function medirAltura(paginas) {
   const d = paginas.debugger;
   d.attach('1.3');
   try {
+    await d.sendCommand('Runtime.evaluate', { expression: 'document.fonts.ready.then(() => 1)', awaitPromise: true }); // a letra do papel já carregou?
     const { root } = await d.sendCommand('DOM.getDocument');
     const { nodeId } = await d.sendCommand('DOM.querySelector', { nodeId: root.nodeId, selector: 'body' });
     return (await d.sendCommand('DOM.getBoxModel', { nodeId })).model.height; // em pixels
@@ -43,7 +44,7 @@ async function mandar(nome, html, larguraMm) {
   await janela.loadURL('data:text/html;charset=utf-8;base64,' + Buffer.from(html).toString('base64'));
   const pageSize = tamanhoPagina(await medirAltura(paginas), larguraMm);
   await new Promise((ok, falhou) => {
-    paginas.print({ silent: true, deviceName: nome, pageSize, margins: { marginType: 'printableArea' }, printBackground: false, color: false },
+    paginas.print({ silent: true, deviceName: nome, pageSize, margins: { marginType: 'printableArea' }, printBackground: true, color: false },
       (certo, motivo) => (certo ? ok() : falhou(new Error(`A impressora "${nome}" não aceitou o papel. Confira se ela está ligada. (${motivo})`))));
   });
 }
