@@ -76,8 +76,8 @@ function criarPublico({ banco, online, avisar, prova, ruaNosBairros }) {
 
   // A página já sai com o nome do restaurante, para aparecer certo ao mandar o endereço no WhatsApp
   function pagina(res) {
-    const c = banco.config(), troca = { nome: c.nome_restaurante, cor: c.cor, imagem: c.logo && c.online_endereco ? `<meta property="og:image" content="${esc(c.online_endereco)}/api/logo">` : '' };
-    const texto = fs.readFileSync(path.join(TELAS, 'publico', 'index.html'), 'utf8').replace(/\{\{(nome|cor)\}\}/g, (_, k) => esc(troca[k])).replace('{{imagem}}', () => troca.imagem);
+    const c = banco.config(), troca = { nome: c.nome_restaurante, cor: c.cor, icone: c.online_icone_de, imagem: c.logo && c.online_endereco ? `<meta property="og:image" content="${esc(c.online_endereco)}/api/logo">` : '' };
+    const texto = fs.readFileSync(path.join(TELAS, 'publico', 'index.html'), 'utf8').replace(/\{\{(nome|cor|icone)\}\}/g, (_, k) => esc(troca[k])).replace('{{imagem}}', () => troca.imagem);
     res.writeHead(200, { 'Content-Type': TIPOS['.html'], 'Cache-Control': 'no-cache' }); res.end(texto);
   }
 
@@ -87,7 +87,16 @@ function criarPublico({ banco, online, avisar, prova, ruaNosBairros }) {
     const c = banco.config(), pedido = /^[\w-]{22}$/.test(codigo || '') ? '?pedido=' + codigo : '';
     res.writeHead(200, { 'Content-Type': TIPOS['.webmanifest'], 'Cache-Control': 'no-cache' });
     res.end(JSON.stringify({ id: '/', name: c.nome_restaurante, short_name: c.nome_restaurante, lang: 'pt-BR', start_url: '/' + pedido, scope: '/', display: 'standalone', background_color: '#FFFFFF', theme_color: c.cor,
-      icons: [{ src: '/icones/192.png', sizes: '192x192', type: 'image/png' }, { src: '/icones/512.png', sizes: '512x512', type: 'image/png' }, { src: '/icones/mascara.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }] }));
+      icons: [{ src: '/icone.png?v=' + c.online_icone_de, sizes: tamanho(c.online_icone), type: 'image/png' }, { src: '/icone-mascara.png?v=' + c.online_icone_de, sizes: tamanho(c.online_icone_mascara), type: 'image/png', purpose: 'maskable' }] }));
+  }
+  // Largura e altura ficam sempre no mesmo lugar de um PNG. Sem ícone próprio, vai o do programa, de 512
+  const tamanho = (png) => { if (!png) return '512x512'; const b = Buffer.from(png.slice(0, 64), 'base64'); return `${b.readUInt32BE(16)}x${b.readUInt32BE(20)}`; };
+
+  // O ícone do restaurante, que a tela do gestor desenhou (telas/icone-online.js). Enquanto não existe, vai o do programa
+  function icone(req, res, mascara) {
+    const png = banco.config()[mascara ? 'online_icone_mascara' : 'online_icone'];
+    if (!png) return arquivo(req, res, mascara ? '/icones/mascara.png' : '/icones/512.png');
+    res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-cache' }); res.end(Buffer.from(png, 'base64'));
   }
 
   const servidor = http.createServer(async (req, res) => {
@@ -109,6 +118,8 @@ function criarPublico({ banco, online, avisar, prova, ruaNosBairros }) {
         exigir(metodo === 'GET', 'Não permitido.', 405);
         if (caminho === '/') return pagina(res);
         if (caminho === '/cardapio.webmanifest') return ficha(res, url.searchParams.get('pedido'));
+        // Os dois últimos nomes são os que o iPhone procura sozinho
+        if (['/icone.png', '/icone-mascara.png', '/apple-touch-icon.png', '/apple-touch-icon-precomposed.png'].includes(caminho)) return icone(req, res, caminho === '/icone-mascara.png');
         if (caminho === '/sw.js') return arquivo(req, res, '/publico/sw.js');
         exigir(LIBERADOS.has(caminho) || PASTAS.test(caminho), 'Não encontrado.', 404);
         return arquivo(req, res, caminho);

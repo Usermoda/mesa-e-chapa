@@ -2,6 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { iniciar } = require('./apoio-online');
+const { SENHAS } = require('./apoio');
 const { CIDADE } = require('./ibge-falso');
 
 for (const [largura, altura] of [[320, 568], [390, 760], [1280, 720]]) test(`cliente faz um pedido inteiro e acompanha até a entrega (${largura}x${altura})`, async (t) => {
@@ -90,4 +91,32 @@ test('cupom: confere, desconta, e o que não serve não trava o pedido', async (
   // Troca por um item barato: o cupom deixa de valer e o botão resolve
   await a.botao('Colocar mais coisas').click(); await a.colocar('Refrigerante lata'); await a.botao('Ver meu pedido (2)', false).click(); await a.botao('Tirar um X-Burger').click(); await a.ver(/a partir de R\$ 25,00/);
   await a.botao('Tire o cupom para continuar').click(); await a.botao('Tem um cupom?').waitFor(); await a.botao('Pix').click(); await a.botao('Fazer o pedido').click(); await a.ver('Esperando o restaurante aceitar'); assert.deepEqual(a.erros, []);
+});
+
+test('ícone na tela de início: hambúrguer na cor do restaurante, e o logo quando houver', async (t) => {
+  const a = await iniciar(t), { p } = a, html = async () => (await fetch(a.loja)).text(), ficha = async () => (await fetch(a.loja + '/cardapio.webmanifest')).json();
+  const etiqueta = (s) => /apple-touch-icon" href="([^"]+)"/.exec(s)[1], marca = async () => (await a.admin('GET', '/inicio')).icone_falta;
+  // Lê uma imagem no navegador: tamanho, cor de alguns pontos e se tem algo transparente
+  const olhar = (caminho) => p.evaluate(async (c) => { const i = new Image(); i.src = c + '?' + Math.random(); await i.decode(); const q = document.createElement('canvas'); q.width = i.width; q.height = i.height; const x = q.getContext('2d'); x.drawImage(i, 0, 0); const d = x.getImageData(0, 0, i.width, i.height).data, cor = (u, v) => [...d.slice((Math.floor(v * i.height) * i.width + Math.floor(u * i.width)) * 4)].slice(0, 3).join();
+    let vazado = 0; for (let k = 3; k < d.length; k += 4) if (d[k] < 255) vazado++; return { lado: [i.width, i.height], canto: cor(0.01, 0.01), centro: cor(0.5, 0.5), borda: cor(0.12, 0.5), vazado }; }, caminho);
+  const foto = async (caminho, nome) => { if (process.env.CAPTURAS) require('node:fs').writeFileSync(`${process.env.CAPTURAS}/icone-${nome}.png`, Buffer.from(await (await fetch(a.loja + caminho)).arrayBuffer())); };
+  // Ninguém desenhou ainda (só o atendente está na tela): sai o do programa, e a página já abre como aplicativo
+  const s = await html(); assert.match(s, /apple-mobile-web-app-capable" content="yes"/); assert.match(s, /apple-mobile-web-app-title" content="Lancheria Exemplo"/); assert.deepEqual((await olhar('/icone.png')).lado, [512, 512]);
+  assert.equal((await (await a.pagina.context().request.get(a.url + '/api/inicio')).json()).icone_falta, ''); const antes = await marca(); assert.match(antes, /^[\w-]{12}$/);
+  // Um gestor abre o programa: o ícone sai sozinho
+  const g = await a.pagina.context().browser().newContext(); await g.request.post(a.url + '/api/entrar', { data: { usuario: 'admin', senha: SENHAS.admin } }); const tela = await g.newPage(); await tela.goto(a.url);
+  const pronto = async () => { for (let i = 0; i < 100 && await marca(); i++) await p.waitForTimeout(50); assert.equal(await marca(), ''); };
+  await a.admin('POST', '/ajustes', { cor: '#5B2A86' }); await pronto(); let i = await olhar('/icone.png'); assert.deepEqual([i.lado, i.canto, i.vazado], [[512, 512], '91,42,134', 0]); await foto('/icone.png', 'sem-logo');
+  // Logo: largo, com fundo transparente. Fica inteiro, no meio de um quadrado branco
+  const logo = (cor, l, h, fundo = '') => p.evaluate(([c, l, h, f]) => { const q = document.createElement('canvas'); q.width = l; q.height = h; const x = q.getContext('2d'); if (f) { x.fillStyle = f; x.fillRect(0, 0, l, h); } x.fillStyle = c; x.beginPath(); x.ellipse(l / 2, h / 2, l / 2.2, h / 2.2, 0, 0, 7); x.fill(); return q.toDataURL('image/png'); }, [cor, l, h, fundo]);
+  const velho = etiqueta(await html()); await a.admin('POST', '/ajustes', { logo: await logo('#A3201D', 400, 200) }); await pronto(); i = await olhar('/icone.png'); assert.deepEqual([i.canto, i.centro, i.vazado], ['255,255,255', '163,32,29', 0]); await foto('/icone.png', 'logo'); await foto('/icone-mascara.png', 'mascara');
+  assert.notEqual(etiqueta(await html()), velho); assert.equal((await olhar('/icone-mascara.png')).borda, '255,255,255'); // a versão do Android tem mais folga
+  await a.admin('POST', '/ajustes', { logo: await logo('#FFFFFF', 300, 300) }); await pronto(); i = await olhar('/icone.png'); assert.deepEqual([i.canto, i.centro], ['91,42,134', '255,255,255']); // logo branco não some
+  await a.admin('POST', '/ajustes', { logo: await logo('#FFC45C', 300, 300, '#123E7C') }); await pronto(); assert.equal((await olhar('/icone.png')).canto, '18,62,124'); // continua o fundo do próprio logo
+  const f = await ficha(); assert.deepEqual(f.icons.map((x) => x.sizes), ['512x512', '512x512']); for (const x of f.icons) assert.equal((await fetch(a.loja + x.src)).headers.get('content-type'), 'image/png');
+  assert.deepEqual(Buffer.from(await (await fetch(a.loja + '/apple-touch-icon.png')).arrayBuffer()), Buffer.from(await (await fetch(a.loja + '/icone.png')).arrayBuffer()));
+  // Desenho de um logo que já mudou não é guardado, e só entra PNG
+  const b = await (await fetch(a.loja + '/icone.png')).arrayBuffer(), png = 'data:image/png;base64,' + Buffer.from(b).toString('base64'); await a.admin('POST', '/icone-online', { marca: antes, normal: png, mascara: png }); assert.equal(await marca(), '');
+  await assert.rejects(a.admin('POST', '/icone-online', { marca: antes, normal: 'data:image/svg+xml;base64,AAAA', mascara: png }), /Ícone inválido/);
+  assert.equal((await a.admin('GET', '/ajustes')).config.online_icone, undefined); assert.deepEqual(a.erros, []);
 });

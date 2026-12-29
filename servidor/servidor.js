@@ -226,6 +226,11 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     return Object.fromEntries([['fidelidade', fidelidade.ligada() ? '1' : '0'], ...['nome_programa', 'nome_restaurante', 'logo', 'cor', 'letra', 'palavra_mesa', 'qtd_mesas', 'usa_mesas', 'usa_balcao', 'usa_delivery', 'servico_pct', 'pedir_inicial', 'fechamento_cego', 'avisar_retirada', 'fiscal_pedir_cpf', 'estoque_bloquear', 'comprovante_auto', 'ver_nota', 'online_som'].map((k) => [k, c[k]])]);
   }
 
+  // Ícone do cardápio online: quem desenha é a tela (telas/icone-online.js), porque aqui não há como abrir uma imagem.
+  // A marca muda quando o logo ou a cor mudam. Só pedimos o desenho a quem pode mexer nos Ajustes
+  const marcaDoIcone = (c) => hashToken('1' + c.cor + c.logo).slice(0, 12); // o "1" muda se o desenho do ícone mudar
+  const iconeFalta = (eu) => { if (!eu || eu.trocar_pin || !['gestor', 'admin'].includes(eu.papel)) return ''; const c = banco.config(), m = marcaDoIcone(c); return c.configurado === '1' && c.online_icone_de !== m ? m : ''; };
+
   // ---------- Primeira configuração ----------
   async function configurar(d) {
     const aindaNao = () => exigir(banco.config().configurado !== '1', 'O sistema já foi configurado.', 409);
@@ -303,7 +308,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
   // =================================================================
   const ROTAS = [
     ['GET', '/api/inicio', 0, ({ req, eu }) => ({ configurado: banco.config().configurado === '1', local: local(req), termos: TERMOS.versao, config: configPublica(), versao: sistema.versao || 'teste', marca: MARCA.nome, apk: temApk(), licenca: licenca(), versao_nova: (local(req) && sistema.atualizacao?.().pronta) || '',
-      eu: eu || null, internet: daInternet(req),
+      eu: eu || null, internet: daInternet(req), icone_falta: iconeFalta(eu),
       usuarios: [] })], // até a 0.4 vinha a lista de nomes. Vazia, para um celular que ainda está com a tela antiga não travar
     // Usado para conferir se o endereço do túnel chega mesmo neste computador
     ['GET', '/api/prova', 0, () => ({ prova })],
@@ -542,7 +547,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
 
     // Ajustes (gestor e admin)
     ['GET', '/api/ajustes', 3, async ({ eu }) => {
-      const c = banco.config(); delete c.senha_copia;
+      const c = banco.config(); for (const k of ['senha_copia', 'online_icone', 'online_icone_mascara', 'online_icone_de']) delete c[k];
       const r = { config: c, impressoras: (await sistema.impressoras?.()) || [] };
       for (const tab of Object.keys(CADASTROS)) r[tab] = banco.todos(`SELECT * FROM ${tab} WHERE ativo = 1 ORDER BY ${tab === 'categorias' ? 'ordem, id' : 'id'}`);
       if (eu.papel === 'admin') {
@@ -562,6 +567,13 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
       }
       if (novos.online_ligado === '1') exigir(lerSemana(novos.online_horarios ?? banco.config().online_horarios).some((d) => d.length), 'Preencha o horário de atendimento antes de ligar.');
       banco.transacao(() => banco.salvarConfig(novos)); return { ok: true };
+    }],
+    ['POST', '/api/icone-online', 3, ({ corpo }) => {
+      const png = (v) => { exigir(typeof v === 'string' && v.length < 460_000 && /^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]+={0,2}$/.test(v), 'Ícone inválido.'); return v.slice(22); };
+      const novo = { online_icone: png(corpo.normal), online_icone_mascara: png(corpo.mascara), online_icone_de: marcaDoIcone(banco.config()) };
+      // O logo mudou enquanto a tela desenhava: este já não serve, e a tela vai mandar outro
+      if (corpo.marca === novo.online_icone_de) banco.salvarConfig(novo);
+      return { ok: true };
     }],
     ['POST', '/api/cadastro/:t', 3, ({ p, corpo }) => gravar(p[0], null, corpo)],
     ['POST', '/api/cadastro/:t/:n', 3, ({ p, corpo }) => gravar(p[0], p[1], corpo)],
