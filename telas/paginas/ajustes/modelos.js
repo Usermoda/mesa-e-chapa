@@ -39,6 +39,7 @@ const ESTILO = `
 .mi-linha { display: block; overflow: hidden; } .mi-linha > span { display: block; white-space: pre; transform-origin: 0 0; } .mi-desenho { display: block; padding: calc(var(--mm) * 1) 0; } .mi-desenho svg { display: inline-block; vertical-align: top; }
 .mi-pe { display: flex; gap: .6rem; } .mi-pe .botao:last-child { flex: 1; } .mi-largo { display: none; }
 .aj-cheio .aj-barra .abas button { flex: 1 1 0; justify-content: center; padding: .3rem .4rem; } .aj-cheio .aj-barra .abas { flex: 1 1 15rem; display: flex; flex-wrap: nowrap; }
+@container mi (max-width: 24rem) { .mi-pe { gap: .4rem; } .mi-pe .botao { padding: .4rem .55rem; } .mi-pe .icone { display: none; } }
 @container mi (min-width: 820px) {
   .aj-corpo > .tela-meio.mi { grid-template-columns: minmax(0, 1fr) minmax(23rem, 27rem); } .mi.ver-papel > .mi-lista, .mi.ver-editar > .mi-mostra { display: flex; } .mi > .mi-lista { padding: .2rem 1.2rem 1.2rem; }
   .aj-barra .abas.mi-lados { display: none; } .aj-cheio .aj-barra .abas { flex: 0 1 26rem; } .mi-largo { display: inline; } .mi-curto { display: none; } .mi-pe .botao:last-child { flex: 0 1 16rem; margin-left: auto; }

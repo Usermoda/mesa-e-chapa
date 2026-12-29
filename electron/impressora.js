@@ -25,6 +25,7 @@ async function medirAltura(paginas) {
   const d = paginas.debugger;
   d.attach('1.3');
   try {
+    await d.sendCommand('Runtime.evaluate', { expression: 'document.fonts.ready.then(() => 1)', awaitPromise: true }); // a letra do papel já carregou?
     const { root } = await d.sendCommand('DOM.getDocument');
     const { nodeId } = await d.sendCommand('DOM.querySelector', { nodeId: root.nodeId, selector: 'body' });
     return (await d.sendCommand('DOM.getBoxModel', { nodeId })).model.height; // em pixels

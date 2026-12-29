@@ -107,6 +107,6 @@ export function Ajustes() {
 
   return html`<div class=${'aj ' + (pedido ? 'com-assunto' : 'sem-assunto') + (id === 'modelos' ? ' aj-cheio' : '')}><style>${ESTILO}</style>
     <nav class="tela aj-menu" aria-label="Assuntos dos ajustes"><div class="tela-topo"><h1>Ajustes</h1></div>
-      <div class="tela-meio">${lista.map(([x, n, , , ks, icone]) => html`<button key=${x} type="button" class="aj-assunto" aria-current=${x === id ? 'page' : undefined} onClick=${() => ir('ajustes/' + x)}><${Icone} nome=${icone || 'ajustes'} />${n}${ks.some((k) => mudancas[k] !== undefined) && html`<span class="etiqueta amarela">Falta salvar</span>`}<span class="aj-seta"><${Icone} nome="avancar" t="1.1" /></span></button>`)}</div></nav>
+      <div class="tela-meio">${lista.map(([x, n, , , ks, icone]) => html`<button key=${x} type="button" class="aj-assunto" aria-current=${x === id ? 'page' : undefined} onClick=${() => ir('ajustes/' + x)}><${Icone} nome=${icone || 'ajustes'} />${n}${ks.some((k) => mudancas[k] !== undefined && lista.find((l) => l[4].includes(k))[0] === x) && html`<span class="etiqueta amarela">Falta salvar</span>`}<span class="aj-seta"><${Icone} nome="avancar" t="1.1" /></span></button>`)}</div></nav>
     <section class="tela aj-corpo" aria-label=${nome}><${Assunto} key=${id} a=${a} /></section></div>`;
 }

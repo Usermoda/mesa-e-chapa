@@ -9,7 +9,7 @@ const foto = async (p, nome) => { if (process.env.FOTOS) { await p.waitForTimeou
 const semRolagem = async (p, onde) => assert.deepEqual(await p.evaluate(() => {
   const d = document.documentElement, ruins = [];
   if (d.scrollWidth > innerWidth || d.scrollHeight > innerHeight) ruins.push('página');
-  for (const e of document.querySelectorAll('.aj-corpo, .aj-menu, .tela-topo, .tela-meio, .tela-pe, .aj-barra, .cartao, dialog, .janela-meio, .janela-pe, .botao')) if (e.getClientRects().length && e.scrollWidth > e.clientWidth + 1) ruins.push(e.className || e.tagName);
+  for (const e of document.querySelectorAll('.aj-corpo, .aj-menu, .tela-topo, .tela-meio, .tela-pe, .aj-barra, .mi-lista, .mi-mostra, .mi-rolo, .mi-parte, .cartao, dialog, .janela-meio, .janela-pe, .botao')) if (e.getClientRects().length && e.scrollWidth > e.clientWidth + 1) ruins.push(e.className || e.tagName);
   for (const e of document.querySelectorAll('.aj-corpo > .tela-topo .botao, .aj-corpo > .tela-pe .botao, .janela-pe .botao')) { const r = e.getBoundingClientRect(); if (r.width && (r.bottom > innerHeight || r.top < 0 || r.right > innerWidth)) ruins.push('fora da tela: ' + e.textContent); }
   for (const e of document.querySelectorAll('.aj-corpo h2')) if (e.offsetHeight > 70) ruins.push('título espremido');
   return ruins;
@@ -40,7 +40,7 @@ test('restaurante: salva só o que mudou, guarda o que falta salvar e mostra err
     await a.admin('POST', '/ajustes', { rodape_cupom: 'Volte sempre' }); await p.waitForTimeout(300);
     await ir(p, 'ajustes/restaurante'); assert.equal(await p.getByLabel('Nome do restaurante').inputValue(), 'Cantina Exemplo');
     const pedido = p.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/api/ajustes'));
-    await botao(p, 'Salvar').click(); assert.deepEqual(Object.keys((await pedido).postDataJSON()).sort(), ['cor', 'logo', 'nome_restaurante']);
+    await botao(p, 'Salvar').click(); assert.deepEqual(Object.keys((await pedido).postDataJSON()).sort(), ['cor', 'logo', 'logo_papel', 'nome_restaurante']);
     await salvo(p); await p.locator('.lado .marca', { hasText: 'Cantina Exemplo' }).waitFor();
     const c = (await a.admin('GET', '/ajustes')).config; assert.equal(c.cor, '#123E7C'); assert.ok(c.logo.length < 700_000 && c.logo.startsWith('data:image/png')); assert.equal(c.rodape_cupom, 'Volte sempre');
     await p.getByLabel('Quantas mesas?').fill('0'); await botao(p, 'Salvar').click(); await p.getByText('Mesas: use um número de 1 a 300.').waitFor();
@@ -120,7 +120,7 @@ test('Gestor não vê os assuntos do Admin', async () => {
   try {
     await gestor(a, p.context()); await p.reload(); await ir(p, 'ajustes/usuarios'); await p.getByText('Nome e mesas').waitFor();
     const menu = p.getByRole('navigation', { name: 'Assuntos dos ajustes' });
-    assert.deepEqual(await menu.getByRole('button').evaluateAll((l) => l.map((b) => b.textContent.trim())), ['Restaurante', 'Cardápio', 'Bairros e taxas', 'Mapa das entregas', 'Formas de pagamento', 'Caixa', 'Impressoras', 'Celulares', 'Sobre e minha senha']);
+    assert.deepEqual(await menu.getByRole('button').evaluateAll((l) => l.map((b) => b.textContent.trim())), ['Restaurante', 'Cardápio', 'Bairros e taxas', 'Mapa das entregas', 'Formas de pagamento', 'Caixa', 'Impressoras', 'Modelos de impressão', 'Celulares', 'Sobre e minha senha']);
     await ir(p, 'ajustes/sobre'); await botao(p, 'Mudar minha senha').waitFor(); assert.equal(await p.getByText('Procurar atualização').count(), 0);
     await ir(p, 'ajustes/celulares'); await p.getByText('peça ao Admin').waitFor(); assert.deepEqual(a.erros, []);
   } finally { await a.fechar(); }
@@ -199,7 +199,7 @@ test('opções: da categoria, só de um produto e sugestões prontas', async () 
 test('a página nunca rola: notebook, notebook ampliado, celular, tela larga e letra enorme', async () => {
   const a = await abrir({ largura: 360, altura: 600 }), p = a.pagina; p.setDefaultTimeout(8000);
   try {
-    const telas = ['restaurante', 'cardapio', 'bairros', 'formas', 'caixa', 'impressoras', 'celulares', 'usuarios', 'aplicativos', 'nota', 'copia', 'sobre'], menu = menuAjustes(p);
+    const telas = ['restaurante', 'cardapio', 'bairros', 'formas', 'caixa', 'impressoras', 'modelos', 'celulares', 'usuarios', 'aplicativos', 'nota', 'copia', 'sobre'], menu = menuAjustes(p);
     await ir(p, 'ajustes'); await menu.waitFor(); await foto(p, 'ajustes-menu-360'); await semRolagem(p, 'menu');
     await menu.getByRole('button', { name: 'Restaurante' }).click(); await p.getByText('Nome e mesas').waitFor(); assert.ok(!(await menu.isVisible())); await botao(p, 'Voltar aos assuntos').click(); await menu.waitFor();
     for (const [largura, altura, letra] of [[1366, 700, 'normal'], [911, 460, 'normal'], [390, 780, 'normal'], [360, 600, 'normal'], [1920, 1000, 'normal'], [820, 700, 'normal'], [1366, 700, 'enorme'], [360, 600, 'enorme']]) {
