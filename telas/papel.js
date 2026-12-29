@@ -48,6 +48,7 @@
       parte('troco', 'Troco', 'n', 'e', 'n', { tipo: 'par', quando: 'Só sai quando houver' }),
       parte('falta', 'Quanto falta pagar', 'n', 'e', 'b', { tipo: 'par', fixo: true, quando: 'Só sai quando falta pagar' }),
       linha(3),
+      parte('fidelidade', 'Fidelidade: quantos pedidos faltam', 'n', 'c', 'b', { quando: 'Só sai quando a venda tem cliente e há uma campanha ligada' }),
       parte('rodape', 'Frase do fim', 'n', 'c', 'b'),
       parte('fiscal', 'Aviso "Sem valor fiscal"', 'n', 'c', 'n', { fixo: true }),
     ],
@@ -80,6 +81,7 @@
       parte('pago', 'O que já foi pago', 'n', 'e', 'n', { tipo: 'par', quando: 'Só sai quando já pagou algo' }),
       parte('cobrar', 'Quanto cobrar e como', 'a', 'c', 'p', { fixo: true }),
       parte('troco', 'Troco para levar', 'a', 'c', 'b', { quando: 'Só sai quando precisa de troco' }),
+      parte('fidelidade', 'Fidelidade: quantos pedidos faltam', 'n', 'c', 'b', { quando: 'Só sai quando a venda tem cliente e há uma campanha ligada' }),
       parte('rodape', 'Frase do fim', 'n', 'c', 'n', { on: false }),
       parte('codigo', 'Código para o motoboy levar o pedido', 'n', 'c', 'n', { tipo: 'codigo', quando: 'O motoboy lê com o aplicativo ou com a câmera do celular, em vez de procurar o pedido na lista' }),
       parte('fiscal', 'Aviso "Sem valor fiscal"', 'n', 'c', 'n'),
@@ -213,10 +215,10 @@
   const ITENS = [['1', 'X-Burger', '', 'R$ 28,00'], ['1', 'X-Burger', 'Sem cebola, Sem ervilha', 'R$ 28,00'], ['1', 'Batata frita', '', 'R$ 22,00'], ['2', 'Refrigerante lata', 'Sem gelo', 'R$ 14,00']]
     .map(([qtd, nome, detalhes, valor]) => ({ qtd, nome, detalhes, valor }));
   const EXEMPLOS = {
-    balcao: { titulo: 'Balcão 12', hora: '28/12/2026 20:15', quem: 'Atendente: Ana', itens: ITENS, taxas: [['Desconto', '-R$ 2,00']], total: [['TOTAL', 'R$ 90,00']], pago: [['Pago: Dinheiro', 'R$ 100,00']], troco: [['Troco', 'R$ 10,00']], fiscal: 'Sem valor fiscal' },
+    balcao: { titulo: 'Balcão 12', hora: '28/12/2026 20:15', quem: 'Atendente: Ana', itens: ITENS, taxas: [['Desconto', '-R$ 2,00']], total: [['TOTAL', 'R$ 90,00']], pago: [['Pago: Dinheiro', 'R$ 100,00']], troco: [['Troco', 'R$ 10,00']], fidelidade: ['Você já fez 3 de 5 pedidos', '[X][X][X][ ][ ]', 'Faltam 2 para ganhar R$ 10,00 de desconto'], fiscal: 'Sem valor fiscal' },
     cozinha: { setor: 'COZINHA', titulo: 'BALCÃO 12', hora: '20:15 - Ana', cliente: 'Cliente Exemplo', itens: ITENS.slice(0, 3).map(({ valor, ...i }) => i), recado: 'RECADO: batata bem crocante' },
     motoboy: { titulo: 'ENTREGA 27', hora: '28/12/2026 20:15', cliente: 'Cliente Exemplo', fone: '(51) 90000-0000', endereco: 'Rua Exemplo, 123, Ap 302', bairro: 'Bairro Centro', ref: 'Ref.: portão verde, ao lado da padaria',
-      itens: ITENS, taxas: [['Entrega (Centro)', 'R$ 9,00']], total: [['TOTAL', 'R$ 101,00']], codigo: { l: 29, a: 29, bits: '/lpL+IKsGgi6EQroukyi6Lq8ouiCe5II/qqr+AA5cACqSOiQtU2GSBpj9bhodr9Qf7tlmBFbZchWvH+4XNFhcAropRglVYGonxvpWEDutLCyk7+AAPt4mP40utiCcWiwusFP2LoYAlC6xyuIgkk90P6UP7g=' }, cobrar: 'COBRAR R$ 101,00 EM DINHEIRO', troco: 'LEVAR TROCO DE R$ 19,00', fiscal: 'Sem valor fiscal' },
+      itens: ITENS, taxas: [['Entrega (Centro)', 'R$ 9,00']], total: [['TOTAL', 'R$ 101,00']], codigo: { l: 29, a: 29, bits: '/lpL+IKsGgi6EQroukyi6Lq8ouiCe5II/qqr+AA5cACqSOiQtU2GSBpj9bhodr9Qf7tlmBFbZchWvH+4XNFhcAropRglVYGonxvpWEDutLCyk7+AAPt4mP40utiCcWiwusFP2LoYAlC6xyuIgkk90P6UP7g=' }, fidelidade: ['Você já fez 3 de 5 pedidos', '[X][X][X][ ][ ]', 'Faltam 2 para ganhar R$ 10,00 de desconto'], cobrar: 'COBRAR R$ 101,00 EM DINHEIRO', troco: 'LEVAR TROCO DE R$ 19,00', fiscal: 'Sem valor fiscal' },
   };
   const exemplo = (tipo, cfg) => ({ ...EXEMPLOS[tipo], nome: cfg.nome_restaurante, rodape: cfg.rodape_cupom, logo: lerLogo(cfg.logo_papel, tipo) });
   // O logo é guardado já em preto e branco, num desenho para cada tamanho: { n, g, e }

@@ -22,6 +22,7 @@ O programa do Windows (Electron) liga um servidor na porta 8090. A janela do com
 - **Motoboy:** a rota fica guardada no celular e o que ele marca na rua chega quando volta o Wi-Fi. Veja [motoboy.md](motoboy.md).
 - **Acesso:** usuário, hash da senha (scrypt), limite de tentativas e o que chega pela internet ficam em `servidor/acesso.js`. A coluna `pin_hash` guarda o hash, no formato novo ou no antigo.
 - **Internet:** o túnel do Cloudflare entrega tudo como se viesse deste computador. Use sempre `local(req)` e `daInternet(req)`, nunca só o endereço IP. Veja [internet.md](internet.md).
+- **Cardápio online:** os clientes usam outro servidor, na porta 8091, que só entrega o que está na lista de `servidor/publico.js`. Nunca acrescente rota interna ali. Veja [cardapio-online.md](cardapio-online.md).
 - **Mudar o banco:** acrescente um item no fim de `MIGRACOES`, em `servidor/banco.js`. Nunca mude os antigos depois de publicar.
 - **Nome e cor do programa:** `marca.json`. O nome também aparece em `package.json` e em `android/`.
 
@@ -41,6 +42,18 @@ Tudo passa por `telas/atalhos.js`. Para dar um atalho a um botão, basta escreve
 ## Mesas juntas
 
 A conta fica em uma mesa só (`vendas.mesa`). As outras ficam em `mesas_juntas`, ligadas à mesma venda, e pedir em qualquer uma cai nessa conta. Quando a conta é paga ou cancelada, elas ficam livres sozinhas, porque só vale a ligação com venda aberta.
+
+## Fidelidade e cupons
+
+As regras ficam todas em `servidor/fidelidade.js`. A tela só mostra o que esse arquivo responde.
+
+- **Campanha** (tabela `campanhas`): "a cada N pedidos, o cliente ganha um prêmio". Cada pedido pago, com cliente, vira uma linha em `fidelidade_pedidos`. Pedido de iFood e 99Food não conta.
+- **Prêmio é um cupom** (tabela `cupons`) com dono (`cliente_id`), que vale uma vez. Assim só existe uma conta de desconto, a função `calcular`.
+- **Conferir um código:** `fidelidade.conferir({ codigo, cliente_id, tipo, subtotal, taxa, itens })` devolve `{ cupom_id, codigo, nome, texto, desconto }` ou para com um `Aviso` pronto para mostrar. Cupom de outra pessoa responde igual a cupom que não existe. `fidelidade.doCliente(id)` diz quantos pedidos faltam e quais prêmios ele tem.
+- **Na venda:** `POST /api/vendas` aceita `cupom` com o código, e o servidor confere de novo dentro da mesma transação. A regra é copiada para `vendas.cupom_regra`, então mudar o cupom não mexe em conta aberta. O desconto do cupom (`v.cupom.desconto`) é separado do desconto dado à mão (`v.desconto`). Entra um cupom por venda.
+- **Cancelar** devolve o cupom sozinho, porque o uso é contado pelas vendas que não foram canceladas.
+- **Quem chamar:** o programa sugere e prepara a mensagem, mas não envia nada. Ele abre `https://wa.me/...` e a pessoa envia. Só aparece quem **autorizou** receber ofertas: o cliente marca no cardápio online, ou o atendente marca no cadastro depois de perguntar. Ninguém vem marcado. Quem responder que não quer mais deve ser desmarcado na ficha e sai da lista.
+- Sem campanha nem cupom ligado, o caixa e o delivery não mostram nenhum botão a mais (`config.fidelidade`).
 
 ## Telas sempre atualizadas
 O servidor avisa todas as telas quando algo muda (`/api/eventos`) e manda um sinal a cada 15 segundos. Celular que dormiu ou perdeu a rede pode ficar sem o aviso; por isso, em `telas/app.js`, a tela busca tudo de novo quando o sinal some por 20 segundos ou quando a pessoa volta para o programa.

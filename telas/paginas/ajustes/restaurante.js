@@ -1,16 +1,10 @@
 // AJUSTES > RESTAURANTE: nome, logo, cor, letra e o que o restaurante usa
-import { html, useRef, recado, Campo } from '/base.js';
+import { html, useRef, recado, Campo, sobreCor } from '/base.js';
 import { Icone } from '/icones.js';
 import { Parte, Salvar, Liga, abrirImagem, logoParaPapel } from '/paginas/ajustes/comum.js';
 
 const CORES = [['Verde', '#0B6B45'], ['Vermelho', '#A3201D'], ['Azul', '#123E7C'], ['Laranja escuro', '#A34A00'], ['Roxo', '#5B2A86'], ['Preto', '#17211C']];
 const LETRAS = [['normal', 'Normal', 17], ['grande', 'Grande', 19], ['enorme', 'Enorme', 22]];
-
-// Letra branca ou escura em cima da cor, a que der para ler melhor (mesma conta do app.js)
-function sobreCor(cor) {
-  const l = [1, 3, 5].map((i) => parseInt(cor.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0);
-  return 1.05 / (l + 0.05) >= (l + 0.05) / 0.055 ? '#FFFFFF' : '#17211C';
-}
 
 // Diminui a imagem até caber em 500 KB
 async function reduzir(arquivo) {

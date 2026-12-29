@@ -1,9 +1,10 @@
 // =====================================================================
 // COMEÇO DE TUDO: decide qual tela mostrar para cada pessoa
 // =====================================================================
-import { html, render, useApp, useState, useEffect, useRef, useCallback, App, api, pode, esquecer, PAPEIS, recado, useDados, Janela, Acao } from '/base.js';
+import { html, render, useApp, useState, useEffect, useRef, useCallback, App, api, pode, esquecer, PAPEIS, recado, useDados, Janela, Acao, sobreCor } from '/base.js';
 import { Icone } from '/icones.js';
 import { ligarAtalhos, lerAtalhos, JanelaAtalhos } from '/atalhos.js';
+import { useCampainha } from '/campainha.js';
 import { Convite } from '/convite.js';
 import { Instalacao } from '/paginas/instalacao.js';
 import { Entrar, CriarSenha } from '/paginas/entrar.js';
@@ -15,6 +16,7 @@ import { FecharCaixa } from '/paginas/fechar-caixa.js';
 import { Delivery } from '/paginas/delivery.js';
 import { Entregas } from '/paginas/entregas.js';
 import { Clientes } from '/paginas/clientes.js';
+import { Fidelidade } from '/paginas/fidelidade.js';
 import { Estoque } from '/paginas/estoque.js';
 import { Relatorios } from '/paginas/relatorios.js';
 import { Ajustes } from '/paginas/ajustes.js';
@@ -27,6 +29,7 @@ const MENU = [
   ['delivery', 'Delivery', 'pedido', 'atendente', Delivery, 'usa_delivery'],
   ['entregas', 'Entregas', 'moto', 'atendente', Entregas],
   ['clientes', 'Clientes', 'clientes', 'atendente', Clientes],
+  ['fidelidade', 'Fidelidade', 'presente', 'gestor', Fidelidade],
   ['fechar', 'Abrir e fechar', 'cadeado', 'atendente', FecharCaixa],
   ['estoque', 'Estoque', 'estoque', 'gestor', Estoque],
   ['relatorios', 'Relatórios', 'grafico', 'gestor', Relatorios],
@@ -34,14 +37,8 @@ const MENU = [
   ['manual', 'Manual', 'ajuda', 'atendente', Manual],
 ];
 // Tecla de cada tela. F10 é o botão principal (telas/atalhos.js) e F11 é a tela cheia do navegador
-const TECLA = { caixa: 'F1', mesas: 'F2', delivery: 'F3', entregas: 'F4', clientes: 'F5', fechar: 'F6', estoque: 'F7', relatorios: 'F8', ajustes: 'F9', manual: 'F12' };
+const TECLA = { caixa: 'F1', mesas: 'F2', delivery: 'F3', entregas: 'F4', clientes: 'F5', fechar: 'F6', estoque: 'F7', relatorios: 'F8', ajustes: 'F9', fidelidade: 'Alt+F', manual: 'F12' };
 const NA_BARRA = 4; // no celular cabem 4 telas na barra de baixo; o resto fica em "Mais"
-
-// Letra branca ou preta em cima da cor escolhida: a que der mais contraste
-function sobreCor(cor) {
-  const l = [1, 3, 5].map((i) => parseInt(cor.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0);
-  return 1.05 / (l + 0.05) >= (l + 0.05) / 0.055 ? '#FFFFFF' : '#17211C';
-}
 
 // popover = o navegador mostra por cima de tudo, até de uma janela aberta
 function Recado({ texto, erro }) {
@@ -76,13 +73,13 @@ function Principal() {
   const idEu = inicio?.eu && !inicio.eu.trocar_pin ? inicio.eu.id : 0;
   useEffect(() => {
     if (!idEu) return;
-    let e, caiu = false, ouviu = 0;
+    let e, ouviu = 0;
     const avisar = (m) => { ouviu = Date.now(); if (m?.data === 'inicio') recarregarTudo(); window.dispatchEvent(new Event('mudou')); };
     const ligar = () => {
       e?.close(); ouviu = Date.now(); e = new EventSource('/api/eventos');
       e.onmessage = avisar; e.addEventListener('vivo', () => { ouviu = Date.now(); });
       // Ao abrir, busca de novo: o que mudou entre ler a tela e abrir a ligação não teria aviso
-      e.onopen = () => { mudarRede(false); avisar(); if (caiu) { caiu = false; recarregarTudo(); } }; e.onerror = () => { caiu = true; mudarRede(true); };
+      e.onopen = () => { mudarRede(false); avisar(); recarregarTudo(); }; e.onerror = () => mudarRede(true);
     };
     // O servidor dá sinal a cada 15 segundos. Celular que dormiu, ou uma rede ruim, pode parar a ligação sem avisar:
     // sem sinal, ou ao voltar para o programa, a tela busca tudo de novo e a ligação recomeça.
@@ -131,6 +128,7 @@ function Casca({ tela, sair }) {
   // "Depois" esconde a faixa por 4 horas; o botão do menu continua lá
   useEffect(() => { if (!adiada) return; const r = setTimeout(() => adiar(''), 4 * 3600e3); return () => clearTimeout(r); }, [adiada]);
   const { dados: entregas } = useDados('/entregas'), { dados: contas } = useDados('/vendas/abertas');
+  useCampainha((entregas || []).filter((v) => v.entrega_status === 'novo').map((v) => v.id), config.online_som === '1');
   const menu = MENU.filter(([, , , papel, , ligado]) => pode(eu, papel) && (!ligado || config[ligado] === '1'));
   const atual = menu.find(([id]) => id === (tela.startsWith('levar-') ? 'entregas' : tela.split('/')[0])) || menu[0], Tela = atual[4];
   // Bolinha amarela: quantas coisas esperam alguém naquela tela

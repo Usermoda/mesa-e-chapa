@@ -90,7 +90,7 @@ function enviarRede(impressora, dados) {
 }
 
 // enderecoCelular() devolve o endereço que os celulares usam: o da internet, se ligado, ou o da rede
-function criarImpressao(banco, avisar, enderecoCelular) {
+function criarImpressao(banco, avisar, enderecoCelular, fidelidade) {
   let imprimir = null; // função do Electron: (impressora, html, largura) => Promise
   let trabalhando = false;
 
@@ -145,7 +145,7 @@ function criarImpressao(banco, avisar, enderecoCelular) {
     for (const i of itens) { if (!setores.has(i.setor_id)) setores.set(i.setor_id, []); setores.get(i.setor_id).push(i); }
     const titulo = tituloVenda(venda, cfg);
     for (const lista of setores.values()) {
-      const dados = { setor: lista[0].setor.toUpperCase(), titulo: titulo.toUpperCase(), canal: noAplicativo(venda), hora: `${envio.em.slice(11, 16)} - ${envio.quem}`, cliente: venda.cliente,
+      const dados = { setor: lista[0].setor.toUpperCase(), titulo: titulo.toUpperCase(), canal: noAplicativo(venda), hora: `${envio.em.slice(11, 16)} - ${venda.origem === 'online' ? 'Cardápio online' : envio.quem}`, cliente: venda.cliente,
         itens: lista.map(({ qtd, nome, detalhes }) => ({ qtd, nome, detalhes })), recado: envio.recado && `RECADO: ${envio.recado}` };
       enfileirar(`${lista[0].setor}: ${titulo}`, lista[0].impressora, Papel.montar(modelo('cozinha', cfg), dados), lista[0].largura);
     }
@@ -189,10 +189,10 @@ function criarImpressao(banco, avisar, enderecoCelular) {
       hora: `${quando.slice(8, 10)}/${quando.slice(5, 7)}/${quando.slice(0, 4)} ${quando.slice(11, 16)}`,
       itens: v.itens.filter((i) => !i.cancelado_em).map((i) => ({ qtd: i.qtd, nome: i.nome, detalhes: i.detalhes, valor: reais(i.preco * i.qtd) })),
       taxas: [v.servico && [`Serviço (${v.servico_pct}%, opcional)`, reais(v.servico)], v.taxa_entrega && [`Entrega (${v.bairro})`, reais(v.taxa_entrega)],
-        v.ajuste_canal && [`Taxas e descontos ${v.canal}`, reais(v.ajuste_canal)], v.desconto && ['Desconto', reais(-v.desconto)]].filter(Boolean),
+        v.ajuste_canal && [`Taxas e descontos ${v.canal}`, reais(v.ajuste_canal)], v.cupom?.desconto && [v.cupom.nome, reais(-v.cupom.desconto)], v.desconto && ['Desconto', reais(-v.desconto)]].filter(Boolean),
       total: [['TOTAL', reais(v.total)]],
       pago: [...v.pagamentos.map((p) => [`Pago: ${p.forma}`, reais(p.valor)]), ...(v.pago_online ? [[`Pago no ${v.canal}`, reais(v.pago_online)]] : [])],
-      rodape: cfg.rodape_cupom, fiscal: 'Sem valor fiscal',
+      fidelidade: fidelidade.papel(v), rodape: cfg.rodape_cupom, fiscal: 'Sem valor fiscal',
     };
     if (entrega) {
       const { endereco, ref } = separarEndereco(v), forma = v.pagamento_previsto ? ` EM ${v.pagamento_previsto.toUpperCase()}` : '';
@@ -206,7 +206,7 @@ function criarImpressao(banco, avisar, enderecoCelular) {
     }
     return Papel.montar(modelo(entrega ? 'motoboy' : 'balcao', cfg), dados);
   }
-  const quemAtendeu = (v) => { const f = banco.um('SELECT nome FROM funcionarios WHERE id = ?', v.funcionario_id); return f && `Atendente: ${f.nome}`; };
+  const quemAtendeu = (v) => { if (v.origem === 'online') return 'Pedido pelo cardápio online'; const f = banco.um('SELECT nome FROM funcionarios WHERE id = ?', v.funcionario_id); return f && `Atendente: ${f.nome}`; };
   function conta(v, gaveta = false) {
     const cfg = banco.config();
     enfileirar(`Conta: ${tituloVenda(v, cfg)}`, cfg.impressora_caixa, linhasConta(v), cfg.largura_papel, gaveta);
@@ -217,6 +217,11 @@ function criarImpressao(banco, avisar, enderecoCelular) {
   const verConta = (v) => ({ linhas: linhasConta(v), largura: Number(banco.config().largura_papel) });
   // Mesma conta, pronta para a impressora do aparelho Android (o APK envia por Bluetooth)
   const contaEscPos = (v, largura) => paraEscPos(linhasConta(v), { largura, semAcento: banco.config().rede_sem_acento === '1' });
+
+  // Papel para deixar no balcão: o QR Code que abre o cardápio online
+  const cartaz = (endereco) => { const cfg = banco.config(); enfileirar('Código do cardápio online', cfg.impressora_caixa, [
+    { t: cfg.nome_restaurante, centro: true, negrito: true, grande: true }, { t: 'Peça pelo celular', centro: true, negrito: true, grande: true }, { t: ' ' },
+    { desenho: qrCode(endereco, 'M'), mm: 40, pos: 'c' }, { t: endereco.replace('https://', ''), centro: true }], cfg.largura_papel); };
 
   const teste = (impressora, largura) => enfileirar('Teste de impressão', impressora, [
     { t: 'TESTE', centro: true, negrito: true, grande: true }, { t: 'Se você está lendo isto, a impressora está funcionando.', centro: true },
@@ -231,7 +236,7 @@ function criarImpressao(banco, avisar, enderecoCelular) {
     return onde;
   }
 
-  return { testeModelo, pedido, cancelamento, conta, abrirGaveta, verConta, contaEscPos, teste, processar, definirImpressora: (fn) => { imprimir = fn; } };
+  return { cartaz, testeModelo, pedido, cancelamento, conta, abrirGaveta, verConta, contaEscPos, teste, processar, definirImpressora: (fn) => { imprimir = fn; } };
 }
 
 module.exports = { criarImpressao, paraHtml, paraEscPos };

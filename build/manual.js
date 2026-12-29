@@ -35,6 +35,11 @@ const FOTOS = {
   'delivery-pedido': { preparar: async (p) => { await ir(p, 'delivery'); await comeca(p, 'Cliente Exemplo').click(); await pedir(p, 'X-Bacon'); await botao(p, 'Pix').click(); }, marcas: (p) => [produto(p, 'X-Bacon'), botao(p, 'Pix'), p.locator('.delivery-total'), botao(p, 'Enviar para a cozinha')] },
   entregas: { dados: 'entregas', preparar: (p) => ir(p, 'entregas'), marcas: (p) => [p.locator('.entregas-coluna h2').nth(1), botao(p, 'Saiu para entrega'), p.locator('.entregas-coluna h2').nth(2), p.locator('.entregas-coluna h2').nth(3)] },
   acertar: { dados: 'acertar', preparar: (p) => ir(p, 'entregas'), marcas: (p) => [p.getByText('Falta receber').first(), botao(p, 'Receber do motoboy')] },
+  'online-novo': { dados: 'online', preparar: (p) => ir(p, 'entregas'), marcas: (p) => [p.locator('.entregas-coluna h2').first(), botao(p, 'Aceitar pedido'), p.getByRole('link', { name: 'WhatsApp' }).first(), botao(p, 'Recusar')] },
+  'online-ajustes': { altura: 1000, preparar: async (p) => { await ir(p, 'ajustes/online'); await comeca(p, 'Abrir todos os dias').click(); await p.getByRole('heading', { name: 'Horário de atendimento' }).evaluate((e) => e.parentElement.scrollIntoView()); }, marcas: (p) => [p.getByRole('heading', { name: 'Horário de atendimento' }), p.getByRole('heading', { name: 'O que o cliente vê' }), botao(p, 'Salvar')] },
+  'online-endereco': { altura: 900, preparar: async (p) => { await ir(p, 'ajustes/online'); await p.getByLabel('Endereço criado').fill('https://cardapio.seurestaurante.com.br'); await p.getByText(/^http:\/\/localhost/).first().evaluate((e) => { e.textContent = 'http://localhost:8091'; }); await botao(p, 'Testar e ligar').scrollIntoViewIfNeeded(); }, marcas: (p) => [p.getByText(/^http:\/\/localhost/).first(), p.getByLabel('Endereço criado'), botao(p, 'Testar e ligar')] },
+  'fid-campanha': { altura: 900, preparar: async (p) => { await ir(p, 'fidelidade'); await comeca(p, 'Criar a primeira campanha').click(); await p.getByLabel('Quantos pedidos').fill('5'); await p.getByLabel('Quanto de desconto?').fill('10,00'); await p.getByLabel('Pedido mínimo para contar').fill('40,00'); }, marcas: (p) => [p.getByLabel('Quantos pedidos'), botao(p, 'Desconto em reais'), p.getByLabel('Quanto de desconto?'), comeca(p, 'Começar a campanha')] },
+  'fid-cupons': { dados: 'cupons', preparar: async (p) => { await ir(p, 'fidelidade'); await botao(p, 'Cupons').click(); }, marcas: (p) => [botao(p, 'Cupons'), botao(p, 'Novo cupom'), p.getByRole('button', { name: /^Mudar o cupom/ }).first()] },
   clientes: { preparar: async (p) => { await ir(p, 'clientes'); await comeca(p, 'Cliente Exemplo').click(); await p.waitForTimeout(300); }, marcas: (p) => [p.getByLabel('Procurar cliente'), comeca(p, 'Cliente Exemplo'), p.locator('.clientes-ficha .campo input').first()] },
   fechar: { preparar: async (p) => { await ir(p, 'fechar'); await p.getByLabel('Quanto tem na gaveta').fill('200,00'); }, marcas: (p) => [p.getByLabel('Quanto tem na gaveta'), botao(p, 'Fechar o caixa'), botao(p, 'Retirar dinheiro'), botao(p, 'Colocar dinheiro')] },
   celulares: { preparar: (p) => ir(p, 'ajustes/celulares'), marcas: (p) => [p.locator('.aj-corpo svg:not(.icone), .aj-corpo img').first(), p.getByText(/^http.*baixar/).first()] },
@@ -71,7 +76,7 @@ async function numerar(p, marcas) {
 
 async function tirar(nome) {
   const f = FOTOS[nome], celular = f.papel === 'motoboy';
-  const a = await abrir({ papel: f.papel || 'admin', largura: celular ? 390 : 1240, altura: celular ? 760 : 720, movimento: f.movimento, sistema: f.sistema });
+  const a = await abrir({ papel: f.papel || 'admin', largura: celular ? 390 : 1240, altura: f.altura || (celular ? 760 : 720), movimento: f.movimento, sistema: f.sistema });
   try {
     const p = a.pagina; p.setDefaultTimeout(6000); await p.waitForTimeout(500);
     if (f.dados) { await DADOS[f.dados](a); await p.reload(); await p.waitForTimeout(500); }

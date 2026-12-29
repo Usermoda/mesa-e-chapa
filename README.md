@@ -30,6 +30,6 @@ npm run manual      # refaz as fotos e o PDF do manual, depois de mudar uma tela
 | `electron/` | Programa do Windows: janela, impressora, atualização |
 | `android/` | Aplicativo Android |
 | `testes/` | Testes automáticos |
-| `docs/` | [Como funciona](docs/como-funciona.md), [instalação](docs/instalacao.md), [Android](docs/celular-android.md), [motoboy](docs/motoboy.md), [usar pela internet](docs/internet.md), [publicar versão](docs/publicar-versao.md), [manual e vídeo](docs/manual-e-video.md) |
+| `docs/` | [Como funciona](docs/como-funciona.md), [instalação](docs/instalacao.md), [Android](docs/celular-android.md), [motoboy](docs/motoboy.md), [usar pela internet](docs/internet.md), [cardápio online](docs/cardapio-online.md), [pagamento pela internet (estudo)](docs/pagamento-online.md), [publicar versão](docs/publicar-versao.md), [manual e vídeo](docs/manual-e-video.md) |
 
 Todos os direitos reservados. O código está visível, mas não é de uso livre.

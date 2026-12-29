@@ -68,6 +68,12 @@ export const PAPEIS = { admin: 'Admin', gestor: 'Gestor', atendente: 'Atendente'
 const NIVEL = { admin: 4, gestor: 3, atendente: 2, garcom: 1, motoboy: 0.5 };
 export const pode = (eu, papel) => NIVEL[eu.papel] >= NIVEL[papel]; // pode(eu, 'gestor')
 
+// Letra branca ou escura em cima da cor escolhida: a que der para ler melhor
+export function sobreCor(cor) {
+  const l = [1, 3, 5].map((i) => parseInt(cor.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0);
+  return 1.05 / (l + 0.05) >= (l + 0.05) / 0.055 ? '#FFFFFF' : '#17211C';
+}
+
 // ---------- Dados gerais do aplicativo ----------
 // const { eu, config, ir, recarregarTudo, sair } = useApp();      ir('mesas')  muda de tela
 export const App = createContext(null);

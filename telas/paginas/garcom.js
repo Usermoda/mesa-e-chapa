@@ -217,8 +217,8 @@ function MesaOcupada({ mesa, nome, problema, voltar }) {
   return html`<section class="tela garcom-painel" aria-label="Conta">${topo}
     <div class="tela-meio" style="padding-top:.6rem">${problema}
       <${JaPedido} itens=${conta.itens} />
-      ${(conta.servico > 0 || conta.desconto > 0 || conta.pago > 0) && html`<div style="padding-top:.6rem">${linha('Itens', conta.subtotal)}
-        ${conta.servico > 0 && linha('Serviço', conta.servico)}${conta.desconto > 0 && linha('Desconto', -conta.desconto)}${conta.pago > 0 && linha('Já pagou', -conta.pago)}</div>`}</div>
+      ${(conta.servico > 0 || conta.desconto > 0 || conta.cupom?.desconto > 0 || conta.pago > 0) && html`<div style="padding-top:.6rem">${linha('Itens', conta.subtotal)}
+        ${conta.servico > 0 && linha('Serviço', conta.servico)}${conta.cupom?.desconto > 0 && linha(conta.cupom.nome, -conta.cupom.desconto)}${conta.desconto > 0 && linha('Desconto', -conta.desconto)}${conta.pago > 0 && linha('Já pagou', -conta.pago)}</div>`}</div>
     <div class="tela-pe garcom-pe">
       <div class="garcom-total"><span class="forte">${conta.pago > 0 ? 'Falta pagar' : 'Total'}</span><span class="valor">${reais(conta.falta)}</span></div>
       <div class="garcom-botoes">

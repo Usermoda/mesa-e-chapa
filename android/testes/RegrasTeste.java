@@ -79,7 +79,9 @@ public final class RegrasTeste {
         igual(true, Regras.abreFora("https://www.google.com/maps/dir/?api=1&destination=Rua%20A%2C%201&travelmode=driving"));
         igual(true, Regras.abreFora("https://waze.com/ul?q=Rua%20A&navigate=yes"));
         igual(true, Regras.abreFora("tel:51900000000"));
-        for (String fora : new String[] { null, "https://www.google.com/", "https://www.google.com/maps/dir/", "https://www.google.com.site.com/maps/dir/?x", "http://www.google.com/maps/dir/?x", "https://waze.com.br/ul?q=a", "intent://x#Intent;end", "tel:*123%23", "sms:51900000000", "file:///etc/hosts" }) {
+        igual(true, Regras.abreFora("https://wa.me/5551900000000"));
+        igual(true, Regras.abreFora("https://wa.me/5551900000000?text=Ol%C3%A1"));
+        for (String fora : new String[] { null, "https://wa.me/", "https://wa.me/grupo?text=a", "https://wa.me.site.com/5551900000000?text=a", "https://www.google.com/", "https://www.google.com/maps/dir/", "https://www.google.com.site.com/maps/dir/?x", "http://www.google.com/maps/dir/?x", "https://waze.com.br/ul?q=a", "intent://x#Intent;end", "tel:*123%23", "sms:51900000000", "file:///etc/hosts" }) {
             igual(false, Regras.abreFora(fora));
         }
         // Arquivos da janela da câmera

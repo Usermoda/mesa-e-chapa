@@ -170,6 +170,21 @@ export const ASSUNTOS = [
     }],
   },
   {
+    id: 'pedido-online', grupo: 'Todo dia', nome: 'Pedido do cardápio online', icone: 'celular', papel: 'atendente', tela: 'entregas',
+    resumo: 'O cliente pede de casa, pelo celular, e o pedido aparece em Entregas.',
+    busca: 'internet aceitar recusar site som pausar whatsapp novo',
+    partes: [{
+      titulo: 'Quando chega um pedido', foto: 'online-novo',
+      passos: [
+        'O computador toca um som, e o pedido aparece na coluna **Novos**.',
+        'Confira e toque em **Aceitar pedido**. Só então ele sai na cozinha.',
+        'Ficou com dúvida? Toque em **WhatsApp** para falar com o cliente.',
+        'Não dá para fazer? Toque em **Recusar** e escolha o motivo. O cliente vê o motivo na hora.',
+      ],
+      dica: 'Muito movimento? Toque em **Pausar**, no alto da tela. O cardápio volta sozinho na próxima abertura.',
+    }],
+  },
+  {
     id: 'clientes', grupo: 'Todo dia', nome: 'Cadastro de clientes', icone: 'clientes', papel: 'atendente', tela: 'clientes',
     resumo: 'Guarda o nome, o telefone e os endereços para o próximo pedido ser mais rápido.',
     busca: 'telefone endereço lgpd apagar dados mudar',
@@ -271,6 +286,59 @@ export const ASSUNTOS = [
         'Para mudar o preço, o nome ou a foto, toque em **Mudar** no produto.',
       ],
       dica: 'Acabou hoje? Toque em **Tem hoje** no produto. Ele muda para **Em falta** até você tocar de novo.',
+    }],
+  },
+  {
+    id: 'cardapio-online', grupo: 'Para quem cuida', nome: 'Ligar o cardápio online', icone: 'celular', papel: 'gestor', tela: 'ajustes/online',
+    resumo: 'Uma página do seu restaurante para o cliente pedir de casa. Ele paga na entrega. Vem desligada.',
+    busca: 'internet site delivery cloudflare túnel horário qr code whatsapp pedido mínimo',
+    partes: [{
+      titulo: 'Antes de ligar', foto: 'online-ajustes',
+      passos: [
+        'Preencha o horário de atendimento. Fora dele, o cliente vê o cardápio, mas não consegue pedir.',
+        'Diga em quanto tempo entrega, o pedido mínimo e o seu WhatsApp.',
+        'Em **Cardápio online ligado**, toque em Sim. Depois salve no botão de baixo.',
+      ],
+      dica: 'As taxas são as de **Bairros e taxas**. Para esconder um produto, abra o produto em Ajustes, **Cardápio**.',
+    }, {
+      titulo: 'Criar o endereço dos clientes', foto: 'online-endereco',
+      passos: [
+        'Precisa de uma conta do Cloudflare. No túnel deste computador, crie um endereço e aponte para o que aparece na tela.',
+        'Digite aqui o endereço que você criou.',
+        'Toque em **Testar e ligar**. O programa confere se está tudo certo.',
+      ],
+      dica: 'Só o Admin faz esta parte. Depois, toque em **Imprimir o código** para colocar no balcão e nas embalagens. O computador precisa ficar ligado para receber pedidos.',
+    }],
+  },
+  {
+    id: 'fidelidade', grupo: 'Para quem cuida', nome: 'Fidelidade e cupons', icone: 'presente', papel: 'gestor', tela: 'fidelidade',
+    resumo: 'Dê um prêmio para quem pede sempre e descontos para trazer clientes de volta.',
+    busca: 'campanha desconto prêmio promoção código whatsapp cliente fiel sumiu',
+    partes: [{
+      titulo: 'Criar uma campanha', foto: 'fid-campanha',
+      passos: [
+        'Em **Campanhas**, toque em **Nova campanha** e diga de quantos em quantos pedidos o cliente ganha.',
+        'Escolha o que ele ganha: desconto, entrega grátis ou um produto.',
+        'Diga o valor. O programa mostra quanto isso custa para você.',
+        'Toque em **Começar a campanha**.',
+      ],
+      dica: 'Conta cada pedido pago com o nome do cliente. No Caixa, escolha o cliente antes de receber.',
+    }, {
+      titulo: 'Criar um cupom', foto: 'fid-cupons',
+      passos: [
+        'Toque em **Cupons**.',
+        'Toque em **Novo cupom**, escreva o código e o desconto.',
+        'Para pausar, mudar ou apagar, toque em **Mudar**.',
+      ],
+      dica: 'O cliente diz o código no balcão ou digita no cardápio online. Vale um desconto por pedido.',
+    }, {
+      titulo: 'Chamar um cliente de volta',
+      passos: [
+        'Toque em **Quem chamar**. O programa mostra quem pede sempre e quem sumiu.',
+        'Toque no nome e confira a mensagem, que já vem pronta com o desconto.',
+        'Toque em **Abrir no WhatsApp** e envie.',
+      ],
+      dica: 'Só aparece quem aceitou receber ofertas. Pergunte ao cliente e marque **Aceita receber ofertas?** no cadastro dele.',
     }],
   },
   {

@@ -3,7 +3,7 @@
 // Em tela larga: a lista à esquerda e a ficha à direita. No celular, uma de cada vez.
 // Também guarda a busca e a janela de cadastro, que o Delivery reaproveita.
 // =====================================================================
-import { html, useLayoutEffect, useState, useEffect, useRef, temTeclado, api, useDados, useApp, pode, reais, centavos, dataHora, telefone, semAcento, recado, Acao, Campo, CampoDinheiro, Lista, Confirmar, Janela, Espera } from '/base.js';
+import { html, useLayoutEffect, useState, useEffect, useRef, temTeclado, api, useDados, useApp, pode, reais, centavos, dataHora, telefone, semAcento, recado, Acao, Campo, CampoDinheiro, Lista, Confirmar, SimNao, Janela, Espera } from '/base.js';
 import { Icone } from '/icones.js';
 import { AcharBairro } from '/paginas/rua.js';
 
@@ -72,7 +72,7 @@ export function ListaClientes({ busca, escolhido, escolher }) {
 // salvar({ nome, telefone, endereco }) grava; se der certo, quem chamou fecha a janela.
 export function JanelaCadastro({ titulo, pessoa, comEndereco, botao, salvar, fechar }) {
   const { dados: bairros, erro, recarregar } = useDados(comEndereco ? '/bairros' : null);
-  const [p, mudarP] = useState(pessoa || { nome: '', telefone: '' });
+  const [p, mudarP] = useState({ nome: '', telefone: '', ofertas: false, ...pessoa });
   const [e, mudarE] = useState({ apelido: '', rua: '', numero: '', bairro_id: '', complemento: '', referencia: '' });
   const [semBairro, mudarSemBairro] = useState(null); // null = fechado; { nome, cidade } = cadastrar um bairro na hora
   const aMao = useRef(false), foiAMao = (sim) => { aMao.current = sim; }; // a pessoa escolheu o bairro: o programa não troca mais sozinho
@@ -86,12 +86,13 @@ export function JanelaCadastro({ titulo, pessoa, comEndereco, botao, salvar, fec
   };
   const falta = pessoa && !p.nome.trim() ? 'Falta o nome' : pessoa && soTelefone(p.telefone).length < 10 ? 'Falta o telefone com DDD'
     : !comEndereco ? '' : !e.rua.trim() ? 'Falta a rua' : !e.numero.trim() ? 'Falta o número' : !e.bairro_id ? 'Escolha o bairro' : '';
-  const gravar = () => salvar({ nome: p.nome, telefone: soTelefone(p.telefone), ...(comEndereco ? { endereco: { ...e, bairro_id: Number(e.bairro_id) } } : {}) });
+  const gravar = () => salvar({ nome: p.nome, telefone: soTelefone(p.telefone), ofertas: p.ofertas, ...(comEndereco ? { endereco: { ...e, bairro_id: Number(e.bairro_id) } } : {}) });
   return html`<${Janela} titulo=${titulo} fechar=${fechar} largura="42rem" pe=${html`<${Acao} classe="grande largo" disabled=${!!falta} fazer=${gravar}>${falta || botao}<//>`}>
     <style>.cadastro-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .8rem; align-items: start; }</style>
     ${pessoa && html`<div class="cadastro-campos">
       <${Campo} nome="Nome do cliente" valor=${p.nome} mudar=${campoP('nome')} maxlength="80" autocomplete="off" autofocus=${!pessoa.nome} />
-      <${Campo} nome="Telefone com DDD" type="tel" valor=${p.telefone} mudar=${campoP('telefone')} placeholder="51 90000-0000" autocomplete="off" autofocus=${!!pessoa.nome} /></div>`}
+      <${Campo} nome="Telefone com DDD" type="tel" valor=${p.telefone} mudar=${campoP('telefone')} placeholder="51 90000-0000" autocomplete="off" autofocus=${!!pessoa.nome} /></div>
+      <${SimNao} nome="Aceita receber ofertas?" ajuda="Pergunte ao cliente. Só marque Sim se ele aceitar receber mensagens no WhatsApp." valor=${p.ofertas} mudar=${campoP('ofertas')} />`}
     ${comEndereco && (!bairros ? html`<${Espera} erro=${erro} />` : html`<div class="cadastro-campos">
       <${Campo} nome="Rua" valor=${e.rua} mudar=${campo('rua')} maxlength="120" autocomplete="off" />
       <${Campo} nome="Número" valor=${e.numero} mudar=${campo('numero')} maxlength="20" autocomplete="off" />
@@ -143,6 +144,7 @@ export function Clientes() {
 function Ficha({ id, voltar }) {
   const { eu } = useApp();
   const { dados: c, erro, recarregar } = useDados('/clientes/' + id);
+  const { dados: fid } = useDados('/fidelidade/cliente/' + id);
   const [edicao, editar] = useState(null);   // o que a pessoa está digitando; null = ainda não mexeu
   const [novoEndereco, mostrarNovo] = useState(false);
   const [apagarEnd, pedirApagarEnd] = useState(null);
@@ -178,6 +180,11 @@ function Ficha({ id, voltar }) {
           <button type="button" class="botao perigo redondo" aria-label=${'Apagar endereço ' + e.apelido} onClick=${() => pedirApagarEnd(e)}><${Icone} nome="lixo" t="1.15" /></button></div>`)}
         <button type="button" class="botao claro" onClick=${() => mostrarNovo(true)}><${Icone} nome="mais" t="1.15" />Colocar outro endereço</button>
       </section>
+      ${fid && html`<section class="cartao coluna"><h3>Fidelidade</h3>
+        ${fid.campanhas.map((x) => html`<p key=${x.id}>Fez <b>${x.feitos} de ${x.precisa}</b> pedidos. ${x.faltam === 1 ? 'Falta 1' : `Faltam ${x.faltam}`} para ganhar ${x.ganha}.</p>`)}
+        ${fid.premios.map((x) => html`<div key=${x.codigo} class="linha"><${Icone} nome="presente" /><span class="cresce"><b>${x.texto}</b><br /><span class="suave">Código ${x.codigo}${x.vale_ate ? `, até ${dataHora(x.vale_ate).slice(0, 10)}` : ''}</span></span></div>`)}
+        <${SimNao} nome="Aceita receber ofertas?" ajuda="Só marque Sim se ele aceitou. Se não, ele nunca aparece em Quem chamar." valor=${!!c.ofertas} mudar=${tentar(async () => { await api(`/clientes/${id}/ofertas`, { quer: !c.ofertas }); await recarregar(); })} />
+      </section>`}
       ${pode(eu, 'gestor') && html`<section class="cartao coluna"><h3>Se o cliente pedir os dados dele</h3>
         <p class="suave">Pela lei (LGPD), o cliente pode pedir uma cópia dos dados ou pedir para apagar. Entregue o arquivo só para ele.</p>
         <${Acao} classe="claro largo" fazer=${baixar}><${Icone} nome="baixar" t="1.15" />Baixar os dados do cliente<//>

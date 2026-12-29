@@ -88,7 +88,7 @@ function Venda({ id, palavra, fechar }) {
     <p class="suave">${dataHora(v.encerrada_em || v.aberta_em)}</p>
     ${v.status === 'cancelada' && html`<p class="aviso erro">Cancelada. ${v.motivo_cancelamento}</p>`}
     <div>${v.itens.map((i) => html`<div key=${i.id} class="rel-linha" style=${i.cancelado_em ? 'text-decoration:line-through' : ''}><span>${i.qtd} x ${i.nome}${i.detalhes && html`<div class="suave">${i.detalhes}</div>`}</span><span class="valor">${reais(i.preco * i.qtd)}</span></div>`)}
-      ${v.servico > 0 && linha('Serviço', reais(v.servico))}${v.taxa_entrega > 0 && linha('Entrega', reais(v.taxa_entrega))}${v.ajuste_canal !== 0 && linha(`Taxas e descontos ${v.canal}`, reais(v.ajuste_canal))}${v.desconto > 0 && linha('Desconto', reais(-v.desconto))}
+      ${v.servico > 0 && linha('Serviço', reais(v.servico))}${v.taxa_entrega > 0 && linha('Entrega', reais(v.taxa_entrega))}${v.ajuste_canal !== 0 && linha(`Taxas e descontos ${v.canal}`, reais(v.ajuste_canal))}${v.cupom?.desconto > 0 && linha(v.cupom.nome, reais(-v.cupom.desconto))}${v.desconto > 0 && linha('Desconto', reais(-v.desconto))}
       <div class="rel-linha total"><span>Total</span><span class="valor">${reais(v.total)}</span></div>
       ${v.pagamentos.map((p) => linha(`Pago: ${p.forma}`, reais(p.valor)))}${v.pago_online > 0 && linha(`Pago no ${v.canal}`, reais(v.pago_online))}</div>
     ${v.status !== 'cancelada' && v.canal && html`<p class="suave">Este pedido é do ${v.canal}. Para cancelar, use o aplicativo.</p>`}

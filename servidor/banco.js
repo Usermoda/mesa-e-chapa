@@ -201,6 +201,61 @@ const MIGRACOES = [
   'CREATE TABLE mesas_juntas (mesa INTEGER PRIMARY KEY, venda_id INTEGER NOT NULL REFERENCES vendas(id))',
   // Versão 0.6.1: bairros de outras cidades. Vazio = a cidade do restaurante; senão, 'Canoas - RS'
   "ALTER TABLE bairros ADD COLUMN cidade TEXT NOT NULL DEFAULT ''; ALTER TABLE vendas ADD COLUMN cidade TEXT NOT NULL DEFAULT ''",
+  // Versão 0.7: fidelidade e cupons (as regras estão em servidor/fidelidade.js)
+  `
+  -- "A cada N pedidos, o cliente ganha tal prêmio"
+  CREATE TABLE campanhas (
+    id INTEGER PRIMARY KEY, pedidos INTEGER NOT NULL,
+    premio TEXT NOT NULL CHECK (premio IN ('reais','pct','entrega','produto')),
+    valor INTEGER NOT NULL DEFAULT 0, produto_id INTEGER REFERENCES produtos(id),
+    onde TEXT NOT NULL DEFAULT 'todos' CHECK (onde IN ('todos','delivery','restaurante')),
+    minimo INTEGER NOT NULL DEFAULT 0, dias INTEGER NOT NULL DEFAULT 0, -- dias que o prêmio vale. 0 = não vence
+    situacao TEXT NOT NULL DEFAULT 'ligada' CHECK (situacao IN ('ligada','pausada','apagada')), criada_em TEXT NOT NULL);
+  -- Todo desconto por código. Com cliente_id, é só daquela pessoa (prêmio ou oferta)
+  CREATE TABLE cupons (
+    id INTEGER PRIMARY KEY, codigo TEXT NOT NULL,
+    premio TEXT NOT NULL CHECK (premio IN ('reais','pct','entrega','produto')),
+    valor INTEGER NOT NULL DEFAULT 0, produto_id INTEGER REFERENCES produtos(id),
+    onde TEXT NOT NULL DEFAULT 'todos' CHECK (onde IN ('todos','delivery','restaurante')),
+    minimo INTEGER NOT NULL DEFAULT 0, vale_ate TEXT NOT NULL DEFAULT '', -- vazio = não vence
+    limite INTEGER NOT NULL DEFAULT 0, -- 0 = sem limite de usos
+    um_por_cliente INTEGER NOT NULL DEFAULT 1, primeiro_pedido INTEGER NOT NULL DEFAULT 0,
+    cliente_id INTEGER REFERENCES clientes(id), campanha_id INTEGER REFERENCES campanhas(id),
+    situacao TEXT NOT NULL DEFAULT 'ligado' CHECK (situacao IN ('ligado','pausado','apagado')), criado_em TEXT NOT NULL);
+  CREATE UNIQUE INDEX cupom_codigo ON cupons(codigo) WHERE situacao <> 'apagado';
+  CREATE INDEX cupom_cliente ON cupons(cliente_id);
+  -- Quais pedidos já contaram em cada campanha. cupom_id preenchido = já virou prêmio
+  CREATE TABLE fidelidade_pedidos (
+    venda_id INTEGER NOT NULL REFERENCES vendas(id), campanha_id INTEGER NOT NULL REFERENCES campanhas(id),
+    cliente_id INTEGER NOT NULL REFERENCES clientes(id), cupom_id INTEGER REFERENCES cupons(id),
+    PRIMARY KEY (venda_id, campanha_id));
+  CREATE INDEX fidelidade_cliente ON fidelidade_pedidos(cliente_id, campanha_id);
+  -- cupom_regra é a cópia da regra no dia da venda. cupom_valor é o desconto que valeu quando a conta fechou
+  ALTER TABLE vendas ADD COLUMN cupom_id INTEGER REFERENCES cupons(id);
+  ALTER TABLE vendas ADD COLUMN cupom_regra TEXT;
+  ALTER TABLE vendas ADD COLUMN cupom_valor INTEGER NOT NULL DEFAULT 0;
+  CREATE INDEX venda_cupom ON vendas(cupom_id) WHERE cupom_id IS NOT NULL;
+  -- ofertas = 1: a pessoa autorizou receber ofertas. Começa em 0: sem autorização, ninguém é chamado (LGPD). oferta_em = último dia em que foi chamada
+  ALTER TABLE clientes ADD COLUMN ofertas INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE clientes ADD COLUMN ofertas_em TEXT NOT NULL DEFAULT ''; -- quando autorizou, para o restaurante poder provar
+  ALTER TABLE clientes ADD COLUMN oferta_em TEXT NOT NULL DEFAULT '';
+  `,
+  // Versão 0.7: cardápio online, onde o cliente pede de casa
+  `
+  ALTER TABLE vendas ADD COLUMN origem TEXT NOT NULL DEFAULT ''; -- 'online' = veio do cardápio online
+  ALTER TABLE produtos ADD COLUMN descricao TEXT NOT NULL DEFAULT ''; -- "Pão, carne, queijo e maionese"
+  ALTER TABLE produtos ADD COLUMN online INTEGER NOT NULL DEFAULT 1;  -- 0 = só vende no restaurante
+  -- Cada celular que já fez um pedido. Guardamos só o hash do código sorteado para ele
+  CREATE TABLE aparelhos_online (id INTEGER PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, criado_em TEXT NOT NULL, visto_em TEXT NOT NULL);
+  -- O que só o pedido online tem. "codigo" é sorteado e fica no endereço da página de acompanhar
+  CREATE TABLE pedidos_online (
+    venda_id INTEGER PRIMARY KEY REFERENCES vendas(id), codigo TEXT NOT NULL UNIQUE,
+    aparelho_id INTEGER REFERENCES aparelhos_online(id) ON DELETE SET NULL,
+    endereco TEXT NOT NULL DEFAULT '', -- o endereço em partes, só até o restaurante aceitar ou recusar
+    ofertas INTEGER NOT NULL DEFAULT 0, -- 1 = marcou que quer receber ofertas
+    aceito_em TEXT, saiu_em TEXT, entregue_em TEXT);
+  CREATE INDEX pedidos_do_aparelho ON pedidos_online (aparelho_id);
+  `,
 ];
 
 // Valores usados enquanto a pessoa não personaliza
@@ -215,11 +270,16 @@ const CONFIG_PADRAO = {
   pedir_inicial: '1', comprovante_auto: '1', ver_nota: '1', abrir_gaveta: '0', fechamento_cego: '1', desconto_max: '5', avisar_retirada: '50000',
   // Endereço do túnel, para usar pela internet. Vazio = só na rede do restaurante
   endereco_online: '',
+  // Cardápio online (servidor/pedidos-online.js). Valores em centavos; horários em servidor/horarios.js
+  online_ligado: '0', online_endereco: '', online_aceitar: '0', online_som: '1', online_buscar: '1', online_minimo: '0', online_prazo: '40 a 60', online_prazo_buscar: '20 a 30',
+  online_horarios: '', online_whatsapp: '', online_pausa: '', // pausa: até quando não recebe pedidos
   // Cópia de segurança fora do computador
   pasta_copia: '',
   estoque_bloquear: '1', // 1 = não deixa vender produto controlado que acabou
   fiscal_preparar: '1', fiscal_pedir_cpf: '0', cnpj: '', razao_social: '', inscricao_estadual: '',
   regime_tributario: '', endereco_fiscal: '', municipio_ibge: '', uf: 'RS',
+  // Fidelidade, "Quem chamar": quantos pedidos fazem um cliente fiel, dias sem pedir e as ofertas (em centavos)
+  fid_vezes: '5', fid_dias: '30', fid_valor: '1000', fid_valor_sumido: '1500', fid_validade: '15',
   // Mapa das entregas: a cidade do restaurante e de onde o motoboy sai
   mapa_uf: '', mapa_cidade: '', origem_rua: '', origem_numero: '', origem_bairro: '',
 };
