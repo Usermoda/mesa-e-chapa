@@ -13,7 +13,7 @@ import { BotaoImprimirAqui } from '/paginas/impressao-celular.js';
 const ICONES = { dinheiro: 'dinheiro', pix: 'pix', debito: 'cartao', credito: 'cartao', outro: 'conta' };
 
 // "Mesa 4", "Mesa 4 + 5" (juntas), "Balcão 12", "Entrega 13"
-export const nomeConta = (v, config) => ({ mesa: `${config.palavra_mesa} ${[v.mesa, ...(v.juntas || [])].join(' + ')}`, balcao: `Balcão ${v.id}`, entrega: `Entrega ${v.id}`, retirada: `Retirada ${v.id}` })[v.tipo];
+export const nomeConta = (v, config) => ({ mesa: `${config.palavra_mesa} ${[v.mesa, ...(v.juntas || [])].join(' + ')}`, balcao: `Balcão ${v.rotulo}`, entrega: `Entrega ${v.rotulo}`, retirada: `Retirada ${v.rotulo}` })[v.tipo];
 
 // Dentro de uma janela, o erro aparece na própria janela:  fazer=${comErro(mudarErro, async () => {...})}
 export const comErro = (mudarErro, fn) => async () => { mudarErro(''); try { await fn(); } catch (e) { mudarErro(e.message); } };

@@ -44,7 +44,7 @@ export function Delivery() {
   if (!cardapio) return html`<${Espera} erro=${erro} />`;
   if (enviado) return html`<div class="tela"><div class="tela-meio" style="display:grid;padding-top:1.2rem"><div class="cartao coluna" style="width:min(30rem,100%);margin:auto;padding:1.6rem;gap:1rem;text-align:center;align-items:center" role="status">
     <span style="display:grid;place-items:center;width:4rem;height:4rem;border-radius:50%;background:var(--cor-clara);color:var(--cor-escura)"><${Icone} nome="certo" t="2.2" /></span>
-    <h1>Pedido enviado!</h1><p>Pedido ${enviado.id}. A cozinha já recebeu.</p><p class="total">${reais(enviado.total)}</p>
+    <h1>Pedido enviado!</h1><p>Pedido ${enviado.rotulo}. A cozinha já recebeu.</p><p class="total">${reais(enviado.total)}</p>
     <button type="button" class="botao grande largo" onClick=${() => mudarEnviado(null)}>Fazer outro pedido</button>
     <button type="button" class="botao claro grande largo" onClick=${() => ir('entregas')}><${Icone} nome="moto" />Ver as entregas</button></div></div>
     ${enviado.nota && html`<${VerNota} vendaId=${enviado.id} fechar=${() => mudarEnviado({ ...enviado, nota: false })} />`}</div>`;

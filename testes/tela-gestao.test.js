@@ -41,16 +41,16 @@ test('relatórios: números, planilha protegida, fechamento e cancelamento', () 
   await p.locator('.rel-numeros .cartao', { hasText: 'Média por venda' }).getByText('R$ 16,50').waitFor();
   // Barras: o mais vendido ocupa tudo (2 pudins); o outro, a metade
   assert.deepEqual(await p.locator('.rel-coluna').first().locator('.rel-barra div').evaluateAll((l) => l.map((e) => e.style.width)), ['100%', '50%']);
-  await botao(p, `Ver venda ${v.id}`).click(); await botao(p, 'Cancelar esta venda').click(); assert.ok(await botao(p, 'Cancelar a venda').isDisabled()); await foto(p, 'relatorios-cancelar-1280');
+  await botao(p, `Ver Balcão ${v.rotulo}`).click(); await botao(p, 'Cancelar esta venda').click(); assert.ok(await botao(p, 'Cancelar a venda').isDisabled()); await foto(p, 'relatorios-cancelar-1280');
   await botao(p, 'Fechar').last().click(); await botao(p, 'Fechar').click();
   const espera = p.waitForEvent('download'); await botao(p, 'Baixar planilha').click(); const csv = fs.readFileSync(await (await espera).path(), 'utf8');
   assert.ok(csv.startsWith('\ufeffPeríodo;')); assert.ok(csv.includes(`"'=1+1;""x""";1;5,00`)); assert.ok(csv.includes('Total vendido;33,00'));
   // Cancela uma venda com o caixa ainda aberto
-  await botao(p, `Ver venda ${v.id}`).click(); await botao(p, 'Cancelar esta venda').click(); await p.getByLabel('Qual o motivo?').fill('Pedido errado'); await botao(p, 'Cancelar a venda').click(); await p.getByText('Cancelada. Pedido errado').waitFor(); await botao(p, 'Fechar').click(); await p.locator('.total', { hasText: 'R$ 28,00' }).first().waitFor();
+  await botao(p, `Ver Balcão ${v.rotulo}`).click(); await botao(p, 'Cancelar esta venda').click(); await p.getByLabel('Qual o motivo?').fill('Pedido errado'); await botao(p, 'Cancelar a venda').click(); await p.getByText('Cancelada. Pedido errado').waitFor(); await botao(p, 'Fechar').click(); await p.locator('.total', { hasText: 'R$ 28,00' }).first().waitFor();
   // Depois de fechar o caixa, não dá mais: o erro aparece na janela
   await a.admin('POST', '/caixa/fechar', { contado: 19000 }); await p.getByText('Faltou R$ 10,00').waitFor();
-  const outra = (await a.admin('GET', '/relatorio?de=2000-01-01&ate=2999-01-01')).ultimas.find((x) => x.status === 'paga').id;
-  await botao(p, `Ver venda ${outra}`).click(); await botao(p, 'Cancelar esta venda').click(); await p.getByLabel('Qual o motivo?').fill('Teste'); await botao(p, 'Cancelar a venda').click(); await janela(p).getByText('já foi fechado').waitFor(); await foto(p, 'relatorios-erro-1280'); await botao(p, 'Fechar').click();
+  const outra = (await a.admin('GET', '/relatorio?de=2000-01-01&ate=2999-01-01')).ultimas.find((x) => x.status === 'paga').numero;
+  await botao(p, `Ver Balcão ${outra}`).click(); await botao(p, 'Cancelar esta venda').click(); await p.getByLabel('Qual o motivo?').fill('Teste'); await botao(p, 'Cancelar a venda').click(); await janela(p).getByText('já foi fechado').waitFor(); await foto(p, 'relatorios-erro-1280'); await botao(p, 'Fechar').click();
   await botao(p, 'Ontem').click(); await p.getByText('Nenhuma venda paga neste período.').waitFor(); await botao(p, 'Escolher datas').click(); await p.getByLabel('Do dia').fill('2026-02-02'); await p.getByLabel('Até o dia').fill('2026-02-01'); await p.getByText('O primeiro dia precisa ser antes').waitFor();
 }));
 

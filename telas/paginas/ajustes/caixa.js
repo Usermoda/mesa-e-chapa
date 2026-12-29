@@ -1,5 +1,5 @@
 // AJUSTES > CAIXA
-import { html, centavos, paraCampo, Campo, CampoDinheiro } from '/base.js';
+import { html, centavos, paraCampo, Campo, CampoDinheiro, Lista } from '/base.js';
 import { Parte, Salvar, Liga } from '/paginas/ajustes/comum.js';
 
 export function AjustesCaixa({ a }) {
@@ -20,6 +20,10 @@ export function AjustesCaixa({ a }) {
       <div class="cartao coluna"><h3>Taxa e desconto</h3>
         <${Campo} nome="Taxa de serviço nas mesas (%)" ajuda="Coloque 0 para não cobrar. O cliente pode pedir para tirar." inputmode="numeric" maxlength="2" valor=${a.valor('servico_pct')} mudar=${(v) => a.mudar('servico_pct', v)} />
         <${Campo} nome="Desconto máximo do atendente (%)" ajuda="Acima disso, só o Gestor ou o Admin." inputmode="numeric" maxlength="3" valor=${a.valor('desconto_max')} mudar=${(v) => a.mudar('desconto_max', v)} /></div>
+      <div class="cartao coluna"><h3>Número do pedido</h3>
+        <${Lista} nome="Quando volta para o 1" valor=${a.valor('zerar_pedidos')} mudar=${(v) => a.mudar('zerar_pedidos', v)} opcoes=${[['dia', 'Todo dia, no horário escolhido'], ['caixa', 'Ao abrir o caixa']]} />
+        ${a.valor('zerar_pedidos') === 'caixa' ? html`<p class="suave">Quem abre o caixa mais de uma vez por dia terá números repetidos no mesmo dia. Com o caixa sempre aberto, o número não volta para o 1.</p>`
+          : html`<${Campo} nome="Horário da virada" type="time" ajuda="Escolha a hora mais parada. Às 05:00, o movimento da noite fica todo na mesma sequência." valor=${a.valor('zerar_hora')} mudar=${(v) => a.mudar('zerar_hora', v)} />`}</div>
       <div class="cartao coluna"><h3>Estoque</h3>
         <${Liga} a=${a} chave="estoque_bloquear" nome="Não vender o que acabou" ajuda="Vale para os produtos com controle de estoque." /></div>
     </div><//>`;

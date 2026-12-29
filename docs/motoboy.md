@@ -17,7 +17,7 @@
 
 ## Escanear a comanda
 
-O código é um link do próprio programa com o número do pedido (`<endereço>/#levar-123`), sem dados do cliente. As comandas impressas até a versão 0.6.0, com o texto `MC-PEDIDO:123`, continuam valendo. A imagem é lida no próprio celular e não é guardada nem enviada. Sempre dá para digitar o número.
+O código é um link do próprio programa com o número interno do pedido, que nunca se repete (`<endereço>/#levar-123`), sem dados do cliente. As comandas impressas até a versão 0.6.0, com o texto `MC-PEDIDO:123`, continuam valendo. A imagem é lida no próprio celular e não é guardada nem enviada. Sempre dá para digitar o número que está no título da comanda: se houver um pedido antigo com o mesmo número, vale o da sequência de agora, e a tela avisa.
 
 | Onde | Como lê |
 |---|---|
