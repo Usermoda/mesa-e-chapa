@@ -229,7 +229,7 @@ const CONFIG_PADRAO = {
   // Endereço do túnel, para usar pela internet. Vazio = só na rede do restaurante
   endereco_online: '',
   // Cardápio online (servidor/pedidos-online.js). Valores em centavos; horários em servidor/horarios.js
-  online_ligado: '0', online_endereco: '', online_aceitar: '0', online_buscar: '1', online_minimo: '0', online_prazo: '40 a 60', online_prazo_buscar: '20 a 30',
+  online_ligado: '0', online_endereco: '', online_aceitar: '0', online_som: '1', online_buscar: '1', online_minimo: '0', online_prazo: '40 a 60', online_prazo_buscar: '20 a 30',
   online_horarios: '', online_whatsapp: '', online_pausa: '', // pausa: até quando não recebe pedidos
   // Cópia de segurança fora do computador
   pasta_copia: '',

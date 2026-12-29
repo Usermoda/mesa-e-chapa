@@ -4,6 +4,7 @@
 import { html, render, useApp, useState, useEffect, useRef, useCallback, App, api, pode, esquecer, PAPEIS, recado, useDados, Janela, Acao, sobreCor } from '/base.js';
 import { Icone } from '/icones.js';
 import { ligarAtalhos, lerAtalhos, JanelaAtalhos } from '/atalhos.js';
+import { useCampainha } from '/campainha.js';
 import { Convite } from '/convite.js';
 import { Instalacao } from '/paginas/instalacao.js';
 import { Entrar, CriarSenha } from '/paginas/entrar.js';
@@ -112,6 +113,7 @@ function Casca({ tela, sair }) {
   // "Depois" esconde a faixa por 4 horas; o botão do menu continua lá
   useEffect(() => { if (!adiada) return; const r = setTimeout(() => adiar(''), 4 * 3600e3); return () => clearTimeout(r); }, [adiada]);
   const { dados: entregas } = useDados('/entregas'), { dados: contas } = useDados('/vendas/abertas');
+  useCampainha((entregas || []).filter((v) => v.entrega_status === 'novo').map((v) => v.id), config.online_som === '1');
   const menu = MENU.filter(([, , , papel, , ligado]) => pode(eu, papel) && (!ligado || config[ligado] === '1'));
   const atual = menu.find(([id]) => id === tela.split('/')[0]) || menu[0], Tela = atual[4];
   // Bolinha amarela: quantas coisas esperam alguém naquela tela

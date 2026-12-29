@@ -43,11 +43,11 @@ const FISCAIS = [['ncm', 'NCM', 8], ['cest', 'CEST', 7], ['cfop', 'CFOP', 4], ['
 
 function FichaProduto({ a, item, categoria, fechar, avisar }) {
   const [imagem, mudarImagem] = useState(null), [novas, mudarNovas] = useState([]), [rascunho, mudarRascunho] = useState(null); // foto e opções que esperam o Salvar
-  const p = item || { nome: '', categoria_id: Number(categoria), disponivel: 1, controla_estoque: 0, estoque_minimo: 0, codigo: '', ncm: '', cest: '', cfop: '', csosn_cst: '', origem: '0', unidade: 'UN', cst_ibscbs: '', cclasstrib: '' };
-  const inicial = { ...Object.fromEntries(['nome', 'categoria_id', 'disponivel', 'controla_estoque', 'codigo', ...FISCAIS.map(([k]) => k)].map((k) => [k, p[k]])), preco: item ? paraCampo(p.preco) : '', estoque_minimo: String(p.estoque_minimo) };
+  const p = item || { nome: '', descricao: '', online: 1, categoria_id: Number(categoria), disponivel: 1, controla_estoque: 0, estoque_minimo: 0, codigo: '', ncm: '', cest: '', cfop: '', csosn_cst: '', origem: '0', unidade: 'UN', cst_ibscbs: '', cclasstrib: '' };
+  const inicial = { ...Object.fromEntries(['nome', 'descricao', 'online', 'categoria_id', 'disponivel', 'controla_estoque', 'codigo', ...FISCAIS.map(([k]) => k)].map((k) => [k, p[k]])), preco: item ? paraCampo(p.preco) : '', estoque_minimo: String(p.estoque_minimo) };
   const montar = (f) => {
     if (rascunho?.nome.trim()) throw new Error('Falta tocar em Criar para guardar a opção.');
-    const corpo = { ...f, nome: f.nome.trim(), preco: dinheiro(f.preco, 'Preço'), categoria_id: Number(f.categoria_id), disponivel: f.disponivel ? 1 : 0, controla_estoque: f.controla_estoque ? 1 : 0 };
+    const corpo = { ...f, nome: f.nome.trim(), descricao: f.descricao.trim(), online: f.online ? 1 : 0, preco: dinheiro(f.preco, 'Preço'), categoria_id: Number(f.categoria_id), disponivel: f.disponivel ? 1 : 0, controla_estoque: f.controla_estoque ? 1 : 0 };
     if (f.controla_estoque) corpo.estoque_minimo = numeroInteiro(f.estoque_minimo, 'Avisar quando chegar em'); else delete corpo.estoque_minimo;
     return corpo;
   };
@@ -65,6 +65,8 @@ function FichaProduto({ a, item, categoria, fechar, avisar }) {
       <${Campo} nome="Nome" valor=${f.nome} mudar=${m('nome')} maxlength="80" />
       <div class="aj-dois"><${CampoDinheiro} nome="Preço (R$)" valor=${f.preco} mudar=${m('preco')} />
         <${Lista} nome="Categoria" valor=${f.categoria_id} mudar=${m('categoria_id')} opcoes=${a.dados.categorias.map((c) => [c.id, c.nome])} /></div>
+      <${Campo} nome="Descrição" ajuda="O que vem nele. Aparece no cardápio online. Pode deixar vazio." valor=${f.descricao} mudar=${m('descricao')} maxlength="200" />
+      <${SimNao} nome="Mostrar no cardápio online?" valor=${f.online} mudar=${m('online')} />
       <${SimNao} nome="Tem hoje?" ajuda="Não: aparece como em falta." valor=${f.disponivel} mudar=${m('disponivel')} />
       <${SimNao} nome="Controlar o estoque?" ajuda="Cada venda diminui a quantidade." valor=${f.controla_estoque} mudar=${m('controla_estoque')} />
       ${!!f.controla_estoque && html`<${Campo} nome="Avisar quando chegar em" ajuda="A quantidade que você tem é colocada na tela Estoque." inputmode="numeric" valor=${f.estoque_minimo} mudar=${m('estoque_minimo')} />`}

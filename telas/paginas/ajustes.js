@@ -6,6 +6,7 @@ import { html, useState, useApp, useDados, api, recado, Espera } from '/base.js'
 import { Icone } from '/icones.js';
 import { Restaurante } from '/paginas/ajustes/restaurante.js';
 import { Cardapio } from '/paginas/ajustes/cardapio.js';
+import { CardapioOnline } from '/paginas/ajustes/online.js';
 import { Bairros } from '/paginas/ajustes/bairros.js';
 import { Formas } from '/paginas/ajustes/listas.js';
 import { Mapa } from '/paginas/ajustes/mapa.js';
@@ -24,6 +25,7 @@ import { Sobre } from '/paginas/ajustes/sobre.js';
 const ASSUNTOS = [
   ['restaurante', 'Restaurante', Restaurante, false, ['nome_restaurante', 'nome_programa', 'logo', 'logo_papel', 'cor', 'letra', 'palavra_mesa', 'qtd_mesas', 'usa_mesas', 'usa_balcao', 'usa_delivery', 'rodape_cupom'], 'loja'],
   ['cardapio', 'Cardápio', Cardapio, false, [], 'cardapio'],
+  ['online', 'Cardápio online', CardapioOnline, false, ['online_ligado', 'online_aceitar', 'online_buscar', 'online_som', 'online_horarios', 'online_prazo', 'online_prazo_buscar', 'online_minimo', 'online_whatsapp'], 'sacola'],
   ['bairros', 'Bairros e taxas', Bairros, false, [], 'bairro'],
   ['mapa', 'Mapa das entregas', Mapa, false, ['origem_rua', 'origem_numero', 'origem_bairro'], 'lugar'],
   ['formas', 'Formas de pagamento', Formas, false, [], 'cartao'],

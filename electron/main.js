@@ -6,7 +6,7 @@
 //   3. entrega ao servidor o que só o Windows sabe fazer: imprimir, guardar
 //      senhas, escolher pasta, liberar a rede e atualizar.
 // =====================================================================
-const { app, BrowserWindow, Menu, Tray, dialog, nativeImage, powerMonitor, powerSaveBlocker, safeStorage, session } = require('electron');
+const { app, BrowserWindow, Menu, Tray, dialog, nativeImage, powerMonitor, powerSaveBlocker, safeStorage, session, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { criarServidor } = require('../servidor/servidor');
@@ -96,14 +96,15 @@ function protegerSessao() {
 
 function criarJanela() {
   janela = new BrowserWindow({ width: 1280, height: 800, minWidth: 360, minHeight: 560, show: false, title: NOME, icon: ICONE, backgroundColor: '#F6F4EE',
-    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false } }); // a tela é tratada como um site comum
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, autoplayPolicy: 'no-user-gesture-required' } }); // a tela é tratada como um site comum. "autoplay": o som de pedido novo toca sem ninguém tocar na tela antes
   const paginas = janela.webContents;
   // A janela só mostra o nosso programa: nada de abrir outros sites
   const soNosso = (evento) => { if (new URL(evento.url).origin !== ENDERECO) evento.preventDefault(); };
   paginas.on('will-navigate', soNosso);
   paginas.on('will-redirect', soNosso);
   paginas.on('will-attach-webview', (evento) => evento.preventDefault());
-  paginas.setWindowOpenHandler(() => ({ action: 'deny' }));
+  // Única exceção: a conversa do WhatsApp com um cliente, que abre no navegador do Windows
+  paginas.setWindowOpenHandler(({ url }) => { if (/^https:\/\/wa\.me\/\d{10,13}(\?text=[^\s"']*)?$/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   paginas.on('render-process-gone', () => { if (!saindo) janela.reload(); }); // se a tela travar, abre de novo
   if (!app.isPackaged) paginas.on('before-input-event', (_, tecla) => { if (tecla.type === 'keyDown' && tecla.key === 'F12') paginas.toggleDevTools(); });
 

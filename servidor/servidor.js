@@ -70,7 +70,7 @@ const AJUSTES = {
   usa_mesas: liga, usa_balcao: liga, usa_delivery: liga, pedir_inicial: liga, comprovante_auto: liga, ver_nota: liga, abrir_gaveta: liga, fechamento_cego: liga, rede_sem_acento: liga, estoque_bloquear: liga,
   impressora_caixa: impressoraValida, largura_papel: (v) => { exigir(v === '58' || v === '80', 'Largura inválida.'); return v; }, rodape_cupom: t('Mensagem no fim', 200, false),
   origem_rua: t('Rua do restaurante', 120, false), origem_numero: t('Número do restaurante', 20, false), origem_bairro: t('Bairro do restaurante', 80, false),
-  online_ligado: liga, online_aceitar: liga, online_buscar: liga, online_minimo: numero('Pedido mínimo', 0, 100_000_000), online_horarios: conferirSemana,
+  online_ligado: liga, online_aceitar: liga, online_som: liga, online_buscar: liga, online_minimo: numero('Pedido mínimo', 0, 100_000_000), online_horarios: conferirSemana,
   online_prazo: (v) => prazo(v, 'Prazo da entrega'), online_prazo_buscar: (v) => prazo(v, 'Prazo para buscar'),
   online_whatsapp: (v) => { const x = v.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, ''); exigir(!x || /^\d{10,11}$/.test(x), 'WhatsApp incompleto. Digite com o DDD.'); return x; },
   fiscal_preparar: liga, fiscal_pedir_cpf: liga, cnpj: t('CNPJ', 20, false), razao_social: t('Razão social', 120, false), inscricao_estadual: t('Inscrição estadual', 20, false),
@@ -192,7 +192,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
 
   function configPublica() {
     const c = banco.config();
-    return Object.fromEntries(['nome_programa', 'nome_restaurante', 'logo', 'cor', 'letra', 'palavra_mesa', 'qtd_mesas', 'usa_mesas', 'usa_balcao', 'usa_delivery', 'servico_pct', 'pedir_inicial', 'fechamento_cego', 'avisar_retirada', 'fiscal_pedir_cpf', 'estoque_bloquear', 'comprovante_auto', 'ver_nota'].map((k) => [k, c[k]]));
+    return Object.fromEntries(['nome_programa', 'nome_restaurante', 'logo', 'cor', 'letra', 'palavra_mesa', 'qtd_mesas', 'usa_mesas', 'usa_balcao', 'usa_delivery', 'servico_pct', 'pedir_inicial', 'fechamento_cego', 'avisar_retirada', 'fiscal_pedir_cpf', 'estoque_bloquear', 'comprovante_auto', 'ver_nota', 'online_som'].map((k) => [k, c[k]]));
   }
 
   // ---------- Primeira configuração ----------
