@@ -12,33 +12,13 @@ const os = require('node:os');
 const path = require('node:path');
 const { promisify } = require('node:util');
 const rodar = promisify(require('node:child_process').execFile);
+const DADOS = require('../dados-exemplo'); // antes do apoio: acerta o relógio
 const { abrir } = require('../../testes/apoio');
 const CENAS = require('./cenas');
 const QPS = 25, PC = { width: 1280, height: 720 }, CEL = { width: 390, height: 720 }, ESCALA = 1.25; // a tela ocupa 1600x900 do vídeo de 1920x1080
 const TRABALHO = path.join(os.tmpdir(), 'video-mesa-e-chapa');
 const ffmpeg = (...a) => rodar('ffmpeg', ['-loglevel', 'error', '-y', ...a], { maxBuffer: 1e8 });
 const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
-
-// Dados a mais para algumas telas não ficarem vazias
-const EXTRA = {
-  async pedidos(a, quantos) {
-    const { produtos, formas } = await a.admin('GET', '/cardapio'), bairros = await a.admin('GET', '/bairros'), id = (n) => produtos.find((x) => x.nome === n).id, feitos = [];
-    const nomes = [['Ana Exemplo', 'Rua das Flores', '45', 'X-Salada'], ['Bruno Exemplo', 'Rua do Campo', '210', 'Frango grelhado'], ['Carla Exemplo', 'Rua do Sol', '88', 'X-Burger']];
-    for (const [i, [nome, rua, numero, item]] of nomes.slice(0, quantos).entries()) {
-      const c = await a.admin('POST', '/clientes', { nome, telefone: `5190000001${i}`, endereco: { rua, numero, bairro_id: bairros[i % bairros.length].id } });
-      feitos.push(await a.admin('POST', '/vendas', { chave: `video-pedido-${i}`, tipo: 'entrega', cliente_id: c.id, endereco_id: c.enderecos[0].id, forma_id: formas[1].id, itens: [{ produto_id: id(item), qtd: 1 }, { produto_id: id('Suco natural'), qtd: 1 }] }));
-    }
-    return { feitos, formas };
-  },
-  async entregas(a) { const { feitos, formas } = await EXTRA.pedidos(a, 3); await a.admin('POST', `/entregas/${feitos[0].id}`, { para: 'rua' }); await a.admin('POST', `/vendas/${feitos[1].id}/pagar`, { chave: 'video-pago-1', forma_id: formas[1].id, recebido: feitos[1].falta }); for (const para of ['rua', 'entregue']) await a.admin('POST', `/entregas/${feitos[1].id}`, { para }); },
-  async rota(a) { await EXTRA.pedidos(a, 2); },
-  async vendas(a) {
-    const { produtos, formas } = await a.admin('GET', '/cardapio'), id = (n) => produtos.find((x) => x.nome === n).id;
-    for (const [i, [nome, qtd, forma]] of [['X-Burger', 6, 0], ['X-Bacon', 4, 1], ['Batata frita', 5, 2], ['Suco natural', 7, 1], ['À la minuta', 3, 3], ['X-Salada', 2, 0]].entries()) {
-      const v = await a.admin('POST', '/vendas', { chave: `video-venda-${i}`, tipo: 'balcao', itens: [{ produto_id: id(nome), qtd }] }); await a.admin('POST', `/vendas/${v.id}/pagar`, { chave: `video-paga-${i}`, forma_id: formas[forma].id, recebido: v.falta });
-    }
-  },
-};
 
 const duracao = async (arquivo) => Number((await rodar('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', arquivo])).stdout);
 
@@ -64,7 +44,7 @@ async function gravarCena(i, audio) {
     if (cena.cartao) { await ffmpeg('-loop', '1', '-framerate', String(QPS), '-i', path.join(pasta, 'fundo.png'), ...som, '-t', String(total), '-map', '0:v', '-map', '1:a', '-af', 'apad', ...codec, saida); return total; }
 
     // ---------- A tela, quadro a quadro ----------
-    if (cena.movimentoExtra) await EXTRA[cena.movimentoExtra](a);
+    if (cena.dados) await DADOS[cena.dados](a);
     const contexto = await a.pagina.context().browser().newContext({ viewport: tamanho, deviceScaleFactor: ESCALA, locale: 'pt-BR', storageState: await a.pagina.context().storageState(), reducedMotion: 'reduce' });
     const p = await contexto.newPage(); p.setDefaultTimeout(8000); await p.goto(a.url); await p.waitForTimeout(700);
     await cena.preparar(p, a); await p.waitForTimeout(300);

@@ -7,12 +7,21 @@
 //  - **Negrito** é só para o nome de um botão ou de uma tela, igualzinho ao
 //    que aparece no programa. O teste testes/tela-manual.test.js confere se
 //    esse nome ainda existe: se alguém mudar o botão, o teste avisa.
+//  - teclas: [['F10', 'o que faz']] mostra uma tabela de teclas no lugar dos passos.
+//  - video: true mostra o vídeo do programa (telas/manual/video.mp4).
 //  - O passo 1 da lista é o número 1 desenhado na foto.
 //  - As fotos são tiradas por "npm run manual" (build/manual.js).
 // =====================================================================
-export const GRUPOS = ['Todo dia', 'No celular', 'Para quem cuida', 'Precisa de ajuda?'];
+export const GRUPOS = ['Comece por aqui', 'Todo dia', 'No celular', 'Para quem cuida', 'Precisa de ajuda?'];
 
 export const ASSUNTOS = [
+  {
+    id: 'video', grupo: 'Comece por aqui', nome: 'Ver o vídeo', icone: 'video', papel: 'atendente',
+    resumo: 'Conheça o programa em menos de 2 minutos.',
+    busca: 'demonstração filme assistir baixar conhecer',
+    partes: [{ titulo: 'O programa em funcionamento', video: true, passos: [] }],
+  },
+
   // ---------- Todo dia ----------
   {
     id: 'abrir', grupo: 'Todo dia', nome: 'Abrir o caixa', icone: 'cadeado', papel: 'atendente', tela: 'fechar',
@@ -57,11 +66,19 @@ export const ASSUNTOS = [
       titulo: 'Receber em dinheiro', foto: 'receber',
       passos: [
         'Escolha como o cliente vai pagar.',
-        'Se for dinheiro, digite quanto o cliente entregou.',
+        'Se for dinheiro, digite quanto o cliente entregou. O campo já vem pronto para digitar.',
         'Veja quanto dar de troco.',
         'Toque no botão de receber.',
       ],
       dica: 'No Pix e no cartão, cobre primeiro na maquininha. O programa só anota que foi pago.',
+    }, {
+      titulo: 'Ver a nota antes de imprimir', foto: 'nota',
+      passos: [
+        'Depois de receber, a nota aparece do jeito que vai sair no papel.',
+        'Toque em **Imprimir**.',
+        'O cliente não quer? Toque em **Não imprimir**.',
+      ],
+      dica: 'Dá para desligar esta tela em Ajustes, Caixa: **Ver a nota antes de imprimir**.',
     }, {
       titulo: 'Dividir a conta', foto: 'dividir',
       passos: [
@@ -90,13 +107,22 @@ export const ASSUNTOS = [
         'Azul: o cliente quer a conta.',
       ],
     }, {
-      titulo: 'Pedir a conta, trocar ou juntar', foto: 'mesa-conta',
+      titulo: 'Quando a mesa está ocupada', foto: 'mesa-conta',
       passos: [
         'Toque na mesa e em **Pedir a conta**. O caixa recebe o aviso.',
-        'O cliente mudou de lugar? Toque em **Trocar ou juntar** e escolha a outra mesa.',
+        'Mudou de lugar, ou juntou mesas? Toque em **Trocar ou juntar**.',
         'Quer pedir mais? Toque em **Fazer mais um pedido**.',
       ],
       dica: 'Quem recebe o dinheiro é o caixa, em **Contas abertas**.',
+    }, {
+      titulo: 'Trocar ou juntar mesas', foto: 'juntar',
+      passos: [
+        'O cliente mudou de lugar? Fique em **Trocar de mesa** e toque na mesa nova.',
+        'Várias mesas numa conta só? Toque em **Juntar mesas**.',
+        'Toque em todas que vão ficar juntas, livres ou ocupadas.',
+        'Confirme no botão de baixo.',
+      ],
+      dica: 'Quando a conta é paga, as mesas juntas ficam livres sozinhas.',
     }],
   },
   {
@@ -131,6 +157,13 @@ export const ASSUNTOS = [
         '**Na cozinha**: o pedido está sendo preparado.',
         'Quando sair, toque em **Saiu para entrega**. Se o motoboy usa o celular, isso acontece sozinho.',
         '**Na rua**: o pedido está com o motoboy.',
+        '**Entregues**: o pedido chegou no cliente.',
+      ],
+    }, {
+      titulo: 'Receber o dinheiro do motoboy', foto: 'acertar',
+      passos: [
+        'O pedido entregue fica amarelo enquanto o dinheiro não chega no caixa.',
+        'Quando o motoboy voltar, toque em **Receber do motoboy**.',
       ],
     }],
   },
@@ -164,6 +197,28 @@ export const ASSUNTOS = [
     }],
   },
 
+  {
+    id: 'atalhos', grupo: 'Todo dia', nome: 'Usar o teclado', icone: 'teclado', papel: 'atendente',
+    resumo: 'Não precisa decorar: a tecla aparece escrita em cada botão. Quem usa muito fica bem mais rápido.',
+    busca: 'atalho tecla f1 f10 alt enter esc rápido mouse',
+    partes: [{
+      titulo: 'Onde ver as teclas', foto: 'atalhos',
+      passos: [
+        'A tecla de cada tela está no menu. A F1 abre o **Caixa**, a F2 abre as **Mesas**.',
+        'Toque em **Atalhos** para ver todas as teclas da tela aberta.',
+      ],
+    }, {
+      titulo: 'As que mais ajudam',
+      teclas: [
+        ['F10', 'Aperta o botão principal da tela: receber, enviar...'], ['Enter', 'Confirma a janela aberta'], ['Esc', 'Fecha a janela ou volta'],
+        ['Letras', 'Comece a escrever e o programa procura o produto'], ['Setas', 'Andam entre os botões'], ['1 a 9', 'Na hora de receber, escolhem a forma de pagamento'],
+        ['Alt+1 a 9', 'Trocam a categoria do cardápio'], ['Alt+V', 'No caixa, vai para Vender'], ['Alt+A', 'No caixa, vai para Contas abertas'],
+        ['Alt+J', 'Troca ou junta mesas'], ['Alt+L', 'Limpa o pedido'], ['F12', 'Abre este manual'],
+      ],
+      passos: [],
+    }],
+  },
+
   // ---------- No celular ----------
   {
     id: 'celular', grupo: 'No celular', nome: 'Colocar no celular', icone: 'celular', papel: 'gestor', tela: 'ajustes/celulares',
@@ -185,14 +240,16 @@ export const ASSUNTOS = [
     partes: [{
       titulo: 'Escolher os pedidos', foto: 'motoboy-lista', celular: true,
       passos: [
-        'Marque os pedidos que vai levar.',
+        'Toque nos pedidos que vai levar.',
+        'Ou toque na câmera e aponte para o código do motoboy, no fim da comanda.',
         'Toque em sair. A hora da saída fica anotada e a rota aparece.',
       ],
+      dica: 'A câmera funciona no aplicativo Android. No navegador, tire uma foto do código ou digite o número do pedido.',
     }, {
       titulo: 'Na rua', foto: 'motoboy-rota', celular: true,
       passos: [
-        'Abra o caminho no Google Maps ou no **Waze**.',
-        'Na porta do cliente, toque em **Cheguei** e depois em **Entreguei**.',
+        'Toque em **Abrir no Google Maps**, ou em **Waze**.',
+        'Na porta do cliente, toque em **Cheguei** e depois em **Entreguei**. A tela diz quanto cobrar.',
         'Não conseguiu entregar? Toque em **Não deu** e diga o motivo.',
       ],
       dica: 'Ficou sem internet? Pode continuar. O celular guarda tudo e manda para o caixa quando voltar.',
@@ -261,8 +318,10 @@ export const ASSUNTOS = [
     partes: [{
       titulo: 'Bairro e valor', foto: 'bairros',
       passos: [
-        'Toque em **Novo bairro**.',
-        'Para trocar o valor, toque em **Mudar**.',
+        'Toque em **Trazer da cidade** para colocar vários bairros de uma vez.',
+        'Falta algum? Toque em **Novo bairro**.',
+        'Para mudar uma taxa, digite o valor novo na lista.',
+        'Salve no botão de baixo.',
       ],
       dica: 'Entrega grátis? Digite 0 na taxa.',
     }],

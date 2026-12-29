@@ -539,8 +539,13 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
   function arquivo(req, res, caminho) {
     const alvo = path.normalize(path.join(TELAS, decodeURIComponent(caminho === '/' ? '/index.html' : caminho === '/baixar' ? '/baixar.html' : caminho)));
     if (!alvo.startsWith(TELAS + path.sep) || !fs.existsSync(alvo) || !fs.statSync(alvo).isFile()) { res.writeHead(404); return res.end('Não encontrado'); }
-    res.writeHead(200, { 'Content-Type': TIPOS[path.extname(alvo)] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'Content-Length': fs.statSync(alvo).size });
-    fs.createReadStream(alvo).pipe(res);
+    const total = fs.statSync(alvo).size, cabeca = { 'Content-Type': TIPOS[path.extname(alvo)] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'Accept-Ranges': 'bytes' };
+    // O navegador pede o vídeo em pedaços ("bytes=1000-"), para poder pular de uma parte para outra
+    const pedaco = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || ''), de = Number(pedaco?.[1] || 0), ate = Math.min(pedaco?.[2] ? Number(pedaco[2]) : total - 1, total - 1);
+    if (pedaco && de > ate) { res.writeHead(416, { 'Content-Range': `bytes */${total}` }); return res.end(); }
+    if (pedaco) res.writeHead(206, { ...cabeca, 'Content-Length': ate - de + 1, 'Content-Range': `bytes ${de}-${ate}/${total}` });
+    else res.writeHead(200, { ...cabeca, 'Content-Length': total });
+    fs.createReadStream(alvo, pedaco ? { start: de, end: ate } : {}).pipe(res);
   }
 
   let ultimoUso = Date.now(); // último pedido que mudou algo, para saber se o restaurante está parado

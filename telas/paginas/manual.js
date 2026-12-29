@@ -19,6 +19,7 @@ const ESTILO = `
 .manual-parte { display: flex; flex-direction: column; gap: .9rem; padding: 1.2rem; }
 .manual-parte.celular { display: grid; grid-template-columns: minmax(0, 17rem) minmax(0, 1fr); gap: .9rem 1.6rem; align-items: start; grid-template-rows: auto auto 1fr; } .manual-parte.celular > .manual-foto { grid-row: 1 / 4; }
 .manual-foto { font: inherit; padding: 0; border: 1px solid var(--linha); border-radius: 12px; overflow: hidden; background: var(--fundo); cursor: zoom-in; display: block; width: 100%; } .manual-foto img { display: block; width: 100%; height: auto; }
+.manual-video { width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; background: #12201A; display: block; }
 .manual-passos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .75rem; font-size: 1.1rem; line-height: 1.45; counter-reset: passo; }
 .manual-passos li { display: flex; gap: .8rem; align-items: flex-start; }
 .manual-passos li::before { counter-increment: passo; content: counter(passo); flex: none; width: 1.9rem; height: 1.9rem; border-radius: 50%; background: var(--amarelo); color: #17211C; font-weight: 800; display: grid; place-items: center; line-height: 1; }
@@ -33,7 +34,7 @@ const ESTILO = `
 
 // "Toque em **Receber**" vira texto com o nome do botão em negrito
 const negrito = (t) => t.split('**').map((p, i) => (i % 2 ? html`<b key=${i}>${p}</b>` : p));
-const tudo = (a) => semAcento([a.nome, a.resumo, a.busca, ...a.partes.flatMap((p) => [p.titulo, ...p.passos, p.dica || ''])].join(' '));
+const tudo = (a) => semAcento([a.nome, a.resumo, a.busca, ...a.partes.flatMap((p) => [p.titulo, ...p.passos, ...(p.teclas || []).flat(), p.dica || ''])].join(' '));
 
 export function Manual() {
   const { eu, ir } = useApp();
@@ -55,17 +56,21 @@ export function Manual() {
       <div class="tela-topo"><h1>Manual</h1><div class="campo procurar" style="flex:1 0 100%"><${Icone} nome="busca" /><input type="search" aria-label="Procurar no manual" placeholder="O que você quer fazer?" autocomplete="off" value=${texto} onInput=${(e) => mudar(e.target.value)} /></div></div>
       <div class="tela-meio">${!achados.length && html`<p class="centro suave">Nada encontrado. Tente uma palavra só, como "troco".</p>`}
         ${GRUPOS.map((g) => { const lista = achados.filter((a) => a.grupo === g); return lista.length > 0 && html`<h2 key=${g}>${g}</h2>${lista.map((a) => html`<button key=${a.id} type="button" class="manual-assunto" aria-current=${a.id === atual.id ? 'page' : undefined} onClick=${() => ir('manual/' + a.id)}><${Icone} nome=${a.icone} />${a.nome}</button>`)}`; })}</div>
-      <div class="tela-pe"><a class="botao claro largo" href="/manual/manual.pdf" download="Manual do Mesa e Chapa.pdf"><${Icone} nome="baixar" t="1.15" />Baixar o manual</a></div></nav>
+      ${!noAplicativo && html`<div class="tela-pe coluna" style="gap:.5rem"><${Baixar} arquivo="manual.pdf" nome="Manual do Mesa e Chapa.pdf">Baixar o manual<//><${Baixar} arquivo="video.mp4" nome="Vídeo do Mesa e Chapa.mp4">Baixar o vídeo<//></div>`}</nav>
     <section class="tela manual-corpo" aria-label=${atual.nome}>
       <div class="tela-topo"><div class="linha cresce"><button type="button" class="botao claro redondo manual-voltar" aria-label="Voltar aos assuntos" onClick=${() => ir('manual')}><${Icone} nome="voltar" /></button><h1>${atual.nome}</h1></div>
         ${atual.tela && html`<button type="button" class="botao" onClick=${() => ir(atual.tela)}>Abrir esta tela<${Icone} nome="avancar" t="1.15" /></button>`}</div>
       <div class="tela-meio" ref=${corpo}><p style="font-size:1.1rem">${atual.resumo}</p>
         ${atual.partes.map((p) => html`<article key=${atual.id + p.titulo} class=${'cartao manual-parte' + (p.celular ? ' celular' : '')}>
           ${p.celular && html`<${Foto} p=${p} ampliar=${ampliar} />`}<h2>${p.titulo}</h2>${!p.celular && p.foto && html`<${Foto} p=${p} ampliar=${ampliar} />`}
-          <ol class="manual-passos">${p.passos.map((t, i) => html`<li key=${i}><span>${negrito(t)}</span></li>`)}</ol>
+          ${p.video ? html`<video class="manual-video" aria-label="Vídeo do programa" src="/manual/video.mp4" poster="/manual/video.webp" controls preload="none"></video>` : p.teclas ? html`<dl class="atalhos">${p.teclas.map(([t, faz]) => html`<div key=${t}><dt><kbd>${t}</kbd></dt><dd>${faz}</dd></div>`)}</dl>` : html`<ol class="manual-passos">${p.passos.map((t, i) => html`<li key=${i}><span>${negrito(t)}</span></li>`)}</ol>`}
           ${p.dica && html`<div class="manual-dica"><${Icone} nome="info" /><span>${negrito(p.dica)}</span></div>`}</article>`)}</div></section>
     ${foto && html`<${Grande} p=${foto} fechar=${() => ampliar(null)} />`}</div>`;
 }
+
+// O aplicativo Android não baixa arquivos: nele os botões não aparecem
+const noAplicativo = !!window.TelasAndroid;
+const Baixar = ({ arquivo, nome, children }) => html`<a class="botao claro largo" href=${'/manual/' + arquivo} download=${nome}><${Icone} nome="baixar" t="1.15" />${children}</a>`;
 
 const endereco = (p) => `/manual/fotos/${p.foto}.webp`;
 const Foto = ({ p, ampliar }) => html`<button type="button" class="manual-foto" aria-label=${'Aumentar a foto: ' + p.titulo} onClick=${() => ampliar(p)}><img src=${endereco(p)} alt="" loading="lazy" /></button>`;
