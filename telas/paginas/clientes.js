@@ -5,7 +5,7 @@
 // =====================================================================
 import { html, useLayoutEffect, useState, useEffect, useRef, temTeclado, api, useDados, useApp, pode, reais, centavos, dataHora, telefone, semAcento, recado, Acao, Campo, CampoDinheiro, Lista, Confirmar, SimNao, Janela, Espera } from '/base.js';
 import { Icone } from '/icones.js';
-import { AcharBairro } from '/paginas/rua.js';
+import { AcharBairro, TaxaPorKm } from '/paginas/rua.js';
 
 const ESTILO = `
 .clientes { height: 100%; display: grid; grid-template-columns: clamp(17rem, 32vw, 25rem) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
@@ -91,6 +91,7 @@ export function JanelaCadastro({ titulo, pessoa, comEndereco, semPressa, botao, 
     campo('bairro_id')(o?.id || ''); mudarSemBairro((x) => (o && !o.id ? { nome: o.bairro, cidade: o.cidade, doMapa: true } : x?.doMapa || !sozinho ? null : x));
   };
   const semEndereco = !comEndereco || (semPressa && !Object.values(e).some((x) => String(x).trim()));
+  const escolhido = bairros?.find((b) => String(b.id) === String(e.bairro_id));
   const falta = pessoa && !p.nome.trim() ? 'Falta o nome' : pessoa && soTelefone(p.telefone).length < 10 ? 'Falta o telefone com DDD'
     : semEndereco ? '' : !e.rua.trim() ? 'Falta a rua' : !e.numero.trim() ? 'Falta o número' : !e.bairro_id ? 'Escolha o bairro' : '';
   const gravar = () => salvar({ nome: p.nome, telefone: soTelefone(p.telefone), ofertas: p.ofertas, ...(!semEndereco ? { endereco: { ...e, bairro_id: Number(e.bairro_id) } } : {}) });
@@ -104,9 +105,10 @@ export function JanelaCadastro({ titulo, pessoa, comEndereco, semPressa, botao, 
     ${comEndereco && (!bairros ? html`<${Espera} erro=${erro} />` : html`<div class="cadastro-campos">
       <${Campo} nome="Rua" valor=${e.rua} mudar=${campo('rua')} maxlength="120" autocomplete="off" />
       <${Campo} nome="Número" valor=${e.numero} mudar=${campo('numero')} maxlength="20" autocomplete="off" />
-      <${Lista} nome="Bairro" valor=${e.bairro_id} mudar=${(v) => { foiAMao(!!v); campo('bairro_id')(v); }} opcoes=${[['', 'Escolha o bairro'], ...bairros.map((b) => [b.id, `${b.rotulo}: ${reais(b.taxa)}`])]} />
+      <${Lista} nome="Bairro" valor=${e.bairro_id} mudar=${(v) => { foiAMao(!!v); campo('bairro_id')(v); }} opcoes=${[['', 'Escolha o bairro'], ...bairros.map((b) => [b.id, `${b.rotulo}: ${b.por_km ? 'taxa por km' : reais(b.taxa)}`])]} />
       <button type="button" class="botao claro" style="align-self:end" aria-expanded=${!!semBairro} onClick=${() => mudarSemBairro(semBairro ? null : { nome: '', cidade: '' })}>O bairro não está na lista</button>
       <${AcharBairro} rua=${e.rua} numero=${e.numero} eEste=${(o) => o.id && String(o.id) === String(e.bairro_id)} escolher=${doMapa} /></div>
+      ${escolhido?.por_km ? html`<${TaxaPorKm} bairro=${escolhido} rua=${e.rua} numero=${e.numero} />` : ''}
       ${semBairro && html`<${NovoBairro} key=${semBairro.nome + semBairro.cidade} inicial=${semBairro} bairros=${bairros} pronto=${async (id) => { await recarregar(); foiAMao(true); campo('bairro_id')(id); mudarSemBairro(null); }} />`}
       <div class="cadastro-campos">
       <${Campo} nome="Complemento" valor=${e.complemento} mudar=${campo('complemento')} maxlength="80" placeholder="Ex.: apto 2" autocomplete="off" />
@@ -122,7 +124,7 @@ function NovoBairro({ inicial, bairros, pronto }) {
   if (!pode(eu, 'gestor')) return html`<p class="aviso" role="status">${inicial.nome && `${inicial.nome} ainda não tem taxa. `}Chame o gestor. Só ele pode colocar um bairro novo e a taxa de entrega.</p>`;
   const criar = async () => {
     const igual = bairros.find((b) => b.cidade === cidade && semAcento(b.nome) === semAcento(nome.trim()));
-    if (igual) { recado(`${igual.nome} já está na lista. A taxa é ${reais(igual.taxa)}.`); return pronto(igual.id); }
+    if (igual) { recado(`${igual.nome} já está na lista. A taxa é ${igual.por_km ? 'por km' : reais(igual.taxa)}.`); return pronto(igual.id); }
     const { id } = await api('/cadastro/bairros', { nome, taxa: centavos(taxa), cidade });
     await pronto(id);
   };

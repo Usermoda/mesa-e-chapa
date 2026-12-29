@@ -4,7 +4,7 @@
 import { html, useState, useEffect, useRef, reais, centavos, telefone, novaChave, Acao, Campo, CampoDinheiro, Quantidade } from '/base.js';
 import { Icone } from '/icones.js';
 import { Foto } from '/comida.js';
-import { pedir, lerGuardado, guardar, usePagina, Topo, Linha, WhatsApp } from '/publico/base.js';
+import { pedir, lerGuardado, guardar, usePagina, useTaxaKm, Topo, Linha, WhatsApp } from '/publico/base.js';
 
 const VAZIO = { rua: '', numero: '', bairro_id: '', complemento: '', referencia: '' };
 const foneCerto = (t) => /^[1-9]{2}(9\d{8}|[2-5]\d{7})$/.test(t.replace(/\D/g, '').replace(/^0+/, '').replace(/^55(?=\d{10,11}$)/, ''));
@@ -47,6 +47,8 @@ export function Onde() {
   const m = (k) => ({ valor: e[k], mudar: (v) => mudarE((x) => ({ ...x, [k]: v })) }), caixa = useRef();
   const sugestao = useBairroDaRua(tipo === 'entrega' && escolhido === 'novo' ? e : VAZIO, (id) => mudarE((x) => ({ ...x, bairro_id: id })));
 
+  const km = useTaxaKm(loja, tipo === 'entrega' && escolhido === 'novo' ? e : null), porKm = loja.bairros.find((b) => b.id === Number(e.bairro_id))?.por_km;
+
   const continuar = () => {
     // Avisa a primeira coisa que falta e já leva o dedo da pessoa até lá
     const novo = tipo === 'entrega' && escolhido === 'novo';
@@ -63,11 +65,12 @@ export function Onde() {
       <${Campo} nome="Seu nome" name="nome" autocomplete="name" maxlength="80" valor=${nome} mudar=${mudarNome} />
       <${Campo} nome="Celular com DDD" name="fone" type="tel" inputmode="tel" autocomplete="tel-national" maxlength="20" placeholder="(51) 90000-0000" valor=${fone} mudar=${mudarFone} />
       ${tipo === 'entrega' && html`
-        ${usaveis.length > 0 && html`<div class="coluna" style="gap:.5rem" role="group" aria-label="Endereço">${usaveis.map((x) => html`<button key=${x.i} type="button" class="escolha loja-endereco" aria-pressed=${escolhido === x.i} onClick=${() => escolher(x.i)}><b>${x.rua}, ${x.numero}</b><br />${[x.complemento, x.bairro.nome].filter(Boolean).join(', ')}. Entrega ${reais(x.bairro.taxa)}</button>`)}
+        ${usaveis.length > 0 && html`<div class="coluna" style="gap:.5rem" role="group" aria-label="Endereço">${usaveis.map((x) => html`<button key=${x.i} type="button" class="escolha loja-endereco" aria-pressed=${escolhido === x.i} onClick=${() => escolher(x.i)}><b>${x.rua}, ${x.numero}</b><br />${[x.complemento, x.bairro.nome].filter(Boolean).join(', ')}. Entrega ${x.bairro.por_km ? 'pela distância' : reais(x.bairro.taxa)}</button>`)}
           <button type="button" class="escolha loja-endereco" aria-pressed=${escolhido === 'novo'} onClick=${() => escolher('novo')}><b>Outro endereço</b></button></div>`}
         ${escolhido === 'novo' && html`<div class="loja-rua"><${Campo} nome="Rua" name="rua" autocomplete="address-line1" maxlength="120" ...${m('rua')} /><${Campo} nome="Número" name="numero" autocomplete="off" maxlength="20" ...${m('numero')} /></div>
           <${Sugestao} s=${sugestao} bairro=${e.bairro_id} escolher=${(id) => m('bairro_id').mudar(id)} />
-          <label class="campo">Bairro<select name="bairro" value=${e.bairro_id} onChange=${(x) => m('bairro_id').mudar(x.target.value)}><option value="">Escolha</option>${loja.bairros.map((b) => html`<option key=${b.id} value=${b.id}>${b.nome}, entrega ${reais(b.taxa)}</option>`)}</select><small>Não achou o seu? ${loja.buscar ? 'Por enquanto só dá para buscar no restaurante.' : 'Ainda não entregamos aí.'}</small></label>
+          <label class="campo">Bairro<select name="bairro" value=${e.bairro_id} onChange=${(x) => m('bairro_id').mudar(x.target.value)}><option value="">Escolha</option>${loja.bairros.map((b) => html`<option key=${b.id} value=${b.id}>${b.nome}, entrega ${b.por_km ? 'pela distância' : reais(b.taxa)}</option>`)}</select><small>Não achou o seu? ${loja.buscar ? 'Por enquanto só dá para buscar no restaurante.' : 'Ainda não entregamos aí.'}</small></label>
+          ${!!porKm && html`<p class="forte" role="status">${!km.precisa ? 'Escreva a rua e o número para ver o valor da entrega.' : km.taxa !== null ? `Entrega neste endereço: ${reais(km.taxa)}` : km.erro || 'Calculando a entrega...'}</p>`}
           <div class="loja-dois"><${Campo} nome="Complemento" placeholder="Apto, bloco" autocomplete="address-line2" maxlength="80" ...${m('complemento')} /><${Campo} nome="Referência" placeholder="Casa azul" autocomplete="off" maxlength="120" ...${m('referencia')} /></div>`}`}
       <label class="loja-opcao" style="border:0"><input type="checkbox" checked=${lembrar} onChange=${(x) => mudarLembrar(x.target.checked)} /><span>Guardar neste celular para a próxima vez</span></label>
       <label class="loja-opcao" style="border:0"><input type="checkbox" checked=${ofertas} onChange=${(x) => mudarOfertas(x.target.checked)} /><span>Quero receber ofertas deste restaurante pelo WhatsApp</span></label>
@@ -81,7 +84,7 @@ function useCupom({ loja, dados, conta }) {
   const [codigo, guardarCodigo] = useState(() => lerGuardado('cupom', '')), [r, mudar] = useState(null), [cliente, porCliente] = useState(null);
   const mudarCodigo = (c) => { guardarCodigo(c); guardar('cupom', c, false); };
   const pergunta = (c) => ({ codigo: c, telefone: dados.telefone, tipo: dados.tipo, subtotal: conta.subtotal, taxa: conta.taxa, itens: conta.itens.filter((i) => i.produto).map((i) => ({ produto_id: i.produto.id, preco: i.valor / i.qtd })) });
-  const pronto = loja.cupons && conta.sei_onde && conta.subtotal > 0, chave = pronto && codigo ? JSON.stringify(pergunta(codigo)) : '';
+  const pronto = loja.cupons && !conta.sem_taxa && conta.sei_onde && conta.subtotal > 0, chave = pronto && codigo ? JSON.stringify(pergunta(codigo)) : '';
   // O pedido mudou: confere o cupom de novo
   useEffect(() => {
     if (!chave || r?.chave === chave) return;
@@ -112,8 +115,8 @@ export function Conferir({ conta }) {
   const forma = loja.formas.find((f) => f.id === formaId), dinheiro = forma?.tipo === 'dinheiro', para = dinheiro && troco.trim() ? centavos(troco) : 0;
   const erroTroco = para === null ? 'Escreva o valor assim: 50,00' : para && para < total ? `Precisa ser ${reais(total)} ou mais.` : '';
   if (!sacola.length) return html`<div class="tela"><${Topo} titulo="Seu pedido" volta="" /><div class="vazio"><${Icone} nome="sacola" t="3" /><p>Seu pedido está vazio.</p><button type="button" class="botao" onClick=${() => ir('')}>Ver o cardápio</button></div></div>`;
-  const falta = conta.acabou.length ? 'Tire do pedido o que acabou' : !conta.sei_onde ? 'Dizer onde entregar' : conta.falta_minimo ? `Faltam ${reais(conta.falta_minimo)} para o mínimo` : cupom.atual?.erro ? 'Tire o cupom para continuar' : !forma ? 'Escolha como vai pagar' : erroTroco ? 'Corrija o troco' : '';
-  const irAoQueFalta = () => { if (!conta.sei_onde) ir('onde'); else if (conta.falta_minimo && !conta.acabou.length) ir(''); else if (cupom.atual?.erro && !conta.acabou.length) cupom.tirar(); else meio.current.querySelector(conta.acabou.length ? '.etiqueta.vermelha' : '.loja-formas').scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+  const falta = conta.acabou.length ? 'Tire do pedido o que acabou' : !conta.sei_onde ? 'Dizer onde entregar' : conta.falta_minimo ? `Faltam ${reais(conta.falta_minimo)} para o mínimo` : conta.sem_taxa && conta.km?.erro ? 'Calcular a entrega de novo' : cupom.atual?.erro ? 'Tire o cupom para continuar' : !forma ? 'Escolha como vai pagar' : erroTroco ? 'Corrija o troco' : '';
+  const irAoQueFalta = () => { if (!conta.sei_onde) ir('onde'); else if (conta.falta_minimo && !conta.acabou.length) ir(''); else if (conta.sem_taxa && !conta.acabou.length) conta.km.tentar(); else if (cupom.atual?.erro && !conta.acabou.length) cupom.tirar(); else meio.current.querySelector(conta.acabou.length ? '.etiqueta.vermelha' : '.loja-formas').scrollIntoView({ block: 'center', behavior: 'smooth' }); };
   const mudarQtd = (i, qtd) => mudarSacola(sacola.map((x, k) => (k === i ? { ...x, qtd } : x)).filter((x) => x.qtd > 0));
 
   const enviar = async () => {
@@ -150,8 +153,8 @@ export function Conferir({ conta }) {
         ${dinheiro && html`<${CampoDinheiro} nome="Troco para quanto?" ajuda="Deixe vazio se não precisa de troco" valor=${troco} mudar=${mudarTroco} aria-invalid=${!!erroTroco} />${erroTroco && html`<p class="aviso erro" role="alert">${erroTroco}</p>`}`}</div>
       <${Campo} nome="Recado para o restaurante" valor=${obs} mudar=${mudarObs} maxlength="200" placeholder="Só se precisar" autocomplete="off" /></div>
     <div class="tela-pe coluna" style="gap:.5rem">${erro && html`<p class="aviso erro" role="alert">${erro}</p>`}
-      <div class="suave"><${Linha} nome="Itens" valor=${conta.subtotal} />${dados.tipo === 'entrega' && conta.bairro && html`<${Linha} nome="Entrega" valor=${conta.taxa} />`}${cupom.desconto > 0 && html`<${Linha} nome=${cupom.atual.nome} valor=${'- ' + reais(cupom.desconto)} />`}</div>
+      <div class="suave"><${Linha} nome="Itens" valor=${conta.subtotal} />${dados.tipo === 'entrega' && conta.bairro && html`<${Linha} nome="Entrega" valor=${conta.sem_taxa ? (conta.km?.erro ? 'Não calculada' : 'Calculando...') : conta.taxa} />`}${cupom.desconto > 0 && html`<${Linha} nome=${cupom.atual.nome} valor=${'- ' + reais(cupom.desconto)} />`}</div>
       <div class="loja-linha"><b>Total</b><span class="total">${reais(total)}</span></div>
       ${!loja.aberto ? html`<p class="aviso">${loja.pausado ? 'O restaurante parou de receber pedidos por enquanto.' : `Estamos fechados. ${loja.abre ? `Abrimos ${loja.abre}. ` : ''}`} Seu pedido fica guardado aqui.</p><${WhatsApp} />`
-        : falta ? html`<button type="button" class="botao grande largo" onClick=${irAoQueFalta}>${falta}</button>` : html`<${Acao} classe="grande largo" disabled=${cupom.conferindo} fazer=${enviar}>Fazer o pedido<//>`}</div></div>`;
+        : falta ? html`<button type="button" class="botao grande largo" onClick=${irAoQueFalta}>${falta}</button>` : html`<${Acao} classe="grande largo" disabled=${cupom.conferindo || conta.sem_taxa} fazer=${enviar}>Fazer o pedido<//>`}</div></div>`;
 }

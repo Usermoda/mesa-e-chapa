@@ -53,7 +53,7 @@ export function Instalacao() {
   const [provisorias, mudarProvisorias] = useState(null); // só existem na memória desta tela
   const [restaurar, abrirRestaurar] = useState(false);
   // Tudo que a pessoa digita fica aqui. Por isso voltar um passo não apaga nada.
-  const [d, mudarD] = useState({ aceite: false, nome: '', mesas: '', usuario: 'admin', senha: '', senha2: '', caixa: '', caixaIp: '', cozinha: '', cozinhaIp: '', exemplo: true });
+  const [d, mudarD] = useState({ aceite: false, nome: '', mesas: '', rua: '', numero: '', bairro: '', usuario: 'admin', senha: '', senha2: '', caixa: '', caixaIp: '', cozinha: '', cozinhaIp: '', exemplo: true });
   const poe = (campo) => (valor) => { mudarErro(''); mudarD((x) => ({ ...x, [campo]: valor })); }; // ao corrigir, o erro some
 
   const noFim = inicio.configurado || !!provisorias;
@@ -83,7 +83,7 @@ export function Instalacao() {
     if (problema) return;
     if (n < 5) return mudarPasso(n + 1);
     try {
-      const r = await api('/instalar', { aceite: d.aceite ? inicio.termos : undefined, nome_restaurante: d.nome.trim(), qtd_mesas: Number(d.mesas), usuario: d.usuario, senha: d.senha,
+      const r = await api('/instalar', { aceite: d.aceite ? inicio.termos : undefined, nome_restaurante: d.nome.trim(), qtd_mesas: Number(d.mesas), origem_rua: d.rua.trim(), origem_numero: d.numero.trim(), origem_bairro: d.bairro.trim(), usuario: d.usuario, senha: d.senha,
         impressora_caixa: impressora(d.caixa, d.caixaIp), impressora_cozinha: impressora(d.cozinha, d.cozinhaIp), exemplo: d.exemplo });
       mudarProvisorias(r.provisorias);
       ir('celulares-prontos'); // o app.js mantém esta tela aberta enquanto o endereço for este
@@ -108,7 +108,10 @@ export function Instalacao() {
           ${n === 1 && html`<${Computador} d=${d} poe=${poe} termos=${inicio.termos} />
             <div><button type="button" class="botao claro" onClick=${() => abrirRestaurar(true)}><${Icone} nome="copia" t="1.15" />Já tenho uma cópia de segurança</button></div>`}
           ${n === 2 && html`<div class="cartao instalacao-dois"><${Campo} nome="Nome do restaurante" valor=${d.nome} mudar=${poe('nome')} maxlength="80" autocomplete="off" />
-            <${Campo} nome="Quantas mesas?" ajuda="Não usa mesas? Coloque 1 e desligue depois em Ajustes." valor=${d.mesas} mudar=${poe('mesas')} inputmode="numeric" maxlength="3" autocomplete="off" /></div>`}
+            <${Campo} nome="Quantas mesas?" ajuda="Não usa mesas? Coloque 1 e desligue depois em Ajustes." valor=${d.mesas} mudar=${poe('mesas')} inputmode="numeric" maxlength="3" autocomplete="off" /></div>
+            <div class="cartao coluna"><div><h3>Onde fica o restaurante?</h3><p class="suave">As entregas saem daqui. Serve para medir a distância até o cliente.</p></div>
+              <${Campo} nome="Rua" valor=${d.rua} mudar=${poe('rua')} maxlength="120" autocomplete="off" />
+              <div class="instalacao-dois"><${Campo} nome="Número" valor=${d.numero} mudar=${poe('numero')} maxlength="20" autocomplete="off" /><${Campo} nome="Bairro" valor=${d.bairro} mudar=${poe('bairro')} maxlength="80" autocomplete="off" /></div></div>`}
           ${n === 3 && html`<${SenhaAdmin} d=${d} poe=${poe} />`}
           ${n === 4 && html`<${Impressoras} d=${d} poe=${poe} />`}
           ${n === 5 && html`<div class="instalacao-dois"><button type="button" class="escolha instalacao-opcao" aria-pressed=${d.exemplo} onClick=${() => poe('exemplo')(true)}><${Icone} nome="cardapio" t="2" /><span>Cardápio de exemplo<small>Lanches, pratos e bebidas com preços inventados. Bom para conhecer o sistema.</small></span></button>
@@ -126,6 +129,9 @@ function conferir(n, d, termos) {
   if (n === 1 && termos && !d.aceite) return 'Para continuar, marque que você leu e aceita os termos de uso.';
   if (n === 2 && !d.nome.trim()) return 'Escreva o nome do restaurante.';
   if (n === 2 && !(/^\d+$/.test(d.mesas) && +d.mesas >= 1 && +d.mesas <= 300)) return 'Escreva quantas mesas tem, de 1 a 300.';
+  if (n === 2 && !d.rua.trim()) return 'Escreva a rua do restaurante.';
+  if (n === 2 && !d.numero.trim()) return 'Escreva o número do restaurante. Se não tem, escreva S/N.';
+  if (n === 2 && !d.bairro.trim()) return 'Escreva o bairro do restaurante.';
   if (n === 3) return d.usuario.trim().length < 2 ? 'Escolha o usuário do Admin.' : problemaSenha(d.senha, d.senha2);
   if (n === 4 && d.caixa === NA_REDE && !ipCerto(d.caixaIp)) return 'Confira o endereço da impressora do caixa. Exemplo: 192.168.0.50';
   if (n === 4 && d.cozinha === NA_REDE && !ipCerto(d.cozinhaIp)) return 'Confira o endereço da impressora da cozinha. Exemplo: 192.168.0.50';

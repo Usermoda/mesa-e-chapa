@@ -391,8 +391,8 @@ export const ASSUNTOS = [
   },
   {
     id: 'bairros', grupo: 'Para quem cuida', nome: 'Taxas de entrega', icone: 'bairro', papel: 'gestor', tela: 'ajustes/bairros',
-    resumo: 'Cada bairro tem a sua taxa. O delivery soma sozinho.',
-    busca: 'bairro frete entrega grátis mapa cidade',
+    resumo: 'Cada bairro tem a sua taxa, fixa ou pela distância. O delivery soma sozinho.',
+    busca: 'bairro frete entrega grátis mapa cidade km quilometragem distância faixa',
     partes: [{
       titulo: 'Bairro e valor', foto: 'bairros',
       passos: [
@@ -402,6 +402,15 @@ export const ASSUNTOS = [
         'Salve no botão de baixo.',
       ],
       dica: 'Entrega em mais de uma cidade? Na mesma janela, toque em **Outra cidade**. Entrega grátis? Digite 0 na taxa.',
+    }, {
+      titulo: 'Cobrar por quilometragem',
+      passos: [
+        'Toque em **Taxa por km**. Se o programa ainda não sabe onde fica o restaurante, ele pede o endereço.',
+        'Preencha as faixas: até quantos km e quanto custa. Depois, a taxa para mais longe que isso.',
+        'Marque os bairros que cobram assim. Os outros continuam com a taxa fixa.',
+        'No **Delivery** e no **Cardápio online**, a taxa sai pelo endereço do cliente.',
+      ],
+      dica: 'A distância é em linha reta, menor que o caminho pelas ruas. Endereço que não está no mapa paga a taxa do bairro.',
     }],
   },
   {

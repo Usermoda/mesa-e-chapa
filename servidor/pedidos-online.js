@@ -23,7 +23,7 @@ function criarContador(relogio = Date.now) {
   };
 }
 
-function criarPedidosOnline(banco, vendas, fidelidade) {
+function criarPedidosOnline(banco, vendas, fidelidade, taxas) {
   const { um, todos, executar, transacao } = banco;
   const contar = criarContador();
 
@@ -62,7 +62,7 @@ function criarPedidosOnline(banco, vendas, fidelidade) {
       nome: c.nome_restaurante, cor: c.cor, whatsapp: c.online_whatsapp, logo: c.logo ? '/api/logo?v=' + hashToken(c.logo).slice(0, 12) : '',
       aberto: e.aberto, pausado: e.ligado && e.no_horario && e.pausado, fecha: e.fecha, abre: e.ligado && !e.no_horario ? e.abre : '', horarios: resumo(lerSemana(c.online_horarios)),
       prazo: c.online_prazo, prazo_buscar: c.online_prazo_buscar, cupons: fidelidade.ligada(), buscar: c.online_buscar === '1', minimo: Number(c.online_minimo),
-      bairros: todos('SELECT id, nome, taxa, cidade FROM bairros WHERE ativo = 1 ORDER BY nome COLLATE NOCASE, cidade').map(({ cidade, ...b }) => ({ ...b, nome: comCidade(b.nome, cidade) })),
+      bairros: todos('SELECT id, nome, taxa, cidade, por_km FROM bairros WHERE ativo = 1 ORDER BY nome COLLATE NOCASE, cidade').map(({ cidade, ...b }) => ({ ...b, nome: comCidade(b.nome, cidade) })),
       formas: todos('SELECT id, nome, tipo FROM formas_pagamento WHERE ativo = 1 ORDER BY id'),
       categorias: todos('SELECT id, nome FROM categorias WHERE ativo = 1 ORDER BY ordem, id'),
       produtos: todos(`SELECT p.id, p.categoria_id, p.nome, p.descricao, p.preco, p.foto ${VISIVEL} ORDER BY p.nome COLLATE NOCASE`),
@@ -96,6 +96,13 @@ function criarPedidosOnline(banco, vendas, fidelidade) {
     return { cliente: { feitos, precisa, faltam, ganha, premios: lista.map(({ codigo, texto: frase, vale_ate, minimo }) => ({ codigo, texto: frase, vale_ate, minimo })) } };
   }
 
+  // Quanto custa entregar neste endereço: a taxa do bairro ou, se ele cobra por quilometragem, a da distância
+  function entrega(x) {
+    const bairro = um('SELECT id, nome, taxa, cidade, por_km FROM bairros WHERE id = ? AND ativo = 1', inteiro(x.bairro_id, 'bairro', 1));
+    exigir(bairro, 'Escolha o bairro.');
+    return { bairro, taxa: taxas.calcular({ rua: limpo(x.rua, 'Rua', 120), numero: limpo(x.numero, 'Número', 20) }, bairro).taxa };
+  }
+
   // ---------- Fazer o pedido ----------
   // origem = { aparelho: id do celular ou null, ip }. Devolve { codigo, aparelho }
   function fazer(d, { aparelho = null, ip = '' } = {}) {
@@ -112,10 +119,9 @@ function criarPedidosOnline(banco, vendas, fidelidade) {
     let endereco = null;
     if (d.tipo === 'entrega') {
       const x = d.endereco && typeof d.endereco === 'object' ? d.endereco : {};
-      const bairro = um('SELECT id, nome, taxa, cidade FROM bairros WHERE id = ? AND ativo = 1', inteiro(x.bairro_id, 'bairro', 1));
-      exigir(bairro, 'Escolha o bairro.');
+      const { bairro, taxa } = entrega(x);
       endereco = { rua: limpo(x.rua, 'Rua', 120), numero: limpo(x.numero, 'Número', 20), complemento: limpo(x.complemento, 'Complemento', 80, false), referencia: limpo(x.referencia, 'Referência', 120, false),
-        bairro_id: bairro.id, bairro: bairro.nome, cidade: bairro.cidade, taxa: bairro.taxa };
+        bairro_id: bairro.id, bairro: bairro.nome, cidade: bairro.cidade, taxa };
     }
     exigir(Array.isArray(d.itens) && d.itens.length > 0 && d.itens.length <= 40, 'Escolha pelo menos um item.');
     const itens = d.itens.map((i) => {
@@ -256,7 +262,7 @@ function criarPedidosOnline(banco, vendas, fidelidade) {
     executar('DELETE FROM aparelhos_online WHERE visto_em < ?', antes(365 * DIA));
   }
 
-  return { estado, pausar, loja, visivel, fazer, aparelho, acompanhar, desistir, paraRestaurante, recusar, esquecer, faxina, contar, verCupom, premios };
+  return { estado, pausar, loja, visivel, entrega, fazer, aparelho, acompanhar, desistir, paraRestaurante, recusar, esquecer, faxina, contar, verCupom, premios };
 }
 
 // ---------- Página reserva ----------

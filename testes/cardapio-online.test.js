@@ -18,7 +18,7 @@ async function montar({ ajustes = {}, sistema = {} } = {}) {
     const r = await fetch(`http://localhost:${p}/api${rota}`, { method: metodo, headers: { ...(metodo === 'POST' ? { 'Content-Type': 'application/json' } : {}), cookie, ...extra }, body: metodo === 'POST' ? JSON.stringify(corpo || {}) : undefined });
     const c = r.headers.get('set-cookie'); if (c) { cookie = c.split(';')[0]; f.set = c; } const j = await r.json(); assert.equal(r.status, esperado, `${metodo} ${rota}: ${JSON.stringify(j)}`); return j; }; return f; };
   const admin = pessoa(porta), celular = (extra) => pessoa(portaCliente, extra);
-  const { provisorias } = await admin('POST', '/instalar', { nome_restaurante: 'Lancheria Exemplo', qtd_mesas: 5, senha: 'panela azul 11', impressora_caixa: 'Caixa', impressora_cozinha: 'Cozinha', exemplo: true });
+  const { provisorias } = await admin('POST', '/instalar', { nome_restaurante: 'Lancheria Exemplo', qtd_mesas: 5, origem_rua: 'Rua do Centro', origem_numero: '10', senha: 'panela azul 11', impressora_caixa: 'Caixa', impressora_cozinha: 'Cozinha', exemplo: true });
   await admin('POST', '/ajustes', { online_horarios: SEMPRE, online_ligado: '1', ...ajustes });
   const vendedor = pessoa(porta); await vendedor('POST', '/entrar', { usuario: provisorias[0].usuario, senha: provisorias[0].senha }); await vendedor('POST', '/minha-senha', { senha: 'panela azul 22' });
   const loja = await celular()('GET', '/loja'), prod = (nome) => loja.produtos.find((p) => p.nome === nome), op = (nome) => loja.opcoes.find((o) => o.nome === nome);

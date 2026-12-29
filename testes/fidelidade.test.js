@@ -18,7 +18,7 @@ async function montar() {
     };
   };
   const api = pessoa();
-  const { provisorias } = await api('POST', '/instalar', { nome_restaurante: 'Teste', qtd_mesas: 12, senha: 'panela azul 11', impressora_caixa: 'Caixa', impressora_cozinha: 'Cozinha', exemplo: true });
+  const { provisorias } = await api('POST', '/instalar', { nome_restaurante: 'Teste', qtd_mesas: 12, origem_rua: 'Rua do Centro', origem_numero: '10', senha: 'panela azul 11', impressora_caixa: 'Caixa', impressora_cozinha: 'Cozinha', exemplo: true });
   const vendedor = pessoa(), p = provisorias.find((x) => x.nome === 'Vendedor');
   await vendedor('POST', '/entrar', { usuario: p.usuario, senha: p.senha }); await vendedor('POST', '/minha-senha', { senha: 'panela azul 22' });
   await api('POST', '/caixa/abrir', { valor: 0 });

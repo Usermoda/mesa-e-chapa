@@ -25,7 +25,7 @@ async function montar(opcoes = {}) {
     };
   };
   const admin = pessoa();
-  const { provisorias } = await admin('POST', '/instalar', { nome_restaurante: 'Teste', qtd_mesas: 12, senha: 'panela azul 11', impressora_caixa: 'Caixa', impressora_cozinha: 'Cozinha', exemplo: true });
+  const { provisorias } = await admin('POST', '/instalar', { nome_restaurante: 'Teste', qtd_mesas: 12, origem_rua: 'Rua do Centro', origem_numero: '10', senha: 'panela azul 11', impressora_caixa: 'Caixa', impressora_cozinha: 'Cozinha', exemplo: true });
   const entrar = async (nome, senha) => {
     const x = pessoa(), p = provisorias.find((p) => p.nome === nome);
     await x('POST', '/entrar', { usuario: p.usuario, senha: p.senha });
@@ -138,7 +138,7 @@ test('permissões, senhas e ajustes', async () => {
   const m = await montar(); const x = m.pessoa();
   await x('GET', '/mesas', null, 401);
   await m.garcom('GET', '/clientes', null, 403); await m.vendedor('GET', '/ajustes', null, 403); await m.vendedor('GET', '/relatorio', null, 403);
-  await x('POST', '/instalar', { nome_restaurante: 'Outro', qtd_mesas: 1, senha: 'panela azul 99' }, 409);
+  await x('POST', '/instalar', { nome_restaurante: 'Outro', qtd_mesas: 1, origem_rua: 'Rua do Centro', origem_numero: '10', senha: 'panela azul 99' }, 409);
   for (let i = 0; i < 5; i++) await x('POST', '/entrar', { usuario: 'admin', senha: 'errada' }, 401);
   await x('POST', '/entrar', { usuario: 'admin', senha: 'panela azul 11' }, 429);
   const novo = await m.admin('POST', '/usuarios', { nome: 'Gestora', papel: 'gestor' }); assert.match(novo.senha, /^\d{6}$/);
