@@ -1,8 +1,8 @@
 // =====================================================================
 // PEÇAS USADAS POR TODAS AS TELAS
 // =====================================================================
-import { h, html, render, Component, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from '/lib/preact.js';
-export { h, html, render, Component, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState };
+import { h, html, render, Component, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from '/lib/preact.js';
+export { h, html, render, Component, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState };
 import { Icone } from '/icones.js';
 
 // ---------- Conversar com o servidor ----------
@@ -109,7 +109,7 @@ export const Quantidade = ({ valor, mudar, nome = 'item', max = 999, teclas }) =
 // "pe" é a parte de baixo, sempre à vista. O meio rola quando não cabe.
 export function Janela({ titulo, fechar, children, pe, largura }) {
   const ref = useRef();
-  useEffect(() => { const d = ref.current; d.showModal(); focarJanela(d); return () => d.close(); }, []);
+  useLayoutEffect(() => { const d = ref.current; d.showModal(); focarJanela(d); return () => d.close(); }, []);
   return html`<dialog ref=${ref} tabindex="-1" aria-label=${titulo} style=${largura ? `width:min(${largura},calc(100vw - 1.5rem))` : ''} onCancel=${(e) => { e.preventDefault(); fechar(); }}><div class="janela-topo linha entre"><h2>${titulo}</h2><button type="button" class="botao claro" aria-label="Fechar" onClick=${fechar}><${Icone} nome="fechar" /></button></div><div class="janela-meio coluna">${children}</div>${pe && html`<div class="janela-pe">${pe}</div>`}</dialog>`;
 }
 // Se a janela começa com um campo, o cursor já vai para ele. Senão, a janela fica pronta para Enter e Esc.

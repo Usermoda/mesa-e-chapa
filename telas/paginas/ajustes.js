@@ -26,7 +26,7 @@ const ASSUNTOS = [
   ['bairros', 'Bairros e taxas', Bairros, false, [], 'bairro'],
   ['mapa', 'Mapa das entregas', Mapa, false, ['origem_rua', 'origem_numero', 'origem_bairro'], 'lugar'],
   ['formas', 'Formas de pagamento', Formas, false, [], 'cartao'],
-  ['caixa', 'Caixa', AjustesCaixa, false, ['pedir_inicial', 'comprovante_auto', 'abrir_gaveta', 'fechamento_cego', 'servico_pct', 'desconto_max', 'avisar_retirada', 'estoque_bloquear', 'fiscal_pedir_cpf'], 'dinheiro'],
+  ['caixa', 'Caixa', AjustesCaixa, false, ['pedir_inicial', 'comprovante_auto', 'ver_nota', 'abrir_gaveta', 'fechamento_cego', 'servico_pct', 'desconto_max', 'avisar_retirada', 'estoque_bloquear', 'fiscal_pedir_cpf'], 'dinheiro'],
   ['impressoras', 'Impressoras', Impressoras, false, ['rede_sem_acento'], 'impressora'],
   ['modelos', 'Modelos de impressão', Modelos, false, ['modelo_balcao', 'modelo_cozinha', 'modelo_motoboy', 'rodape_cupom', 'logo_papel'], 'conta'],
   ['celulares', 'Celulares', Celulares, false, [], 'celular'],

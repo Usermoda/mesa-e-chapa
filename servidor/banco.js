@@ -210,7 +210,7 @@ const CONFIG_PADRAO = {
   // Modelos de impressão: vazio = modelo padrão (telas/papel.js). logo_papel é o logo já em preto e branco
   modelo_balcao: '', modelo_cozinha: '', modelo_motoboy: '', logo_papel: '',
   // Ajustes do caixa
-  pedir_inicial: '1', comprovante_auto: '1', abrir_gaveta: '0', fechamento_cego: '1', desconto_max: '5', avisar_retirada: '50000',
+  pedir_inicial: '1', comprovante_auto: '1', ver_nota: '1', abrir_gaveta: '0', fechamento_cego: '1', desconto_max: '5', avisar_retirada: '50000',
   // Endereço do túnel, para usar pela internet. Vazio = só na rede do restaurante
   endereco_online: '',
   // Cópia de segurança fora do computador

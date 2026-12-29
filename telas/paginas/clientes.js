@@ -3,7 +3,7 @@
 // Em tela larga: a lista à esquerda e a ficha à direita. No celular, uma de cada vez.
 // Também guarda a busca e a janela de cadastro, que o Delivery reaproveita.
 // =====================================================================
-import { html, useState, useEffect, useRef, temTeclado, api, useDados, useApp, pode, reais, centavos, dataHora, telefone, semAcento, recado, Acao, Campo, CampoDinheiro, Lista, Confirmar, Janela, Espera } from '/base.js';
+import { html, useLayoutEffect, useState, useEffect, useRef, temTeclado, api, useDados, useApp, pode, reais, centavos, dataHora, telefone, semAcento, recado, Acao, Campo, CampoDinheiro, Lista, Confirmar, Janela, Espera } from '/base.js';
 import { Icone } from '/icones.js';
 
 const ESTILO = `
@@ -48,7 +48,7 @@ export function useBuscaClientes() {
 // Enter escolhe o cliente quando só um foi encontrado. Com mais de um, vai para o primeiro da lista: as setas andam e Enter escolhe.
 export function CampoBusca({ busca, escolher }) {
   const campo = useRef(), [esperando, esperar] = useState(false); // apertou Enter antes de a busca terminar
-  useEffect(() => { if (temTeclado()) campo.current?.focus(); }, []);
+  useLayoutEffect(() => { if (temTeclado()) campo.current?.focus(); }, []);
   useEffect(() => {
     if (!esperando || !busca.pronta) return; esperar(false);
     if (busca.lista.length === 1) escolher(busca.lista[0].id); else document.querySelector('.clientes-cartao')?.focus();

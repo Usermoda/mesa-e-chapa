@@ -7,6 +7,7 @@
 // =====================================================================
 import { html, useState, useEffect, useRef, api, useDados, useApp, temTeclado, novaChave, reais, centavos, paraCampo, Acao, Campo, CampoDinheiro, Quantidade, Janela, Espera } from '/base.js';
 import { Icone } from '/icones.js';
+import { Nota, BotoesNota } from '/paginas/papel-na-tela.js';
 import { BotaoImprimirAqui } from '/paginas/impressao-celular.js';
 
 const ICONES = { dinheiro: 'dinheiro', pix: 'pix', debito: 'cartao', credito: 'cartao', outro: 'conta' };
@@ -89,10 +90,12 @@ export function Receber({ venda, fechar, pronto }) {
     if (envio.divisao === 'pessoas') mudarJaPagaram((n) => n + 1);
     if (envio.divisao === 'valor') mudarDivisao('');
     // Na conta dividida o servidor só sabe da parte, então o troco é o calculado aqui
-    mudarRecebido({ venda: r, valor: p?.valor || 0, troco: envio.trocoDaParte ?? p?.troco ?? 0 });
+    mudarRecebido({ venda: r, valor: p?.valor || 0, troco: envio.trocoDaParte ?? p?.troco ?? 0, nota: envio.corpo.ver_nota });
   }
   const receber = comErro(mudarErro, () => {
     const corpo = { forma_id: forma.id, recebido: parte === v.falta ? naMao : parte };
+    // A nota aparece na tela antes de sair no papel. Entrega já saiu com a nota dela.
+    if (config.ver_nota === '1' && config.comprovante_auto === '1' && !v.entrega_status) corpo.ver_nota = true;
     if (config.fiscal_pedir_cpf === '1' && cpf.trim()) corpo.cpf_nota = cpf.trim();
     // Mesmo conteúdo = mesma chave. Assim, tentar de novo nunca cobra duas vezes.
     const conteudo = JSON.stringify(corpo);
@@ -110,9 +113,9 @@ export function Receber({ venda, fechar, pronto }) {
     corpo = html`<div class="coluna" style="text-align:center">
       <h1 style="color:var(--cor)" role="status">${quitou ? 'Pagamento recebido!' : html`Recebido: <span class="valor">${reais(recebido.valor)}</span>`}</h1>
       ${recebido.troco > 0 ? html`<div class="receber-troco" style="flex-direction:column"><span>Dê de troco</span><strong class="valor" style="font-size:2.8rem;line-height:1.1">${reais(recebido.troco)}</strong></div>` : html`<p class="forte">Não tem troco.</p>`}
-      ${quitou ? html`<${BotaoImprimirAqui} vendaId=${r.id} />` : html`<p class="total">Ainda falta <span class="valor">${reais(r.falta)}</span></p>`}
+      ${quitou ? html`<${BotaoImprimirAqui} vendaId=${r.id} />${recebido.nota && html`<${Nota} vendaId=${r.id} />`}` : html`<p class="total">Ainda falta <span class="valor">${reais(r.falta)}</span></p>`}
     </div>`;
-    pe = quitou ? html`<button type="button" class="botao grande largo" onClick=${sair}>Pronto</button>`
+    pe = quitou && recebido.nota ? html`<${BotoesNota} vendaId=${r.id} fechar=${sair} />` : quitou ? html`<button type="button" class="botao grande largo" onClick=${sair}>Pronto</button>`
       : html`<button type="button" class="botao grande largo" onClick=${() => mudarRecebido(null)}>Receber o resto</button>
         <button type="button" class="botao claro largo" onClick=${fechar}>Deixar o resto para depois</button>`;
   } else if (semResposta) {

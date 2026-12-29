@@ -4,7 +4,7 @@
 // do celular volta um passo em vez de fechar o aplicativo.
 // Para o garçom é a tela inteira. Para o caixa, fica dentro do menu.
 // =====================================================================
-import { html, useState, useEffect, useRef, useApp, useDados, api, novaChave, reais, recado, temTeclado, Acao, Campo, Confirmar, Espera } from '/base.js';
+import { html, useLayoutEffect, useState, useEffect, useRef, useApp, useDados, api, novaChave, reais, recado, temTeclado, Acao, Campo, Confirmar, Espera } from '/base.js';
 import { Icone } from '/icones.js';
 import { TrocarOuJuntar, nomeMesa } from '/paginas/trocar-mesa.js';
 import { useCarrinho, EscolherItens, ConferirItens } from '/paginas/cardapio.js';
@@ -167,7 +167,7 @@ function Resumo({ mesas }) {
 function Mesas({ mesas, atual, escolher }) {
   const { config } = useApp();
   const [numero, mudar] = useState(''), campo = useRef(), teclado = temTeclado();
-  useEffect(() => { if (teclado) campo.current?.focus(); }, []); // é só digitar o número e apertar Enter
+  useLayoutEffect(() => { if (teclado) campo.current?.focus(); }, []); // é só digitar o número e apertar Enter
   const entrar = (e) => { if (e.key !== 'Enter' || !numero.trim()) return; e.preventDefault(); const m = mesas.find((x) => x.mesa === Number(numero)); if (m) { mudar(''); escolher(m); } };
   const lista = mesas.filter((m) => String(m.mesa).startsWith(numero.trim()));
   return html`<div class="coluna">

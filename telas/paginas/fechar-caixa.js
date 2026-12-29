@@ -3,7 +3,7 @@
 // Com o "fechamento às cegas" ligado, o atendente conta a gaveta sem ver
 // quanto deveria ter. O servidor manda esses valores vazios (null).
 // =====================================================================
-import { html, useEffect, useRef, useState, temTeclado, novaChave, api, useDados, reais, centavos, dataHora, hora, recado, Acao, Campo, CampoDinheiro, Janela, Espera } from '/base.js';
+import { html, useLayoutEffect, useEffect, useRef, useState, temTeclado, novaChave, api, useDados, reais, centavos, dataHora, hora, recado, Acao, Campo, CampoDinheiro, Janela, Espera } from '/base.js';
 import { Icone } from '/icones.js';
 import { AbrirCaixa, comErro, Erro } from '/paginas/receber.js';
 import { ConfigurarImpressoraAqui } from '/paginas/impressao-celular.js';
@@ -30,7 +30,7 @@ export function FecharCaixa() {
   const [contado, mudarContado] = useState('');
   const [janela, abrir] = useState('');           // 'retirada' | 'reforco' | 'fechar'
   const [resultado, mudarResultado] = useState(null); // caixa que acabou de ser fechado
-  useEffect(() => { if (c && temTeclado()) document.querySelector('.fc-fechar input')?.focus(); }, [!!c]);
+  useLayoutEffect(() => { if (c && temTeclado()) document.querySelector('.fc-fechar input')?.focus(); }, [!!c]);
   const valor = centavos(contado), cego = c?.na_gaveta === null;
 
   // Caixa recém-fechado, carregando ou fechado: um cartão só, no meio da tela

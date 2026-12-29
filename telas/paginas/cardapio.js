@@ -14,7 +14,7 @@
 //   [{ opcoes: [], obs: '' }, { opcoes: [5], obs: '' }]
 // Unidades iguais ficam na mesma linha do pedido; diferentes, em linhas separadas.
 // =====================================================================
-import { html, useState, useEffect, useRef, useGuardado, temTeclado, useApp, useDados, reais, semAcento, Quantidade, Janela, Campo } from '/base.js';
+import { html, useLayoutEffect, useState, useEffect, useRef, useGuardado, temTeclado, useApp, useDados, reais, semAcento, Quantidade, Janela, Campo } from '/base.js';
 import { Icone } from '/icones.js';
 import { Foto, desenho } from '/comida.js';
 
@@ -109,7 +109,7 @@ export function EscolherItens({ cardapio, carrinho }) {
   const [escolhida, escolher] = useState(null);
   const [personalizando, personalizar] = useState(null); // produto aberto na janela de opções
   const lista = useRef(), campo = useRef();
-  useEffect(() => { if (temTeclado()) campo.current?.focus(); }, []); // é só começar a escrever
+  useLayoutEffect(() => { if (temTeclado()) campo.current?.focus(); }, []); // é só começar a escrever
   const categorias = cardapio.categorias.filter((c) => cardapio.produtos.some((p) => p.categoria_id === c.id));
   const atual = categorias.find((c) => c.id === escolhida) || categorias[0];
   if (!atual) return html`<div class="vazio"><${Icone} nome="cardapio" t="3" /><p>O cardápio está vazio. Peça ao gestor para cadastrar os produtos em Ajustes.</p></div>`;
