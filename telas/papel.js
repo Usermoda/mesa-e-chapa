@@ -22,11 +22,11 @@
     d: { n: 'Sem destaque', b: 'Negrito', p: 'Fundo preto' },
     desenho: { n: 'Pequeno', g: 'Médio', e: 'Grande' },
   };
-  const MM = { logo: { n: 22, g: 30, e: 38 }, mapa: { n: 26, g: 32, e: 40 }, codigo: { n: 27, g: 32, e: 40 } }; // largura dos desenhos no papel
+  const MM = { logo: { n: 22, g: 30, e: 38 }, codigo: { n: 27, g: 32, e: 40 } }; // largura dos desenhos no papel
   const colunas = (largura) => (Number(largura) === 58 ? 32 : 48); // letras normais que cabem numa linha
 
   // ---------- As partes de cada papel, na ordem do modelo padrão ----------
-  // tipo: texto (padrão), par (nome de um lado e valor do outro), itens, linha, logo, mapa ou codigo
+  // tipo: texto (padrão), par (nome de um lado e valor do outro), itens, linha, logo ou codigo
   // fixo = não dá para esconder      quando = explica quando a parte sai
   const parte = (id, nome, t, p, d, mais) => ({ id, nome, tipo: 'texto', on: true, t, p, d, ...mais });
   const linha = (n) => parte('linha' + n, 'Linha tracejada', 'n', 'e', 'n', { tipo: 'linha' });
@@ -72,7 +72,6 @@
       parte('endereco', 'Endereço', 'g', 'e', 'b', { fixo: true }),
       parte('bairro', 'Bairro', 'a', 'e', 'b'),
       parte('ref', 'Ponto de referência', 'n', 'e', 'n', { quando: 'Só sai quando houver' }),
-      parte('mapa', 'Código que abre o mapa', 'n', 'c', 'n', { tipo: 'mapa', quando: 'O motoboy aponta a câmera do celular' }),
       linha(2),
       parte('itens', 'Itens do pedido', 'n', 'e', 'n', { tipo: 'itens', obsT: 'n', obsD: 'n' }),
       linha(3),
@@ -82,18 +81,18 @@
       parte('cobrar', 'Quanto cobrar e como', 'a', 'c', 'p', { fixo: true }),
       parte('troco', 'Troco para levar', 'a', 'c', 'b', { quando: 'Só sai quando precisa de troco' }),
       parte('rodape', 'Frase do fim', 'n', 'c', 'n', { on: false }),
-      parte('codigo', 'Código para o motoboy levar o pedido', 'n', 'c', 'n', { tipo: 'codigo', quando: 'O motoboy lê com o aplicativo dele, em vez de procurar o pedido na lista' }),
+      parte('codigo', 'Código para o motoboy levar o pedido', 'n', 'c', 'n', { tipo: 'codigo', quando: 'O motoboy lê com o aplicativo ou com a câmera do celular, em vez de procurar o pedido na lista' }),
       parte('fiscal', 'Aviso "Sem valor fiscal"', 'n', 'c', 'n'),
     ],
   };
   const padrao = (tipo) => MODELOS[tipo].map((x) => ({ ...x }));
-  const ehDesenho = (x) => ['logo', 'mapa', 'codigo'].includes(x.tipo);
+  const ehDesenho = (x) => ['logo', 'codigo'].includes(x.tipo);
 
   // Modelos prontos: partem do padrão e só trocam tamanhos e o que aparece
   function pronto(tipo, qual) {
     const lista = padrao(tipo), comTexto = (x) => !ehDesenho(x) && x.tipo !== 'linha';
     if (qual === 'grande') return lista.map((x) => (comTexto(x) ? { ...x, t: (x.tipo === 'itens' ? { n: 'a', g: 'e' } : { n: 'a', a: 'g', g: 'g', e: 'e' })[x.t], ...(x.obsT && { obsT: { n: 'a', a: 'g' }[x.obsT] }) } : x));
-    if (qual === 'economico') return lista.map((x) => ({ ...x, on: x.on && !['setor', 'mapa', 'linha2'].includes(x.id), ...(comTexto(x) && { t: { n: 'n', a: 'n', g: 'a', e: 'g' }[x.t] }), ...(x.obsT && { obsT: 'n' }) }));
+    if (qual === 'economico') return lista.map((x) => ({ ...x, on: x.on && !['setor', 'linha2'].includes(x.id), ...(comTexto(x) && { t: { n: 'n', a: 'n', g: 'a', e: 'g' }[x.t] }), ...(x.obsT && { obsT: 'n' }) }));
     return lista;
   }
 
@@ -134,9 +133,7 @@
     if (x.tipo === 'linha') return [{ traco: true }];
     if (ehDesenho(x)) { 
       const desenho = x.tipo === 'logo' ? dados.logo?.[x.t] : dados[x.tipo]; if (!desenho) return [];
-      // São dois códigos parecidos no mesmo papel: o título em cima diz para que serve cada um
-      const titulo = { mapa: 'ABRIR O MAPA', codigo: `MOTOBOY: LEVAR ${dados.titulo}` }[x.tipo];
-      return [...(titulo ? [{ t: titulo, pos: x.p, tam: 'n', negrito: true }] : []), { desenho, mm: MM[x.tipo][x.t], pos: x.p }];
+      return [...(x.tipo === 'codigo' ? [{ t: `MOTOBOY: LEVAR ${dados.titulo}`, pos: x.p, tam: 'n', negrito: true }] : []), { desenho, mm: MM[x.tipo][x.t], pos: x.p }];
     }
     if (x.tipo === 'itens') {
       return dados.itens.flatMap((i) => [{ t: `${i.qtd}x ${i.nome}`, ...(i.valor && { direita: i.valor }), ...estilo(x.t, x.d) },
@@ -192,7 +189,7 @@
     });
   }
 
-  // ---------- Desenhos (logo e código do mapa) ----------
+  // ---------- Desenhos (logo e código do motoboy) ----------
   // Um desenho é { l, a, bits }: largura, altura e os pontos pretos em base64, uma linha depois da outra
   const lerBits = (d) => { const b = typeof atob === 'function' ? Uint8Array.from(atob(d.bits), (c) => c.charCodeAt(0)) : Buffer.from(d.bits, 'base64'), passo = Math.ceil(d.l / 8); return (x, y) => (b[y * passo + (x >> 3)] >> (7 - (x & 7))) & 1; };
   // O mesmo desenho como caminho de SVG, para a tela e para a impressora do Windows
@@ -219,7 +216,7 @@
     balcao: { titulo: 'Balcão 12', hora: '28/12/2026 20:15', quem: 'Atendente: Ana', itens: ITENS, taxas: [['Desconto', '-R$ 2,00']], total: [['TOTAL', 'R$ 90,00']], pago: [['Pago: Dinheiro', 'R$ 100,00']], troco: [['Troco', 'R$ 10,00']], fiscal: 'Sem valor fiscal' },
     cozinha: { setor: 'COZINHA', titulo: 'BALCÃO 12', hora: '20:15 - Ana', cliente: 'Cliente Exemplo', itens: ITENS.slice(0, 3).map(({ valor, ...i }) => i), recado: 'RECADO: batata bem crocante' },
     motoboy: { titulo: 'ENTREGA 27', hora: '28/12/2026 20:15', cliente: 'Cliente Exemplo', fone: '(51) 90000-0000', endereco: 'Rua Exemplo, 123, Ap 302', bairro: 'Bairro Centro', ref: 'Ref.: portão verde, ao lado da padaria',
-      mapa: { l: 33, a: 33, bits: '/kQZv4CC3YoggLpyh66AutRKLoC6Kr8ugIKhAKCA/qqqv4AAC56AAPvsQlUA2UKVI4C+3W5NAGFxJuoAvtXK3ACYKtUhgOrFrGkAkUuOCgDuzHvZAHBE1yWAbt2ITQCIk4VCABNbE5kA1GidpYCaxWB9AIATJi4Aij7L/IAAkJiOgP7rja0AgluFjoC6h0D9ALr1uV4Auq+rNQCCoB4OAP6GeeUA' }, itens: ITENS, taxas: [['Entrega (Centro)', 'R$ 9,00']], total: [['TOTAL', 'R$ 101,00']], codigo: { l: 21, a: 21, bits: '/tv4gmoIuhLoutLouurogrII/qv4ANgAi5fIpPhQf7HolUHols1gAO7A/sjAglnouteIujm4ulNAgkao/q74' }, cobrar: 'COBRAR R$ 101,00 EM DINHEIRO', troco: 'LEVAR TROCO DE R$ 19,00', fiscal: 'Sem valor fiscal' },
+      itens: ITENS, taxas: [['Entrega (Centro)', 'R$ 9,00']], total: [['TOTAL', 'R$ 101,00']], codigo: { l: 29, a: 29, bits: '/lpL+IKsGgi6EQroukyi6Lq8ouiCe5II/qqr+AA5cACqSOiQtU2GSBpj9bhodr9Qf7tlmBFbZchWvH+4XNFhcAropRglVYGonxvpWEDutLCyk7+AAPt4mP40utiCcWiwusFP2LoYAlC6xyuIgkk90P6UP7g=' }, cobrar: 'COBRAR R$ 101,00 EM DINHEIRO', troco: 'LEVAR TROCO DE R$ 19,00', fiscal: 'Sem valor fiscal' },
   };
   const exemplo = (tipo, cfg) => ({ ...EXEMPLOS[tipo], nome: cfg.nome_restaurante, rodape: cfg.rodape_cupom, logo: lerLogo(cfg.logo_papel, tipo) });
   // O logo é guardado já em preto e branco, num desenho para cada tamanho: { n, g, e }
