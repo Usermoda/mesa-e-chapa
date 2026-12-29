@@ -14,7 +14,7 @@
 //   [{ opcoes: [], obs: '' }, { opcoes: [5], obs: '' }]
 // Unidades iguais ficam na mesma linha do pedido; diferentes, em linhas separadas.
 // =====================================================================
-import { html, useState, useRef, useApp, useDados, reais, semAcento, Quantidade, Janela, Campo } from '/base.js';
+import { html, useState, useEffect, useRef, useGuardado, temTeclado, useApp, useDados, reais, semAcento, Quantidade, Janela, Campo } from '/base.js';
 import { Icone } from '/icones.js';
 import { Foto, desenho } from '/comida.js';
 
@@ -34,8 +34,9 @@ function juntar(produto, unidades) {
 }
 
 // ---------- Os itens escolhidos ----------
-export function useCarrinho() {
-  const [linhas, mudar] = useState([]); // [{ id, produto, qtd, opcoes: [ids], obs }]
+// guardar = nome para o pedido não se perder quando a pessoa troca de tela (veja useGuardado)
+export function useCarrinho(guardar) {
+  const [linhas, mudar] = useGuardado(guardar, []); // [{ id, produto, qtd, opcoes: [ids], obs }]
   const { dados } = useDados('/cardapio');
 
   // Usa sempre o preço mais novo e esquece as opções que saíram do cardápio
@@ -107,7 +108,8 @@ export function EscolherItens({ cardapio, carrinho }) {
   const [busca, mudarBusca] = useState('');
   const [escolhida, escolher] = useState(null);
   const [personalizando, personalizar] = useState(null); // produto aberto na janela de opções
-  const lista = useRef();
+  const lista = useRef(), campo = useRef();
+  useEffect(() => { if (temTeclado()) campo.current?.focus(); }, []); // é só começar a escrever
   const categorias = cardapio.categorias.filter((c) => cardapio.produtos.some((p) => p.categoria_id === c.id));
   const atual = categorias.find((c) => c.id === escolhida) || categorias[0];
   if (!atual) return html`<div class="vazio"><${Icone} nome="cardapio" t="3" /><p>O cardápio está vazio. Peça ao gestor para cadastrar os produtos em Ajustes.</p></div>`;
@@ -119,10 +121,17 @@ export function EscolherItens({ cardapio, carrinho }) {
   // Produto com opções abre a janela na hora. Sem opções, entra direto no pedido.
   const tocar = (p) => (opcoesDe(cardapio, p).length ? personalizar(p) : carrinho.colocar(p));
 
+  // Enter na busca coloca o primeiro da lista e limpa, pronto para o próximo
+  const entrar = (e) => {
+    if (e.key !== 'Enter' || e.repeat || !procura) return; e.preventDefault();
+    const p = produtos.find((x) => carrinho.qtdDe(x.id) < situacao(x, config).max);
+    if (p) { tocar(p); mudarBusca(''); }
+  };
+
   return html`<div class="cardapio">${ESTILO}
-    <div class="campo procurar" style="flex:none"><${Icone} nome="busca" /><input type="search" aria-label="Procurar no cardápio" placeholder="Procurar no cardápio" autocomplete="off" value=${busca} onInput=${(e) => mudarBusca(e.target.value)} /></div>
+    <div class="campo procurar" style="flex:none"><${Icone} nome="busca" /><input ref=${campo} type="search" onKeyDown=${entrar} aria-label="Procurar no cardápio" placeholder="Procurar no cardápio" autocomplete="off" value=${busca} onInput=${(e) => mudarBusca(e.target.value)} /></div>
     <div class="cardapio-abas" role="group" aria-label="Categorias">
-      ${categorias.map((c) => html`<button key=${c.id} type="button" class="escolha" aria-pressed=${!procura && c.id === atual.id} onClick=${(e) => { escolher(c.id); mudarBusca(''); lista.current.scrollTop = 0; e.currentTarget.scrollIntoView({ inline: 'center', block: 'nearest' }); }}>
+      ${categorias.map((c, i) => html`<button key=${c.id} type="button" class="escolha" data-tecla=${i < 9 ? `Alt+${i + 1}` : undefined} aria-pressed=${!procura && c.id === atual.id} onClick=${(e) => { escolher(c.id); mudarBusca(''); lista.current.scrollTop = 0; e.currentTarget.scrollIntoView({ inline: 'center', block: 'nearest' }); }}>
         <${DesenhoCategoria} categoria=${c} produtos=${cardapio.produtos} />${c.nome}</button>`)}</div>
     <div class="cardapio-lista" ref=${lista}>${!produtos.length && html`<p class="suave" style="grid-column:1/-1">Nada encontrado com “${busca.trim()}”.</p>`}
       ${produtos.map((p) => {
@@ -155,14 +164,15 @@ export function Personalizar({ cardapio, produto, unidades: iniciais, max, botao
   const grupos = [['Tirar ou mudar', opcoes.filter((o) => !o.preco)], ['Acrescentar', opcoes.filter((o) => o.preco)]].filter(([, l]) => l.length);
   const varias = unidades.length > 1, diferentes = new Set(unidades.map(marca)).size > 1;
 
+  const emOrdem = grupos.flatMap(([, l]) => l), tecla = (o) => (emOrdem.indexOf(o) < 9 ? String(emOrdem.indexOf(o) + 1) : undefined);
   const corpo = (u, i) => html`<div class="coluna">
     ${grupos.map(([nome, lista]) => html`<div class="coluna" style="gap:.4rem" role="group" aria-label=${nome}><span class="suave forte" style="font-size:.9rem">${nome}</span><div class="opcoes">${lista.map((o) => { const sim = u.opcoes.includes(o.id); return html`
-      <button key=${o.id} type="button" class="escolha" aria-pressed=${sim} onClick=${() => mudarUma(i, { opcoes: sim ? u.opcoes.filter((x) => x !== o.id) : [...u.opcoes, o.id] })}>
+      <button key=${o.id} type="button" class="escolha" data-tecla=${tecla(o)} aria-pressed=${sim} onClick=${() => mudarUma(i, { opcoes: sim ? u.opcoes.filter((x) => x !== o.id) : [...u.opcoes, o.id] })}>
         <span class="quadro">${sim && html`<${Icone} nome="certo" t="1" />`}</span>${o.nome}${o.preco > 0 && html` <small>+ ${reais(o.preco)}</small>`}</button>`; })}</div></div>`)}
     <${Campo} nome="Outro pedido do cliente" placeholder="Exemplo: cortar ao meio" maxlength="80" autocomplete="off" valor=${u.obs} mudar=${(t) => mudarUma(i, { obs: t })} /></div>`;
 
   return html`<${Janela} titulo=${produto.nome} fechar=${fechar} pe=${html`<div class="linha quebra">
-      <${Quantidade} valor=${unidades.length} nome=${produto.nome} max=${max} mudar=${mudarQtd} />
+      <${Quantidade} valor=${unidades.length} nome=${produto.nome} max=${max} mudar=${mudarQtd} teclas />
       <button type="button" class="botao grande cresce" style="flex-basis:12rem" onClick=${() => { salvar(unidades); fechar(); }}>${botao}<span class="valor">${reais(total)}</span></button></div>`}>
     ${ESTILO}${!varias ? corpo(unidades[0], 0) : html`
       <p class="suave">Toque em cada um para mudar só ele.</p>

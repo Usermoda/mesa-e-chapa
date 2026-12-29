@@ -236,7 +236,8 @@ function criarVendas(banco, impressao, fiscal, estoque) {
       for (const outra of new Set(outras)) {
         mesaValida(outra);
         const dela = daMesa(outra);
-        exigir(outra !== ler(id).mesa && dela !== id, `A mesa ${outra} já está nesta conta.`);
+        exigir(outra !== ler(id).mesa, 'Escolha outra mesa.');
+        if (dela === id) continue; // já está nesta conta
         if (dela) { const mesaDela = ler(dela).mesa; unir(dela, id); if (mesaDela !== outra) marcarJunta(mesaDela, id); }
         marcarJunta(outra, id);
       }

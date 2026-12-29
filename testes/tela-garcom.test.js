@@ -123,12 +123,11 @@ test('mesa ocupada: ver itens, pedir a conta, trocar e juntar', async () => {
   await a.pagina.getByText('2x X-Burger').waitFor(); await a.pagina.getByRole('region', { name: 'Conta' }).getByText('R$ 70,00').waitFor(); await semRolagem(a); await foto(a, 'mesa');
   await botao(a, 'Pedir a conta').click(); await botao(a, /^4 Quer a conta/).click();
   await a.pagina.getByText('A conta já foi pedida').waitFor();
-  await botao(a, 'Trocar ou juntar').click(); await botao(a, /^5 Livre/).waitFor(); await foto(a, 'trocar'); await botao(a, /^5 Livre/).click();
-  await botao(a, 'Trocar', true).click(); await a.pagina.getByRole('heading', { name: 'Mesa 5' }).waitFor();
+  await botao(a, 'Trocar ou juntar').click(); await botao(a, 'Mesa 5, livre').click(); await foto(a, 'trocar');
+  await botao(a, 'Levar para a Mesa 5').click(); await a.pagina.getByRole('heading', { name: 'Mesa 5' }).waitFor();
   assert.equal(await a.admin('GET', '/mesas/4'), null);
-  await botao(a, 'Trocar ou juntar').click(); await botao(a, /^7 Quer a conta/).click();
-  await a.pagina.getByText('Mesa 7 já tem conta.').waitFor(); await foto(a, 'juntar');
-  await botao(a, 'Juntar as contas').click(); await a.pagina.getByRole('heading', { name: 'Mesa 7' }).waitFor(); await a.pagina.getByRole('region', { name: 'Conta' }).getByText('R$ 106,00').waitFor();
+  await botao(a, 'Trocar ou juntar').click(); await botao(a, 'Juntar mesas').click(); await botao(a, 'Mesa 7, ocupada').click(); await foto(a, 'juntar');
+  await botao(a, 'Juntar com 7').click(); await a.pagina.getByRole('heading', { name: 'Mesa 5 + 7' }).waitFor(); await a.pagina.getByRole('region', { name: 'Conta' }).getByText('R$ 106,00').waitFor();
   assert.equal((await a.admin('GET', '/mesas/7')).itens.length, 3);
   assert.deepEqual(a.erros, []); await a.fechar();
 });

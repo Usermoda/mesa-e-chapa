@@ -55,7 +55,7 @@ export function Estoque() {
   return html`<div class="tela"><style>${ESTILO}</style>
     <div class="tela-topo est-topo"><h1>Estoque</h1>
       <div class="abas" role="group" aria-label="O que mostrar"><button type="button" aria-pressed=${aba === 'produtos'} onClick=${() => mudarAba('produtos')}>Produtos</button><button type="button" aria-pressed=${aba === 'historico'} onClick=${() => mudarAba('historico')}>Histórico</button></div>
-      <button type="button" class="botao" onClick=${() => abrir({ acao: 'escolher' })}><${Icone} nome="mais" t="1.15" />Controlar outro</button></div>
+      <button type="button" class="botao" data-tecla="Alt+N" onClick=${() => abrir({ acao: 'escolher' })}><${Icone} nome="mais" t="1.15" />Controlar outro</button></div>
     ${aba === 'produtos' && controlados.length > 0 && html`<div class="est-filtros">
       <div class="campo procurar"><${Icone} nome="busca" /><input type="search" aria-label="Procurar no estoque" placeholder="Procurar produto" autocomplete="off" value=${busca} onInput=${(e) => buscar(e.target.value)} /></div>
       <button type="button" class="escolha" aria-pressed=${soAcabando} onClick=${() => filtrar(!soAcabando)}>Acabando (${baixos.length})</button></div>`}

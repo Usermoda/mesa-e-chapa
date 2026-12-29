@@ -152,8 +152,8 @@ test('conta: serviço, desconto, trocar de mesa, tirar item e cancelar venda', (
   await botao(p, 'Sim').click(); await p.getByText('Serviço (10%)', { exact: true }).waitFor(); await botao(p, 'Não').click(); await p.getByText('Serviço (10%)', { exact: true }).waitFor({ state: 'detached' });
   await botao(p, 'Desconto').click(); await p.getByLabel('Desconto em reais').fill('900'); await botao(p, 'Dar o desconto').click(); await janela(p).getByText('O desconto é maior').waitFor();
   await p.getByLabel('Desconto em reais').fill('6'); await botao(p, 'Dar o desconto').click(); await p.locator('.caixa-total', { hasText: 'R$ 30,00' }).waitFor();
-  await botao(p, 'Trocar').click(); await botao(p, 'Mesa 4, ocupada').click(); await p.getByText('já tem conta').waitFor(); await foto(p, 'caixa-trocar-1280');
-  await botao(p, 'Mesa 9, livre').click(); await botao(p, 'Levar para a Mesa 9').click(); await p.getByRole('heading', { name: 'Mesa 9' }).waitFor(); assert.equal((await abertas(a)).find((v) => v.mesa === 9).desconto, 600);
+  await botao(p, 'Trocar ou juntar').click(); await botao(p, 'Juntar mesas').click(); await botao(p, 'Mesa 4, ocupada').click(); await p.getByText('As contas viram uma só').waitFor(); await foto(p, 'caixa-trocar-1280');
+  await botao(p, 'Trocar de mesa').click(); assert.equal(await botao(p, 'Mesa 4, ocupada').count(), 0); await botao(p, 'Mesa 9, livre').click(); await botao(p, 'Levar para a Mesa 9').click(); await p.getByRole('heading', { name: 'Mesa 9' }).waitFor(); assert.equal((await abertas(a)).find((v) => v.mesa === 9).desconto, 600);
   await cartao(p, 'Mesa 4').click(); await botao(p, 'Tirar Refrigerante lata').click(); assert.ok(await botao(p, 'Tirar da conta').isDisabled()); // precisa do motivo
   await p.getByLabel('Qual o motivo?').fill('Pediu errado'); await botao(p, 'Tirar da conta').click(); await p.getByText('Cancelado: Pediu errado').waitFor(); await p.locator('.caixa-total', { hasText: 'R$ 56,00' }).waitFor();
   await botao(p, 'Cancelar venda').click(); await p.getByLabel('Qual o motivo?').fill('Cliente desistiu'); await botao(p, 'Cancelar a venda').click();

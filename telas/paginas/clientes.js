@@ -3,7 +3,7 @@
 // Em tela larga: a lista à esquerda e a ficha à direita. No celular, uma de cada vez.
 // Também guarda a busca e a janela de cadastro, que o Delivery reaproveita.
 // =====================================================================
-import { html, useState, useEffect, useRef, api, useDados, useApp, pode, reais, centavos, dataHora, telefone, semAcento, recado, Acao, Campo, CampoDinheiro, Lista, Confirmar, Janela, Espera } from '/base.js';
+import { html, useState, useEffect, useRef, temTeclado, api, useDados, useApp, pode, reais, centavos, dataHora, telefone, semAcento, recado, Acao, Campo, CampoDinheiro, Lista, Confirmar, Janela, Espera } from '/base.js';
 import { Icone } from '/icones.js';
 
 const ESTILO = `
@@ -43,9 +43,18 @@ export function useBuscaClientes() {
   const { dados, erro } = useDados('/clientes?q=' + encodeURIComponent(q));
   // Enquanto a busca nova não chega, a lista anterior continua na tela, sem piscar
   const anterior = useRef(); if (dados) anterior.current = dados;
-  return { texto, mudarTexto, erro, lista: dados || anterior.current, ninguem: !!limpo && q === limpo && dados?.length === 0 };
+  return { texto, mudarTexto, erro, lista: dados || anterior.current, pronta: q === limpo && !!dados, ninguem: !!limpo && q === limpo && dados?.length === 0 };
 }
-export const CampoBusca = ({ busca }) => html`<div class="campo procurar"><${Icone} nome="busca" /><input type="search" aria-label="Procurar cliente" placeholder="Nome ou telefone" autocomplete="off" value=${busca.texto} onInput=${(e) => busca.mudarTexto(e.target.value)} /></div>`;
+// Enter escolhe o cliente quando só um foi encontrado. Com mais de um, vai para o primeiro da lista: as setas andam e Enter escolhe.
+export function CampoBusca({ busca, escolher }) {
+  const campo = useRef(), [esperando, esperar] = useState(false); // apertou Enter antes de a busca terminar
+  useEffect(() => { if (temTeclado()) campo.current?.focus(); }, []);
+  useEffect(() => {
+    if (!esperando || !busca.pronta) return; esperar(false);
+    if (busca.lista.length === 1) escolher(busca.lista[0].id); else document.querySelector('.clientes-cartao')?.focus();
+  }, [esperando, busca.pronta]);
+  return html`<div class="campo procurar"><${Icone} nome="busca" /><input ref=${campo} type="search" onKeyDown=${(e) => { if (e.key === 'Enter' && busca.texto.trim()) { e.preventDefault(); esperar(true); } }} aria-label="Procurar cliente" placeholder="Nome ou telefone" autocomplete="off" value=${busca.texto} onInput=${(e) => busca.mudarTexto(e.target.value)} /></div>`;
+}
 
 export function ListaClientes({ busca, escolhido, escolher }) {
   const { lista, erro, ninguem, texto } = busca;
@@ -111,7 +120,7 @@ export function Clientes() {
   const busca = useBuscaClientes();
   return html`<div class=${'clientes ' + (aberto ? 'com-ficha' : 'sem-ficha')}><style>${ESTILO}</style>
     <section class="tela clientes-lado" aria-label="Lista de clientes">
-      <div class="tela-topo"><h1 style="flex:1 0 100%">Clientes</h1><${CampoBusca} busca=${busca} /></div>
+      <div class="tela-topo"><h1 style="flex:1 0 100%">Clientes</h1><${CampoBusca} busca=${busca} escolher=${abrir} /></div>
       <div class="tela-meio"><${ListaClientes} busca=${busca} escolhido=${aberto} escolher=${abrir} /></div>
     </section>
     <section class="tela clientes-ficha" aria-label="Ficha do cliente">

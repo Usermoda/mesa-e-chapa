@@ -3,7 +3,7 @@
 // Com o "fechamento às cegas" ligado, o atendente conta a gaveta sem ver
 // quanto deveria ter. O servidor manda esses valores vazios (null).
 // =====================================================================
-import { html, useRef, useState, novaChave, api, useDados, reais, centavos, dataHora, hora, recado, Acao, Campo, CampoDinheiro, Janela, Espera } from '/base.js';
+import { html, useEffect, useRef, useState, temTeclado, novaChave, api, useDados, reais, centavos, dataHora, hora, recado, Acao, Campo, CampoDinheiro, Janela, Espera } from '/base.js';
 import { Icone } from '/icones.js';
 import { AbrirCaixa, comErro, Erro } from '/paginas/receber.js';
 import { ConfigurarImpressoraAqui } from '/paginas/impressao-celular.js';
@@ -30,6 +30,7 @@ export function FecharCaixa() {
   const [contado, mudarContado] = useState('');
   const [janela, abrir] = useState('');           // 'retirada' | 'reforco' | 'fechar'
   const [resultado, mudarResultado] = useState(null); // caixa que acabou de ser fechado
+  useEffect(() => { if (c && temTeclado()) document.querySelector('.fc-fechar input')?.focus(); }, [!!c]);
   const valor = centavos(contado), cego = c?.na_gaveta === null;
 
   // Caixa recém-fechado, carregando ou fechado: um cartão só, no meio da tela
@@ -45,7 +46,7 @@ export function FecharCaixa() {
   return html`<div class="fc"><style>${ESTILO}</style>
     <section class="tela fc-dia" aria-label="Dinheiro do dia">
       <div class="tela-topo"><div><h1>Caixa aberto</h1><p class="suave">Desde ${dataHora(c.aberto_em)}, por ${c.quem_abriu}</p></div>
-        <div class="linha quebra fc-acoes" style="gap:.5rem"><button type="button" class="botao claro" onClick=${() => abrir('retirada')}><${Icone} nome="subir" t="1.15" />Retirar dinheiro</button><button type="button" class="botao claro" onClick=${() => abrir('reforco')}><${Icone} nome="descer" t="1.15" />Colocar dinheiro</button></div></div>
+        <div class="linha quebra fc-acoes" style="gap:.5rem"><button type="button" class="botao claro" data-tecla="Alt+R" onClick=${() => abrir('retirada')}><${Icone} nome="subir" t="1.15" />Retirar dinheiro</button><button type="button" class="botao claro" data-tecla="Alt+C" onClick=${() => abrir('reforco')}><${Icone} nome="descer" t="1.15" />Colocar dinheiro</button></div></div>
       <div class="tela-meio coluna"><div class="fc-blocos">
         <section class="cartao"><h2>Recebido neste caixa</h2>
           ${c.formas.map((f) => html`<${Linha} key=${f.nome} nome=${f.nome} valor=${f.total} />`)}
@@ -61,7 +62,7 @@ export function FecharCaixa() {
     <section class="tela fc-fechar" aria-label="Fechar o caixa">
       <div class="tela-topo"><h2>Conte o dinheiro da gaveta</h2></div>
       <div class="tela-meio coluna">
-        <${CampoDinheiro} nome="Quanto tem na gaveta?" ajuda="Some todas as notas e moedas. Se não tem nada, digite 0." valor=${contado} mudar=${mudarContado} />
+        <${CampoDinheiro} nome="Quanto tem na gaveta?" ajuda="Some todas as notas e moedas. Se não tem nada, digite 0." valor=${contado} mudar=${mudarContado} onKeyDown=${(e) => { if (e.key === 'Enter' && valor !== null) { e.preventDefault(); abrir('fechar'); } }} />
         ${contado.trim() && valor === null ? html`<p class="aviso" role="alert">Digite só o valor. Exemplo: 350,00</p>` : !cego && valor !== null && html`<${Resultado} d=${valor - c.na_gaveta} aria-live="polite" />`}</div>
       <div class="tela-pe"><button type="button" class="botao grande largo" disabled=${valor === null} onClick=${() => abrir('fechar')}><${Icone} nome="cadeado" />Fechar o caixa</button></div>
     </section>
