@@ -17,6 +17,7 @@ import { Clientes } from '/paginas/clientes.js';
 import { Estoque } from '/paginas/estoque.js';
 import { Relatorios } from '/paginas/relatorios.js';
 import { Ajustes } from '/paginas/ajustes.js';
+import { Manual } from '/paginas/manual.js';
 
 // Telas do menu: [endereço, nome, ícone, quem pode, componente, só aparece se...]
 const MENU = [
@@ -29,6 +30,7 @@ const MENU = [
   ['estoque', 'Estoque', 'estoque', 'gestor', Estoque],
   ['relatorios', 'Relatórios', 'grafico', 'gestor', Relatorios],
   ['ajustes', 'Ajustes', 'ajustes', 'gestor', Ajustes],
+  ['manual', 'Manual', 'ajuda', 'atendente', Manual],
 ];
 const NA_BARRA = 4; // no celular cabem 4 telas na barra de baixo; o resto fica em "Mais"
 
