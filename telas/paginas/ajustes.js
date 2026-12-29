@@ -20,6 +20,7 @@ import { Celulares } from '/paginas/ajustes/celulares.js';
 import { Usuarios } from '/paginas/ajustes/usuarios.js';
 import { Aplicativos } from '/paginas/ajustes/aplicativos.js';
 import { NotaFiscal } from '/paginas/ajustes/nota.js';
+import { Licenca } from '/paginas/ajustes/licenca.js';
 import { Copia } from '/paginas/ajustes/copia.js';
 import { Sobre } from '/paginas/ajustes/sobre.js';
 
@@ -43,6 +44,7 @@ const ASSUNTOS = [
   ['aplicativos', 'Aplicativos', Aplicativos, true, [], 'ligado'],
   ['nota', 'Nota fiscal', NotaFiscal, true, ['fiscal_preparar', 'razao_social', 'cnpj', 'inscricao_estadual', 'regime_tributario', 'endereco_fiscal', 'municipio_ibge', 'uf'], 'nota'],
   ['copia', 'Cópia de segurança', Copia, true, [], 'copia'],
+  ['licenca', 'Licença', Licenca, true, [], 'cadeado'],
   ['sobre', 'Sobre e minha senha', Sobre, false, [], 'info'],
 ];
 
@@ -91,7 +93,7 @@ export function Ajustes() {
 
   if (!dados) return html`<${Espera} erro=${erro} />`;
   const cfg = dados.config;
-  const lista = ASSUNTOS.filter(([, , , soAdmin]) => !soAdmin || eu.papel === 'admin');
+  const lista = ASSUNTOS.filter(([, , , soAdmin]) => !soAdmin || eu.papel === 'admin').filter(([x]) => x !== 'licenca' || dados.tem_licenca);
   const pedido = location.hash.split('/')[1];
   const [id, nome, Assunto, , chaves] = lista.find(([x]) => x === pedido) || lista[0];
 

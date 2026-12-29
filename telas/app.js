@@ -146,7 +146,7 @@ function Casca({ tela, sair, retaguarda }) {
   if (retaguarda) { const primeiras = ['lojas', 'relatorios']; menu.sort((a, b) => (primeiras.indexOf(b[0]) >= 0) - (primeiras.indexOf(a[0]) >= 0) || primeiras.indexOf(a[0]) - primeiras.indexOf(b[0])); } // a gerência abre nos números
   const atual = menu.find(([id]) => id === (tela.startsWith('levar-') ? 'entregas' : tela.split('/')[0])) || menu[0], Tela = atual[4];
   // Bolinha amarela: quantas coisas esperam alguém naquela tela
-  const esperando = { caixa: contas?.filter((v) => v.quer_conta).length, entregas: entregas?.filter((v) => v.entrega_status === 'novo').length };
+  const esperando = { caixa: contas?.filter((v) => v.quer_conta).length, entregas: entregas?.filter((v) => v.entrega_status === 'novo').length, ajustes: inicio.licenca.lembrete ? 1 : 0 };
   const botao = ([id, nome, icone], classe = '') => html`<button key=${id} type="button" class=${classe} data-tecla=${TECLA[id]} aria-current=${id === atual[0] ? 'page' : undefined} onClick=${() => { ir(id); abrirMais(false); }}><${Icone} nome=${icone} />${nome}${esperando[id] > 0 && html`<span class="bolha" aria-label=${`${esperando[id]} esperando`}>${esperando[id]}</span>`}</button>`;
   const resto = menu.slice(NA_BARRA), sairAgora = () => sair().catch((e) => recado(e.message, true));
   return html`<div class="com-aviso">${nova && nova !== adiada && html`<div class="faixa-nova" role="status"><${Icone} nome="baixar" /><span>Atualização disponível<small> versão ${nova}</small></span>
