@@ -69,7 +69,7 @@ for (const [largura, altura] of [[320, 568], [390, 760], [1280, 720]]) test(`cli
   await a.admin('POST', `/vendas/${v.id}/pagar`, { chave: 'teste-pagar-online', forma_id: (await a.admin('GET', '/cardapio')).formas[0].id, recebido: v.falta }); await a.admin('POST', `/entregas/${v.id}`, { para: 'entregue' });
   await a.botao('Apagar meus dados').click(); await a.botao('Apagar').click(); await a.ver('Nenhum pedido feito neste celular ainda.');
   assert.equal(await p.evaluate(() => localStorage.length + sessionStorage.length <= 2 && !JSON.stringify(localStorage).includes('Inventad')), true);
-  await p.goto(a.loja + '/#privacidade'); await a.ver('Onde ficam'); await a.semSobra();
+  await p.goto(a.loja + '/#privacidade'); await a.ver('Onde ficam'); await a.ver('Agora você está no Wi-Fi do restaurante'); assert.equal(await p.getByText('Cloudflare').count(), 0); await a.semSobra();
   assert.deepEqual(a.erros, []);
 });
 
