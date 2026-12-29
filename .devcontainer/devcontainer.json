@@ -1,0 +1,14 @@
+// Computador de teste na nuvem (GitHub Codespaces). Passo a passo em docs/teste-online.md
+{
+  "name": "Mesa e Chapa (teste)",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22-bookworm",
+  "features": { "ghcr.io/devcontainers/features/github-cli:1": {} },
+  "hostRequirements": { "cpus": 2 },
+  "forwardPorts": [8090, 8091],
+  "portsAttributes": {
+    "8090": { "label": "Sistema do restaurante (deixar privada)", "onAutoForward": "silent" },
+    "8091": { "label": "Cardápio dos clientes (pública)", "onAutoForward": "silent" }
+  },
+  "postCreateCommand": "npm ci --omit=dev",
+  "postAttachCommand": "npm run --silent online"
+}
