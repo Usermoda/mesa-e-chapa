@@ -5,7 +5,7 @@
 const { agora } = require('./banco');
 const { exigir, texto, inteiro, chave: validarChave } = require('./util');
 
-function criarVendas(banco, impressao, fiscal, estoque) {
+function criarVendas(banco, impressao, fiscal, estoque, fidelidade) {
   const { um, todos, executar, transacao } = banco;
   const anotar = (eu, acao, detalhe = '') => executar('INSERT INTO registro (em, funcionario_id, acao, detalhe) VALUES (?,?,?,?)', agora(), eu.id, acao, detalhe);
   const ligado = (chave, nome) => exigir(banco.config()[chave] === '1', `${nome} está desligado em Ajustes.`);
@@ -26,8 +26,12 @@ function criarVendas(banco, impressao, fiscal, estoque) {
     v.subtotal = v.itens.reduce((s, i) => s + (i.cancelado_em ? 0 : i.preco * i.qtd), 0);
     v.servico = Math.round(v.subtotal * v.servico_pct / 100);
     const cheio = v.subtotal + v.servico + v.taxa_entrega + v.ajuste_canal;
-    v.desconto = Math.min(v.desconto, Math.max(0, cheio)); // desconto nunca passa do total
-    v.total = Math.max(0, cheio - v.desconto);
+    v.cupom = fidelidade.daVenda(v); // cupom ou prêmio: separado do desconto dado à mão
+    delete v.cupom_id; delete v.cupom_regra; delete v.cupom_valor;
+    if (v.cupom) v.cupom.desconto = Math.min(v.cupom.desconto, Math.max(0, cheio));
+    const resta = cheio - (v.cupom?.desconto || 0);
+    v.desconto = Math.min(v.desconto, Math.max(0, resta)); // desconto nunca passa do total
+    v.total = Math.max(0, resta - v.desconto);
     v.pago = v.pagamentos.reduce((s, p) => s + p.valor, 0) + v.pago_online;
     v.falta = Math.max(0, v.total - v.pago);
     return v;
@@ -94,6 +98,9 @@ function criarVendas(banco, impressao, fiscal, estoque) {
         const f = um('SELECT nome FROM formas_pagamento WHERE id = ? AND ativo = 1', inteiro(dados.forma_id, 'forma de pagamento', 1));
         exigir(f, 'Escolha como vai pagar.');
         forma = f.nome;
+      } else if (dados.cliente_id) { // no balcão o cliente é opcional: serve para a fidelidade
+        cliente = um('SELECT id FROM clientes WHERE id = ?', inteiro(dados.cliente_id, 'cliente', 1));
+        exigir(cliente, 'Cliente não encontrado.');
       }
       if (dados.tipo === 'entrega') {
         const e = um(`SELECT e.*, b.nome AS bairro, b.taxa FROM enderecos e JOIN bairros b ON b.id = e.bairro_id
@@ -106,6 +113,7 @@ function criarVendas(banco, impressao, fiscal, estoque) {
         VALUES (?,?,?,?,?,?,?,?,?,?,?)`, dados.chave, dados.tipo, cliente?.id ?? null, endereco, bairro, taxa,
         dados.tipo === 'balcao' ? null : 'cozinha', forma, inteiro(dados.troco_para ?? 0, 'troco'), eu.id, agora()).id;
       const envio = incluirItens(id, dados, eu);
+      if (dados.cupom) fidelidade.porNaVenda(ler(id), dados.cupom);
       if (dados.tipo !== 'balcao') { impressao.pedido(envio); if (!dados.ver_nota) impressao.conta(ler(id)); } // balcão só vai para a cozinha depois de pagar
       return ler(id);
     });
@@ -143,7 +151,8 @@ function criarVendas(banco, impressao, fiscal, estoque) {
   }
   function encerrar(id, naTela) {
     const v = ler(id);
-    executar("UPDATE vendas SET status = 'paga', total = ?, desconto = ?, encerrada_em = ? WHERE id = ?", v.total, v.desconto, agora(), id);
+    executar("UPDATE vendas SET status = 'paga', total = ?, desconto = ?, cupom_valor = ?, encerrada_em = ? WHERE id = ?", v.total, v.desconto, v.cupom?.desconto || 0, agora(), id);
+    fidelidade.contar(v);
     if (v.tipo === 'balcao') for (const e of todos('SELECT id FROM envios WHERE venda_id = ?', id)) impressao.pedido(e.id);
     fiscal.preparar(id);
     const pronta = ler(id), c = banco.config();
@@ -196,6 +205,25 @@ function criarVendas(banco, impressao, fiscal, estoque) {
     });
   }
 
+  // Diz de quem é a conta e qual cupom usar. Sem "cupom", entra sozinho o melhor prêmio do cliente; vazio tira o cupom.
+  function clienteECupom(id, dados) {
+    return transacao(() => {
+      const v = aberta(id);
+      exigir(!v.canal && !v.entrega_status, 'Este pedido já foi enviado. O cupom não muda mais.');
+      if (dados.cliente_id !== undefined) {
+        exigir(dados.cliente_id === null || um('SELECT 1 FROM clientes WHERE id = ?', inteiro(dados.cliente_id, 'cliente', 1)), 'Cliente não encontrado.');
+        if (dados.cliente_id !== v.cliente_id) fidelidade.porNaVenda(v, ''); // o cupom podia ser do outro cliente
+        executar('UPDATE vendas SET cliente_id = ? WHERE id = ?', dados.cliente_id, id);
+      }
+      const d = ler(id);
+      const codigo = dados.cupom ?? fidelidade.ver({ cliente_id: d.cliente_id, tipo: d.tipo, subtotal: d.subtotal, itens: d.itens, venda_id: id }).cupom?.codigo;
+      if (codigo !== undefined) fidelidade.porNaVenda(d, codigo);
+      const depois = ler(id);
+      exigir(depois.pago <= depois.total, 'O cliente já pagou parte desta conta. Não dá para mudar o cupom.');
+      return v.pagamentos.length ? tentarEncerrar(id) : depois;
+    });
+  }
+
   function servico(id, cobrar) {
     return transacao(() => {
       const v = aberta(id);
@@ -227,6 +255,9 @@ function criarVendas(banco, impressao, fiscal, estoque) {
     for (const t of ['envios', 'venda_itens', 'pagamentos']) executar(`UPDATE ${t} SET venda_id = ? WHERE venda_id = ?`, destino, origem);
     executar('UPDATE vendas SET desconto = ?, quer_conta = 0 WHERE id = ?', a.desconto + b.desconto, destino);
     executar("UPDATE vendas SET status = 'cancelada', encerrada_em = ?, motivo_cancelamento = ? WHERE id = ?", agora(), `Conta juntada na mesa ${b.mesa}`, origem);
+    // Cliente e cupom vão junto, se a outra conta ainda não tem os dela
+    if (a.cliente_id && !b.cliente_id && !b.cupom) executar('UPDATE vendas SET (cliente_id, cupom_id, cupom_regra) = (SELECT cliente_id, cupom_id, cupom_regra FROM vendas WHERE id = ?) WHERE id = ?', origem, destino);
+    else if (a.cupom && !b.cupom && a.cliente_id === b.cliente_id) executar('UPDATE vendas SET (cupom_id, cupom_regra) = (SELECT cupom_id, cupom_regra FROM vendas WHERE id = ?) WHERE id = ?', origem, destino);
     executar('UPDATE mesas_juntas SET venda_id = ? WHERE venda_id = ?', destino, origem);
   }
 
@@ -269,6 +300,7 @@ function criarVendas(banco, impressao, fiscal, estoque) {
       exigir(!fechado, 'O caixa desta venda já foi fechado. Não dá mais para cancelar.');
       executar('UPDATE pagamentos SET estornado_em = ? WHERE venda_id = ? AND estornado_em IS NULL', agora(), id);
       executar("UPDATE vendas SET status = 'cancelada', encerrada_em = ?, motivo_cancelamento = ? WHERE id = ?", agora(), texto(motivo, 'Motivo'), id);
+      if (v.status === 'paga') fidelidade.descontar(id);
       executar("DELETE FROM notas_fiscais WHERE venda_id = ? AND status IN ('preparada','rejeitada')", id);
       for (const i of v.itens) if (!i.cancelado_em) estoque.devolver(i.id, eu.id);
       anotar(eu, 'cancelou venda', `${id}: ${motivo}`);
@@ -387,7 +419,7 @@ function criarVendas(banco, impressao, fiscal, estoque) {
     const p = [`${de} 00:00:00`, `${ate} 23:59:59`];
     const onde = "v.status = 'paga' AND v.encerrada_em BETWEEN ? AND ?";
     return {
-      resumo: um(`SELECT COUNT(*) AS vendas, COALESCE(SUM(total),0) AS total, COALESCE(SUM(taxa_entrega),0) AS entregas, COALESCE(SUM(desconto),0) AS descontos FROM vendas v WHERE ${onde}`, ...p),
+      resumo: um(`SELECT COUNT(*) AS vendas, COALESCE(SUM(total),0) AS total, COALESCE(SUM(taxa_entrega),0) AS entregas, COALESCE(SUM(desconto + cupom_valor),0) AS descontos FROM vendas v WHERE ${onde}`, ...p),
       tipos: todos(`SELECT CASE WHEN canal <> '' THEN canal ELSE tipo END AS nome, COUNT(*) AS vendas, SUM(total) AS total FROM vendas v WHERE ${onde} GROUP BY 1 ORDER BY total DESC`, ...p),
       formas: todos(`SELECT f.nome, SUM(p.valor) AS total FROM pagamentos p JOIN formas_pagamento f ON f.id = p.forma_id JOIN vendas v ON v.id = p.venda_id WHERE ${onde} AND p.estornado_em IS NULL GROUP BY f.id
         UNION ALL SELECT 'Pago no ' || canal, SUM(pago_online) FROM vendas v WHERE ${onde} AND pago_online > 0 GROUP BY canal`, ...p, ...p),
@@ -397,7 +429,7 @@ function criarVendas(banco, impressao, fiscal, estoque) {
     };
   }
 
-  return { ler, daMesa, mesaValida, pedirNaMesa, novaVenda, pagar, cancelarItem, desconto, servico, trocarMesa, juntarMesas, separarMesa, cancelar, andarEntrega, receberExterno, canceladoNoCanal,
+  return { ler, daMesa, mesaValida, pedirNaMesa, novaVenda, pagar, cancelarItem, desconto, clienteECupom, servico, trocarMesa, juntarMesas, separarMesa, cancelar, andarEntrega, receberExterno, canceladoNoCanal,
     caixaAberto, abrirCaixa, movimentar, fecharCaixa, mesas, abertas, entregas, relatorio, anotar,
     querConta: (mesa) => { const id = daMesa(mesaValida(mesa)); exigir(id, 'Esta mesa não tem conta aberta.'); executar('UPDATE vendas SET quer_conta = 1 WHERE id = ?', id); return ler(id); } };
 }

@@ -89,7 +89,7 @@ function enviarRede(impressora, dados) {
   });
 }
 
-function criarImpressao(banco, avisar) {
+function criarImpressao(banco, avisar, fidelidade) {
   let imprimir = null; // função do Electron: (impressora, html, largura) => Promise
   let trabalhando = false;
 
@@ -191,10 +191,10 @@ function criarImpressao(banco, avisar) {
       hora: `${quando.slice(8, 10)}/${quando.slice(5, 7)}/${quando.slice(0, 4)} ${quando.slice(11, 16)}`,
       itens: v.itens.filter((i) => !i.cancelado_em).map((i) => ({ qtd: i.qtd, nome: i.nome, detalhes: i.detalhes, valor: reais(i.preco * i.qtd) })),
       taxas: [v.servico && [`Serviço (${v.servico_pct}%, opcional)`, reais(v.servico)], v.taxa_entrega && [`Entrega (${v.bairro})`, reais(v.taxa_entrega)],
-        v.ajuste_canal && [`Taxas e descontos ${v.canal}`, reais(v.ajuste_canal)], v.desconto && ['Desconto', reais(-v.desconto)]].filter(Boolean),
+        v.ajuste_canal && [`Taxas e descontos ${v.canal}`, reais(v.ajuste_canal)], v.cupom?.desconto && [v.cupom.nome, reais(-v.cupom.desconto)], v.desconto && ['Desconto', reais(-v.desconto)]].filter(Boolean),
       total: [['TOTAL', reais(v.total)]],
       pago: [...v.pagamentos.map((p) => [`Pago: ${p.forma}`, reais(p.valor)]), ...(v.pago_online ? [[`Pago no ${v.canal}`, reais(v.pago_online)]] : [])],
-      rodape: cfg.rodape_cupom, fiscal: 'Sem valor fiscal',
+      fidelidade: fidelidade.papel(v), rodape: cfg.rodape_cupom, fiscal: 'Sem valor fiscal',
     };
     if (entrega) {
       const { rua, endereco, ref } = separarEndereco(v), forma = v.pagamento_previsto ? ` EM ${v.pagamento_previsto.toUpperCase()}` : '';
