@@ -43,7 +43,7 @@ export const ASSUNTOS = [
     partes: [{
       titulo: 'Montar o pedido', foto: 'vender',
       passos: [
-        'Toque no produto que o cliente pediu.',
+        'Toque no produto que o cliente pediu. Eles aparecem todos, separados por categoria.',
         'Não achou? Digite o nome do produto.',
         'Confira o pedido. Para mudar um item, toque em **Personalizar**.',
         'Toque em **Receber**.',
@@ -150,7 +150,7 @@ export const ASSUNTOS = [
   {
     id: 'entregas', grupo: 'Todo dia', nome: 'Acompanhar as entregas', icone: 'moto', papel: 'atendente', tela: 'entregas',
     resumo: 'Mostra onde está cada pedido, da cozinha até a casa do cliente.',
-    busca: 'motoboy rua cozinha entregue saiu',
+    busca: 'motoboy rua cozinha entregue saiu ifood 99 aplicativo número',
     partes: [{
       titulo: 'Cada coluna é uma etapa', foto: 'entregas',
       passos: [
@@ -159,6 +159,7 @@ export const ASSUNTOS = [
         '**Na rua**: o pedido está com o motoboy.',
         '**Entregues**: o pedido chegou no cliente.',
       ],
+      dica: 'Pedido do iFood ou da 99 segue a mesma numeração da loja. O número que ele tem no aplicativo aparece embaixo.',
     }, {
       titulo: 'Receber o dinheiro do motoboy', foto: 'acertar',
       passos: [
