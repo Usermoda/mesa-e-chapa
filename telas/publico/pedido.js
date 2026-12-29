@@ -1,13 +1,12 @@
 // =====================================================================
 // ONDE ENTREGAR e CONFIRA O PEDIDO: os dois últimos passos antes de enviar
 // =====================================================================
-import { html, useState, useEffect, useRef, reais, centavos, telefone, novaChave, Acao, Campo, CampoDinheiro, Quantidade } from '/base.js';
+import { html, useState, useEffect, useRef, reais, centavos, telefone, novaChave, Acao, Campo, CampoFormato, CampoDinheiro, Quantidade } from '/base.js';
 import { Icone } from '/icones.js';
 import { Foto } from '/comida.js';
 import { pedir, lerGuardado, guardar, usePagina, Topo, Linha, WhatsApp } from '/publico/base.js';
 
 const VAZIO = { rua: '', numero: '', bairro_id: '', complemento: '', referencia: '' };
-const foneCerto = (t) => /^[1-9]{2}(9\d{8}|[2-5]\d{7})$/.test(t.replace(/\D/g, '').replace(/^0+/, '').replace(/^55(?=\d{10,11}$)/, ''));
 
 // ---------- O bairro vem sozinho pela rua ----------
 // Pergunta ao mapa do restaurante. Sem mapa ou sem resposta, a pessoa escolhe o bairro na lista, como sempre.
@@ -50,7 +49,7 @@ export function Onde() {
   const continuar = () => {
     // Avisa a primeira coisa que falta e já leva o dedo da pessoa até lá
     const novo = tipo === 'entrega' && escolhido === 'novo';
-    const falta = !nome.trim() ? ['nome', 'Escreva o seu nome.'] : !foneCerto(fone) ? ['fone', 'Confira o celular. Escreva com o DDD, assim: (51) 90000-0000.']
+    const falta = !nome.trim() ? ['nome', 'Escreva o seu nome.'] : !fone.trim() ? ['fone', 'Escreva o seu celular com o DDD.'] : Formatos.problema('telefone', fone) ? ['fone', `${Formatos.problema('telefone', fone)}.`]
       : novo && !e.rua.trim() ? ['rua', 'Escreva a rua.'] : novo && !e.numero.trim() ? ['numero', 'Escreva o número da casa.'] : novo && !e.bairro_id ? ['bairro', 'Escolha o bairro.'] : null;
     if (falta) { porErro(falta[1]); caixa.current.querySelector(`[name=${falta[0]}]`)?.focus(); return; }
     const mudou = { tipo, nome: nome.trim(), telefone: fone.trim(), lembrar, ofertas };
@@ -61,7 +60,7 @@ export function Onde() {
     <div class="tela-meio coluna" style="gap:.9rem" onInput=${() => porErro('')} onClick=${() => porErro('')}>
       ${loja.buscar && entrega && html`<div class="loja-dois" role="group" aria-label="Entregar ou buscar">${[['entrega', 'Entregar', 'moto'], ['retirada', 'Vou buscar', 'sacola']].map(([v, t, i]) => html`<button key=${v} type="button" class="escolha linha" aria-pressed=${tipo === v} onClick=${() => mudarTipo(v)}><${Icone} nome=${i} t="1.2" />${t}</button>`)}</div>`}
       <${Campo} nome="Seu nome" name="nome" autocomplete="name" maxlength="80" valor=${nome} mudar=${mudarNome} />
-      <${Campo} nome="Celular com DDD" name="fone" type="tel" inputmode="tel" autocomplete="tel-national" maxlength="20" placeholder="(51) 90000-0000" valor=${fone} mudar=${mudarFone} />
+      <${CampoFormato} formato="telefone" nome="Celular com DDD" name="fone" autocomplete="tel-national" valor=${fone} mudar=${mudarFone} />
       ${tipo === 'entrega' && html`
         ${usaveis.length > 0 && html`<div class="coluna" style="gap:.5rem" role="group" aria-label="Endereço">${usaveis.map((x) => html`<button key=${x.i} type="button" class="escolha loja-endereco" aria-pressed=${escolhido === x.i} onClick=${() => escolher(x.i)}><b>${x.rua}, ${x.numero}</b><br />${[x.complemento, x.bairro.nome].filter(Boolean).join(', ')}. Entrega ${reais(x.bairro.taxa)}</button>`)}
           <button type="button" class="escolha loja-endereco" aria-pressed=${escolhido === 'novo'} onClick=${() => escolher('novo')}><b>Outro endereço</b></button></div>`}

@@ -2,6 +2,7 @@
 // REGRAS DE VENDA: mesa, balcão, entrega, retirada, caixa e pagamento.
 // O preço SEMPRE vem do banco. A tela só diz "qual produto e quantos".
 // =====================================================================
+const Formatos = require('../telas/formatos.js');
 const { agora } = require('./banco');
 const { exigir, texto, inteiro, comCidade, chave: validarChave } = require('./util');
 
@@ -170,9 +171,7 @@ function criarVendas(banco, impressao, fiscal, estoque, fidelidade) {
 
   // CPF para a nota: confere os dois números finais
   function cpf(v) {
-    const n = String(v).replace(/\D/g, '');
-    const digito = (t) => { const s = [...n.slice(0, t)].reduce((a, d, i) => a + d * (t + 1 - i), 0) * 10 % 11; return s === 10 ? 0 : s; };
-    exigir(n.length === 11 && !/^(\d)\1+$/.test(n) && digito(9) === Number(n[9]) && digito(10) === Number(n[10]), 'CPF inválido.');
+    const n = Formatos.limpar('cpf', v); exigir(n && !Formatos.problema('cpf', n), 'CPF inválido.');
     return n;
   }
 

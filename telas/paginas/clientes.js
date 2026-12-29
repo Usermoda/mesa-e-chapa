@@ -3,7 +3,7 @@
 // Em tela larga: a lista à esquerda e a ficha à direita. No celular, uma de cada vez.
 // Também guarda a busca e a janela de cadastro, que o Delivery reaproveita.
 // =====================================================================
-import { html, useLayoutEffect, useState, useEffect, useRef, temTeclado, api, useDados, useApp, pode, reais, centavos, dataHora, telefone, semAcento, recado, Acao, Campo, CampoDinheiro, Lista, Confirmar, SimNao, Janela, Espera } from '/base.js';
+import { html, useLayoutEffect, useState, useEffect, useRef, temTeclado, api, useDados, useApp, pode, reais, centavos, dataHora, telefone, semAcento, recado, Acao, Campo, CampoFormato, CampoDinheiro, Lista, Confirmar, SimNao, Janela, Espera } from '/base.js';
 import { Icone } from '/icones.js';
 import { AcharBairro } from '/paginas/rua.js';
 
@@ -24,10 +24,9 @@ const ESTILO_LISTA = html`<style>
 .clientes-cartao small { font-size: .92rem; color: var(--suave); }</style>`;
 
 // Deixa só os números do telefone. "+55 (51) 90000-0000" e "051 90000-0000" viram "51900000000"
-export function soTelefone(t) {
-  const n = String(t || '').replace(/\D/g, '').replace(/^0+/, '');
-  return n.length >= 12 && n.startsWith('55') ? n.slice(2) : n;
-}
+export const soTelefone = (t) => Formatos.limpar('telefone', t);
+// '' = telefone certo. Vazio também é um problema aqui
+export const problemaTelefone = (t) => (soTelefone(t) ? Formatos.problema('telefone', t) : 'Falta o telefone com DDD');
 // O que foi digitado na busca é um telefone? (só números e sinais, nenhuma letra)
 export const pareceTelefone = (t) => /\d/.test(t) && /^[\d\s()+.-]+$/.test(t);
 
@@ -49,7 +48,7 @@ export function useBuscaClientes() {
 // Quem procurou um telefone ou um nome sem cadastro não precisa digitar de novo
 export function pessoaDaBusca(busca) {
   const digitado = busca.ninguem ? busca.texto.trim() : '';
-  return pareceTelefone(digitado) ? { nome: '', telefone: telefone(soTelefone(digitado)) } : { nome: digitado, telefone: '' };
+  return pareceTelefone(digitado) ? { nome: '', telefone: Formatos.digitar('telefone', digitado).texto } : { nome: digitado, telefone: '' };
 }
 // Enter escolhe o cliente quando só um foi encontrado. Com mais de um, vai para o primeiro da lista: as setas andam e Enter escolhe.
 export function CampoBusca({ busca, escolher }) {
@@ -91,14 +90,14 @@ export function JanelaCadastro({ titulo, pessoa, comEndereco, semPressa, botao, 
     campo('bairro_id')(o?.id || ''); mudarSemBairro((x) => (o && !o.id ? { nome: o.bairro, cidade: o.cidade, doMapa: true } : x?.doMapa || !sozinho ? null : x));
   };
   const semEndereco = !comEndereco || (semPressa && !Object.values(e).some((x) => String(x).trim()));
-  const falta = pessoa && !p.nome.trim() ? 'Falta o nome' : pessoa && soTelefone(p.telefone).length < 10 ? 'Falta o telefone com DDD'
+  const falta = pessoa && !p.nome.trim() ? 'Falta o nome' : pessoa && problemaTelefone(p.telefone) ? problemaTelefone(p.telefone)
     : semEndereco ? '' : !e.rua.trim() ? 'Falta a rua' : !e.numero.trim() ? 'Falta o número' : !e.bairro_id ? 'Escolha o bairro' : '';
   const gravar = () => salvar({ nome: p.nome, telefone: soTelefone(p.telefone), ofertas: p.ofertas, ...(!semEndereco ? { endereco: { ...e, bairro_id: Number(e.bairro_id) } } : {}) });
   return html`<${Janela} titulo=${titulo} fechar=${fechar} largura="42rem" pe=${html`<${Acao} classe="grande largo" disabled=${!!falta} fazer=${gravar}>${falta || botao}<//>`}>
     <style>.cadastro-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .8rem; align-items: start; }</style>
     ${pessoa && html`<div class="cadastro-campos">
       <${Campo} nome="Nome do cliente" valor=${p.nome} mudar=${campoP('nome')} maxlength="80" autocomplete="off" autofocus=${!pessoa.nome} />
-      <${Campo} nome="Telefone com DDD" type="tel" valor=${p.telefone} mudar=${campoP('telefone')} placeholder="51 90000-0000" autocomplete="off" autofocus=${!!pessoa.nome} /></div>
+      <${CampoFormato} formato="telefone" nome="Telefone com DDD" valor=${p.telefone} mudar=${campoP('telefone')} autofocus=${!!pessoa.nome} /></div>
       <${SimNao} nome="Aceita receber ofertas?" ajuda="Pergunte ao cliente. Só marque Sim se ele aceitar receber mensagens no WhatsApp." valor=${p.ofertas} mudar=${campoP('ofertas')} />`}
     ${semPressa && html`<h3 style="padding-top:.4rem">Endereço <span class="suave" style="font-weight:500">(pode deixar para depois)</span></h3>`}
     ${comEndereco && (!bairros ? html`<${Espera} erro=${erro} />` : html`<div class="cadastro-campos">
@@ -172,6 +171,8 @@ function Ficha({ id, voltar }) {
   if (!c) return html`${topo('Cliente')}<div class="tela-meio"><${Espera} erro=${erro} /></div>`;
 
   const v = edicao || { nome: c.nome, telefone: telefone(c.telefone) };
+  // Cadastro antigo com o telefone em outro formato continua valendo: só confere se a pessoa mexer nele
+  const falta = v.telefone !== telefone(c.telefone) && problemaTelefone(v.telefone);
   const salvar = async () => { await api('/clientes/' + id, { nome: v.nome, telefone: soTelefone(v.telefone) }); await recarregar(); editar(null); recado('Cadastro salvo.'); };
   const guardarEndereco = async ({ endereco }) => { await api(`/clientes/${id}/enderecos`, endereco); await recarregar(); mostrarNovo(false); recado('Endereço salvo.'); };
   // Mostra o erro com a pergunta já fechada
@@ -190,7 +191,7 @@ function Ficha({ id, voltar }) {
       ${erro && html`<p class="aviso erro" role="alert" style="grid-column:1/-1">${erro}</p>`}
       <section class="cartao coluna"><h3>Nome e telefone</h3>
         <${Campo} nome="Nome" valor=${v.nome} mudar=${(x) => editar({ ...v, nome: x })} maxlength="80" autocomplete="off" />
-        <${Campo} nome="Telefone com DDD" type="tel" valor=${v.telefone} mudar=${(x) => editar({ ...v, telefone: x })} autocomplete="off" />
+        <${CampoFormato} formato="telefone" nome="Telefone com DDD" valor=${v.telefone} mudar=${(x) => editar({ ...v, telefone: x })} />
         <p class="suave">Cliente desde ${dataHora(c.criado_em).slice(0, 10)}</p>
       </section>
       <section class="cartao coluna"><h3>Endereços</h3>
@@ -210,7 +211,7 @@ function Ficha({ id, voltar }) {
         <button type="button" class="botao perigo largo" onClick=${() => pedirApagar(true)}><${Icone} nome="lixo" t="1.15" />Apagar cadastro</button>
       </section>`}
     </div>
-    <div class="tela-pe"><${Acao} classe="grande largo" disabled=${!edicao || !v.nome.trim()} fazer=${salvar}>Salvar<//></div>
+    <div class="tela-pe"><${Acao} classe="grande largo" disabled=${!edicao || !v.nome.trim() || !!falta} fazer=${salvar}>${falta || 'Salvar'}<//></div>
     ${novoEndereco && html`<${JanelaCadastro} titulo="Endereço novo" comEndereco botao="Salvar este endereço" salvar=${guardarEndereco} fechar=${() => mostrarNovo(false)} />`}
     ${apagarEnd && html`<${Confirmar} titulo="Apagar este endereço?" texto=${`${apagarEnd.apelido}: ${enderecoEmLinha(apagarEnd)}`} botao="Apagar endereço" fechar=${() => pedirApagarEnd(null)}
       fazer=${tentar(async () => { await api(`/clientes/${id}/enderecos/${apagarEnd.id}`, null, 'DELETE'); await recarregar(); recado('Endereço apagado.'); })} />`}

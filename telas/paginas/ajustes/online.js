@@ -1,5 +1,5 @@
 // AJUSTES > CARDÁPIO ONLINE: a página onde o cliente faz o pedido de casa
-import { html, useState, useDados, api, recado, centavos, paraCampo, Acao, Campo, CampoDinheiro, Confirmar, Espera } from '/base.js';
+import { html, useState, useDados, api, recado, centavos, paraCampo, Acao, Campo, CampoFormato, CampoDinheiro, Confirmar, Espera } from '/base.js';
 import { Icone } from '/icones.js';
 import { Parte, Salvar, Liga } from '/paginas/ajustes/comum.js';
 
@@ -28,7 +28,7 @@ export function CardapioOnline({ a }) {
       <div class="cartao coluna"><h3>O que o cliente vê</h3>
         <div class="aj-dois"><${Campo} nome="Entrega em (minutos)" placeholder="40 a 60" maxlength="12" ...${texto('online_prazo')} /><${Campo} nome="Para buscar em (minutos)" placeholder="20 a 30" maxlength="12" ...${texto('online_prazo_buscar')} /></div>
         <${CampoDinheiro} nome="Pedido mínimo para entregar (R$)" ajuda="Sem contar a taxa. Coloque 0 para não ter mínimo." valor=${a.valor('online_minimo', salvo)} mudar=${(v) => a.mudar('online_minimo', v, salvo)} />
-        <${Campo} nome="WhatsApp do restaurante" ajuda="O cliente toca e fala com você. Pode deixar vazio." type="tel" inputmode="tel" placeholder="(51) 90000-0000" maxlength="20" ...${texto('online_whatsapp')} />
+        <${CampoFormato} formato="telefone" nome="WhatsApp do restaurante" ajuda="O cliente toca e fala com você. Pode deixar vazio." ...${texto('online_whatsapp')} />
         <p class="suave">Os bairros e as taxas são os de Ajustes > Bairros e taxas. Para esconder um produto ou escrever a descrição dele, vá em Ajustes > Cardápio.</p></div>
     </div><//>`;
 }

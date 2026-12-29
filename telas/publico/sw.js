@@ -1,7 +1,7 @@
 // Guarda as páginas do cardápio no celular do cliente. Sempre tenta a versão do restaurante primeiro;
 // só usa a guardada quando o computador de lá não responde.
 const CAIXA = 'cardapio-1';
-const PAGINA = ['/', '/base.js', '/base.css', '/icones.js', '/comida.js', '/lib/preact.js', '/lib/figtree.woff2', '/publico/estilo.css', '/publico/app.js', '/publico/base.js', '/publico/cardapio.js', '/publico/pedido.js', '/publico/acompanhar.js'];
+const PAGINA = ['/', '/base.js', '/formatos.js', '/base.css', '/icones.js', '/comida.js', '/lib/preact.js', '/lib/figtree.woff2', '/publico/estilo.css', '/publico/app.js', '/publico/base.js', '/publico/cardapio.js', '/publico/pedido.js', '/publico/acompanhar.js'];
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CAIXA).then((c) => c.addAll(PAGINA)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((l) => Promise.all(l.filter((k) => k !== CAIXA).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });

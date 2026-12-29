@@ -5,6 +5,7 @@
 // confiança, e nada do que sai pode contar quem são os outros clientes.
 // =====================================================================
 const crypto = require('node:crypto');
+const Formatos = require('../telas/formatos.js');
 const { agora } = require('./banco');
 const { Aviso, exigir, texto, inteiro, chave: validarChave, hashToken, reais, comCidade } = require('./util');
 const { lerSemana, situacao, resumo } = require('./horarios');
@@ -31,12 +32,10 @@ function criarPedidosOnline(banco, vendas, fidelidade) {
   const limpo = (v, nome, max, obrigatorio = true) => texto(typeof v === 'string' ? v.replace(/\p{C}+/gu, ' ').replace(/\s+/g, ' ') : '', nome, max, obrigatorio);
   // "+55 (51) 90000-0000" vira "51900000000"
   function telefone(v) {
-    let n = String(v ?? '').replace(/\D/g, '').replace(/^0+/, '');
-    if (n.length > 11 && n.startsWith('55')) n = n.slice(2);
-    exigir(/^[1-9]{2}(9\d{8}|[2-5]\d{7})$/.test(n), 'Confira o celular. Digite com o DDD, assim: (51) 90000-0000.');
-    return n;
+    const n = Formatos.limpar('telefone', v), problema = n ? Formatos.problema('telefone', n) : 'Falta o telefone com DDD';
+    exigir(!problema, problema + '.'); return n;
   }
-  const doTelefone = (n) => um('SELECT id, nome FROM clientes WHERE telefone IN (?, ?)', n, '55' + n);
+  const doTelefone = (n) => { const m = Formatos.mesmos(n); return um(`SELECT id, nome FROM clientes WHERE telefone IN (${m.map(() => '?')}) ORDER BY telefone = ? DESC, id`, ...m, n); };
 
   // ---------- Está recebendo pedidos agora? ----------
   function estado(cfg = banco.config(), quando = new Date()) {

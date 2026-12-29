@@ -6,7 +6,7 @@
 // =====================================================================
 import { html, useRef, useState, api, novaChave, useDados, reais, telefone, Acao, Campo, Janela } from '/base.js';
 import { Icone } from '/icones.js';
-import { useBuscaClientes, CampoBusca, ListaClientes, JanelaCadastro, pareceTelefone, soTelefone } from '/paginas/clientes.js';
+import { useBuscaClientes, CampoBusca, ListaClientes, JanelaCadastro, pareceTelefone } from '/paginas/clientes.js';
 
 const ESTILO = html`<style>
 .beneficio { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .7rem; border-radius: 14px; padding: .55rem .8rem; background: var(--amarelo-claro); border: 1.5px solid #EBCB85; overflow-wrap: anywhere; line-height: 1.25; } .beneficio > .cresce { flex-basis: 8rem; } .beneficio .icone { color: #6B4A00; }
@@ -70,7 +70,7 @@ export function ClienteDaConta({ cliente, escolher }) {
 function JanelaCliente({ tem, escolher, fechar }) {
   const busca = useBuscaClientes(), [novo, criar] = useState(false), digitado = busca.texto.trim(), fone = pareceTelefone(digitado);
   const pegar = async (id) => { await escolher(id); fechar(); };
-  if (novo) return html`<${JanelaCadastro} titulo="Cliente novo" pessoa=${{ nome: busca.ninguem && !fone ? digitado : '', telefone: busca.ninguem && fone ? telefone(soTelefone(digitado)) : '' }} botao="Salvar cliente" salvar=${async ({ nome, telefone: t, ofertas }) => { const c = await api('/clientes', { nome, telefone: t, ofertas }); await pegar(c.id); }} fechar=${() => criar(false)} />`;
+  if (novo) return html`<${JanelaCadastro} titulo="Cliente novo" pessoa=${{ nome: busca.ninguem && !fone ? digitado : '', telefone: busca.ninguem && fone ? Formatos.digitar('telefone', digitado).texto : '' }} botao="Salvar cliente" salvar=${async ({ nome, telefone: t, ofertas }) => { const c = await api('/clientes', { nome, telefone: t, ofertas }); await pegar(c.id); }} fechar=${() => criar(false)} />`;
   return html`<${Janela} titulo="Quem é o cliente?" largura="40rem" fechar=${fechar} pe=${html`<div class="linha quebra"><button type="button" class=${'botao cresce' + (busca.ninguem ? '' : ' claro')} data-tecla="Alt+N" onClick=${() => criar(true)}><${Icone} nome="novo-cliente" t="1.15" />Cliente novo</button>${tem && html`<${Acao} classe="claro cresce" fazer=${() => pegar(null)}>Tirar o cliente<//>`}</div>`}>
     <${CampoBusca} busca=${busca} escolher=${pegar} /><div style="min-height:12rem"><${ListaClientes} busca=${busca} escolher=${pegar} /></div><//>`;
 }

@@ -218,7 +218,7 @@ test('Clientes: busca, corrige, mexe nos endereços, baixa os dados e apaga', as
   await a.campo('Procurar cliente').fill('inventada'); await a.botao('Pessoa Inventada', false).click();
   // Telefone de outra pessoa não passa, e o que foi digitado continua na tela
   await a.campo('Telefone com DDD').fill('51900000000'); await a.botao('Salvar').click(); await a.ver('Este telefone já é de outro cliente.');
-  assert.equal(await a.campo('Telefone com DDD').inputValue(), '51900000000');
+  assert.equal(await a.campo('Telefone com DDD').inputValue(), '(51) 90000-0000');
   await a.campo('Telefone com DDD').fill('+55 (51) 95555-6666'); await a.campo('Nome').fill('Pessoa Corrigida'); await a.botao('Salvar').click(); await a.ver('Cadastro salvo.');
   assert.equal((await a.admin('GET', '/clientes/' + outro.id)).telefone, '51955556666');
   await a.botao('Colocar outro endereço').click();

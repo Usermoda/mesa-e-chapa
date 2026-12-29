@@ -14,6 +14,7 @@ const { Aviso, exigir, texto, inteiro, lerCorpo, hashToken, comCidade } = requir
 const Acesso = require('./acesso');
 const { criarImpressao } = require('./impressao');
 const Papel = require('../telas/papel.js');
+const Formatos = require('../telas/formatos.js');
 const { criarFiscal } = require('./fiscal');
 const { criarVendas } = require('./vendas');
 const { criarIntegracoes } = require('./integracoes');
@@ -73,8 +74,8 @@ const AJUSTES = {
   origem_rua: t('Rua do restaurante', 120, false), origem_numero: t('Número do restaurante', 20, false), origem_bairro: t('Bairro do restaurante', 80, false),
   online_ligado: liga, online_aceitar: liga, online_som: liga, online_buscar: liga, online_minimo: numero('Pedido mínimo', 0, 100_000_000), online_horarios: conferirSemana,
   online_prazo: (v) => prazo(v, 'Prazo da entrega'), online_prazo_buscar: (v) => prazo(v, 'Prazo para buscar'),
-  online_whatsapp: (v) => { const x = v.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, ''); exigir(!x || /^\d{10,11}$/.test(x), 'WhatsApp incompleto. Digite com o DDD.'); return x; },
-  fiscal_preparar: liga, fiscal_pedir_cpf: liga, cnpj: t('CNPJ', 20, false), razao_social: t('Razão social', 120, false), inscricao_estadual: t('Inscrição estadual', 20, false),
+  online_whatsapp: (v) => { const p = Formatos.problema('telefone', v); exigir(!p, `WhatsApp: ${p}.`); return Formatos.limpar('telefone', v); },
+  fiscal_preparar: liga, fiscal_pedir_cpf: liga, cnpj: (v) => { const p = Formatos.problema('cnpj', v); exigir(!p, `${p}.`); return Formatos.mascara('cnpj', Formatos.limpar('cnpj', v)); }, razao_social: t('Razão social', 120, false), inscricao_estadual: t('Inscrição estadual', 20, false),
   regime_tributario: t('Regime tributário', 40, false), endereco_fiscal: t('Endereço', 200, false), municipio_ibge: fiscal('Código IBGE', /^\d{7}$/), uf: fiscal('UF', /^[A-Z]{2}$/),
   fid_vezes: numero('Pedidos', 2, 1000), fid_dias: numero('Dias sem pedir', 1, 3650), fid_valor: numero('Oferta', 1, 10_000_000), fid_valor_sumido: numero('Oferta', 1, 10_000_000), fid_validade: numero('Validade', 1, 365),
 };
@@ -241,7 +242,13 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
   }
 
   // ---------- Clientes ----------
-  const soNumeros = (v) => { const x = String(v ?? '').replace(/\D/g, ''); exigir(x.length >= 10 && x.length <= 13, 'Telefone incompleto. Digite com o DDD.'); return x; };
+  // Confere o telefone de um cliente. atual = o cadastro que já existe: o número antigo dele continua valendo, em qualquer formato
+  const telefoneCerto = (v, atual) => {
+    const n = Formatos.limpar('telefone', v);
+    if (atual && n === Formatos.limpar('telefone', atual.telefone)) return atual.telefone;
+    const problema = n ? Formatos.problema('telefone', n) : 'Falta o telefone com DDD'; exigir(!problema, problema + '.'); return n;
+  };
+  const comTelefone = (n) => { const m = Formatos.mesmos(n); return banco.um(`SELECT id FROM clientes WHERE telefone IN (${m.map(() => '?')}) ORDER BY telefone = ? DESC, id`, ...m, n); };
   const cliente = (id) => {
     const c = banco.um('SELECT id, nome, telefone, criado_em, ofertas FROM clientes WHERE id = ?', id);
     exigir(c, 'Cliente não encontrado.', 404);
@@ -377,27 +384,27 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     ['GET', '/api/rua', 2, ({ busca }) => ruaNosBairros({ rua: busca.get('rua'), numero: busca.get('numero'), daqui: busca.get('daqui') === '1' })],
     ['GET', '/api/clientes', 2, ({ busca }) => {
       const q = String(busca.get('q') || '').trim(), num = q.replace(/\D/g, '');
-      if (busca.get('telefone') === '1') { const c = banco.um('SELECT id FROM clientes WHERE telefone = ?', num); return c ? cliente(c.id) : null; }
+      if (busca.get('telefone') === '1') { const c = comTelefone(Formatos.limpar('telefone', q)); return c ? cliente(c.id) : null; }
       // O LIKE do banco não ignora acento. Por isso a comparação é feita aqui: "joao" acha "João".
       const limpo = (x) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-      const palavras = limpo(q).split(/\s+/), fone = /[a-z]/.test(limpo(q)) ? '' : num; // com letras, não procura no telefone
+      const palavras = limpo(q).split(/\s+/), fones = /[a-z]/.test(limpo(q)) || !num ? [] : num.length > 9 ? Formatos.mesmos(Formatos.limpar('telefone', num)) : [num]; // com letras, não procura no telefone
       return banco.todos('SELECT id, nome, telefone FROM clientes')
-        .filter((c) => (fone && c.telefone.includes(fone)) || palavras.every((x) => limpo(c.nome).includes(x)))
+        .filter((c) => fones.some((x) => c.telefone.includes(x)) || palavras.every((x) => limpo(c.nome).includes(x)))
         .sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR')).slice(0, 50)
         .map((c) => ({ ...c, endereco: banco.um("SELECT e.rua || ', ' || e.numero || ' - ' AS resumo, b.nome, b.cidade FROM enderecos e JOIN bairros b ON b.id = e.bairro_id WHERE e.cliente_id = ? AND e.ativo = 1 ORDER BY e.id LIMIT 1", c.id) })).map((c) => ({ ...c, endereco: c.endereco ? c.endereco.resumo + comCidade(c.endereco.nome, c.endereco.cidade) : '' }));
     }],
     ['GET', '/api/clientes/:n', 2, ({ p }) => cliente(p[0])],
     ['POST', '/api/clientes', 2, ({ corpo }) => banco.transacao(() => {
-      const tel = soNumeros(corpo.telefone);
-      exigir(!banco.um('SELECT 1 FROM clientes WHERE telefone = ?', tel), 'Este telefone já tem cadastro.', 409);
+      const tel = telefoneCerto(corpo.telefone);
+      exigir(!comTelefone(tel), 'Este telefone já tem cadastro.', 409);
       const id = banco.executar('INSERT INTO clientes (nome, telefone, criado_em) VALUES (?,?,?)', texto(corpo.nome, 'Nome', 80), tel, agora()).id;
       if (corpo.ofertas === true) fidelidade.querOfertas(id, true);
       if (corpo.endereco) salvarEndereco(id, corpo.endereco);
       return cliente(id);
     })],
     ['POST', '/api/clientes/:n', 2, ({ p, corpo }) => {
-      cliente(p[0]); const tel = soNumeros(corpo.telefone);
-      exigir(!banco.um('SELECT 1 FROM clientes WHERE telefone = ? AND id <> ?', tel, p[0]), 'Este telefone já é de outro cliente.', 409);
+      const atual = cliente(p[0]), tel = telefoneCerto(corpo.telefone, atual), outro = tel !== atual.telefone && Formatos.mesmos(tel).some((x) => banco.um('SELECT 1 FROM clientes WHERE telefone = ? AND id <> ?', x, p[0]));
+      exigir(!outro, 'Este telefone já é de outro cliente.', 409);
       banco.executar('UPDATE clientes SET nome = ?, telefone = ? WHERE id = ?', texto(corpo.nome, 'Nome', 80), tel, p[0]); return cliente(p[0]);
     }],
     ['POST', '/api/clientes/:n/enderecos', 2, ({ p, corpo }) => { cliente(p[0]); const endereco_id = salvarEndereco(p[0], corpo); return { ...cliente(p[0]), endereco_id }; }],

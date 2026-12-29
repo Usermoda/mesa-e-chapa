@@ -14,7 +14,7 @@ const { daInternet } = require('./acesso');
 const TELAS = path.join(__dirname, '..', 'telas');
 const TIPOS = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.png': 'image/png', '.webp': 'image/webp', '.html': 'text/html; charset=utf-8' };
 // A lista do que pode sair. Arquivo que não está aqui não existe para o cliente.
-const LIBERADOS = new Set(['/base.js', '/base.css', '/icones.js', '/comida.js', '/lib/preact.js', '/lib/figtree.woff2']);
+const LIBERADOS = new Set(['/base.js', '/formatos.js', '/base.css', '/icones.js', '/comida.js', '/lib/preact.js', '/lib/figtree.woff2']);
 const PASTAS = /^\/(?:publico|icones)\/[a-z0-9-]+\.(?:js|css|png|webp)$/i;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
