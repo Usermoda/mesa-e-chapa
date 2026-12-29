@@ -93,9 +93,16 @@ jobs:
           "$adb" shell am start -W -n br.com.mesaechapa.cardapio/.MainActivity
           sleep 25
           mkdir -p fotos && "$adb" exec-out screencap -p > fotos/android.png
-          "$adb" shell uiautomator dump /sdcard/tela.xml && "$adb" shell cat /sdcard/tela.xml > tela.xml
-          "$adb" logcat -d | grep -E 'Capacitor|chromium|AndroidRuntime' | tail -60
-          grep -q 'Ler o código do restaurante' tela.xml || { echo "::error::O aplicativo não mostrou a primeira tela."; exit 1; }
+          # A primeira leitura liga o leitor de tela da página, e o texto só aparece nas seguintes
+          for vez in 1 2 3 4 5 6; do
+            "$adb" shell uiautomator dump /sdcard/tela.xml > /dev/null 2>&1 || true
+            "$adb" shell cat /sdcard/tela.xml > tela.xml
+            if grep -q 'Ler o código do restaurante' tela.xml; then echo 'A primeira tela apareceu.'; exit 0; fi
+            sleep 5
+          done
+          "$adb" logcat -d | grep -E 'Capacitor|AndroidRuntime' | tail -40
+          echo 'O que está na tela:'; grep -oE '(package|text)="[^"]+"' tela.xml | sort -u
+          echo "::error::O aplicativo não mostrou a primeira tela."; exit 1
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with: { name: cardapio-fotos-android, path: aplicativo-cliente/fotos, if-no-files-found: warn }
