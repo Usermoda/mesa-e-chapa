@@ -1,7 +1,7 @@
 // AJUSTES > MODELOS DE IMPRESSÃO: o que sai em cada papel, onde e de que tamanho.
 // As regras do papel (partes, tamanhos, quebra de linha) ficam em /papel.js, o mesmo arquivo
 // que o servidor usa para imprimir. Por isso a prévia desta tela é igual ao papel.
-import { html, useEffect, useRef, useState, useApp, api, recado, Acao, Campo } from '/base.js';
+import { html, useLayoutEffect, useRef, useState, useApp, api, recado, Acao, Campo } from '/base.js';
 import { Icone } from '/icones.js';
 import { Parte, logoParaPapel } from '/paginas/ajustes/comum.js';
 import { acompanharTeste } from '/paginas/ajustes/impressoras.js';
@@ -77,8 +77,8 @@ export function Modelos({ a }) {
   };
   const testar = async () => { const { impressora } = await api(`/modelos/${qual}/teste`, { partes, rodape: a.valor('rodape_cupom'), logo: a.valor('logo_papel') }); await acompanharTeste(impressora); };
 
-  // Ao tocar numa parte do papel, a lista vai até ela
-  useEffect(() => {
+  // Ao tocar numa parte do papel, a lista vai até ela, antes de a tela ser desenhada
+  useLayoutEffect(() => {
     const e = aberta && lista.current.querySelector('.mi-parte.aberta'); if (!e) return;
     const p = e.getBoundingClientRect(), l = lista.current.getBoundingClientRect();
     if (p.top < l.top || p.bottom > l.bottom) lista.current.scrollTop += p.top - l.top - 8;
