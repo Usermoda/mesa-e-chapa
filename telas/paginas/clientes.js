@@ -46,6 +46,11 @@ export function useBuscaClientes() {
   const anterior = useRef(); if (dados) anterior.current = dados;
   return { texto, mudarTexto, erro, lista: dados || anterior.current, pronta: q === limpo && !!dados, ninguem: !!limpo && q === limpo && dados?.length === 0 };
 }
+// Quem procurou um telefone ou um nome sem cadastro não precisa digitar de novo
+export function pessoaDaBusca(busca) {
+  const digitado = busca.ninguem ? busca.texto.trim() : '';
+  return pareceTelefone(digitado) ? { nome: '', telefone: telefone(soTelefone(digitado)) } : { nome: digitado, telefone: '' };
+}
 // Enter escolhe o cliente quando só um foi encontrado. Com mais de um, vai para o primeiro da lista: as setas andam e Enter escolhe.
 export function CampoBusca({ busca, escolher }) {
   const campo = useRef(), [esperando, esperar] = useState(false); // apertou Enter antes de a busca terminar
@@ -61,7 +66,7 @@ export function ListaClientes({ busca, escolhido, escolher }) {
   const { lista, erro, ninguem, texto } = busca;
   return html`${ESTILO_LISTA}${erro && html`<p class="aviso erro" role="alert" style="margin-bottom:.6rem">${erro}</p>`}
     ${!lista ? !erro && html`<${Espera} />`
-      : !lista.length ? html`<div class="vazio" role="status"><${Icone} nome="clientes" t="3" /><p>${ninguem ? `Ninguém encontrado com “${texto.trim()}”.` : 'Nenhum cliente ainda. O cadastro é feito no primeiro pedido de Delivery.'}</p></div>`
+      : !lista.length ? html`<div class="vazio" role="status"><${Icone} nome="clientes" t="3" /><p>${ninguem ? `Ninguém encontrado com “${texto.trim()}”.` : 'Nenhum cliente ainda.'}</p></div>`
       : html`<div class="clientes-lista">${lista.map((c) => html`<button key=${c.id} type="button" class="clientes-cartao" aria-pressed=${c.id === escolhido} onClick=${() => escolher(c.id)}>
           <span class="forte">${c.nome}</span><span class="valor">${telefone(c.telefone)}</span>${c.endereco && html`<small>${c.endereco}</small>`}</button>`)}</div>`}
     ${lista?.length === 50 && html`<p class="suave" style="padding-top:.8rem">Aqui estão os 50 primeiros. Para achar os outros, digite o nome ou o telefone.</p>`}`;
@@ -69,8 +74,9 @@ export function ListaClientes({ busca, escolhido, escolher }) {
 
 // ---------- Janela de cadastro: cliente novo, endereço novo ou os dois ----------
 // pessoa = { nome, telefone } mostra os campos do cliente; comEndereco mostra os do endereço.
+// semPressa deixa o endereço para depois: ou preenche tudo, ou deixa a rua, o número e o bairro vazios.
 // salvar({ nome, telefone, endereco }) grava; se der certo, quem chamou fecha a janela.
-export function JanelaCadastro({ titulo, pessoa, comEndereco, botao, salvar, fechar }) {
+export function JanelaCadastro({ titulo, pessoa, comEndereco, semPressa, botao, salvar, fechar }) {
   const { dados: bairros, erro, recarregar } = useDados(comEndereco ? '/bairros' : null);
   const [p, mudarP] = useState({ nome: '', telefone: '', ofertas: false, ...pessoa });
   const [e, mudarE] = useState({ apelido: '', rua: '', numero: '', bairro_id: '', complemento: '', referencia: '' });
@@ -84,15 +90,17 @@ export function JanelaCadastro({ titulo, pessoa, comEndereco, botao, salvar, fec
     if (!sozinho) { foiAMao(true); campo('rua')(o.rua); }
     campo('bairro_id')(o?.id || ''); mudarSemBairro((x) => (o && !o.id ? { nome: o.bairro, cidade: o.cidade, doMapa: true } : x?.doMapa || !sozinho ? null : x));
   };
+  const semEndereco = !comEndereco || (semPressa && !Object.values(e).some((x) => String(x).trim()));
   const falta = pessoa && !p.nome.trim() ? 'Falta o nome' : pessoa && soTelefone(p.telefone).length < 10 ? 'Falta o telefone com DDD'
-    : !comEndereco ? '' : !e.rua.trim() ? 'Falta a rua' : !e.numero.trim() ? 'Falta o número' : !e.bairro_id ? 'Escolha o bairro' : '';
-  const gravar = () => salvar({ nome: p.nome, telefone: soTelefone(p.telefone), ofertas: p.ofertas, ...(comEndereco ? { endereco: { ...e, bairro_id: Number(e.bairro_id) } } : {}) });
+    : semEndereco ? '' : !e.rua.trim() ? 'Falta a rua' : !e.numero.trim() ? 'Falta o número' : !e.bairro_id ? 'Escolha o bairro' : '';
+  const gravar = () => salvar({ nome: p.nome, telefone: soTelefone(p.telefone), ofertas: p.ofertas, ...(!semEndereco ? { endereco: { ...e, bairro_id: Number(e.bairro_id) } } : {}) });
   return html`<${Janela} titulo=${titulo} fechar=${fechar} largura="42rem" pe=${html`<${Acao} classe="grande largo" disabled=${!!falta} fazer=${gravar}>${falta || botao}<//>`}>
     <style>.cadastro-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .8rem; align-items: start; }</style>
     ${pessoa && html`<div class="cadastro-campos">
       <${Campo} nome="Nome do cliente" valor=${p.nome} mudar=${campoP('nome')} maxlength="80" autocomplete="off" autofocus=${!pessoa.nome} />
       <${Campo} nome="Telefone com DDD" type="tel" valor=${p.telefone} mudar=${campoP('telefone')} placeholder="51 90000-0000" autocomplete="off" autofocus=${!!pessoa.nome} /></div>
       <${SimNao} nome="Aceita receber ofertas?" ajuda="Pergunte ao cliente. Só marque Sim se ele aceitar receber mensagens no WhatsApp." valor=${p.ofertas} mudar=${campoP('ofertas')} />`}
+    ${semPressa && html`<h3 style="padding-top:.4rem">Endereço <span class="suave" style="font-weight:500">(pode deixar para depois)</span></h3>`}
     ${comEndereco && (!bairros ? html`<${Espera} erro=${erro} />` : html`<div class="cadastro-campos">
       <${Campo} nome="Rua" valor=${e.rua} mudar=${campo('rua')} maxlength="120" autocomplete="off" />
       <${Campo} nome="Número" valor=${e.numero} mudar=${campo('numero')} maxlength="20" autocomplete="off" />
@@ -129,16 +137,27 @@ function NovoBairro({ inicial, bairros, pronto }) {
 // ---------- Tela ----------
 export function Clientes() {
   const [aberto, abrir] = useState(null); // id do cliente que está na ficha
+  const [novo, mostrarNovo] = useState(false);
   const busca = useBuscaClientes();
+  // Se o telefone já tem cadastro, abre o cadastro dele em vez de criar outro
+  const adicionar = async (dados) => {
+    const jaTem = await api('/clientes?telefone=1&q=' + encodeURIComponent(dados.telefone));
+    const { id } = jaTem || await api('/clientes', dados);
+    mostrarNovo(false); busca.mudarTexto(''); abrir(id);
+    recado(jaTem ? `Este telefone já tem cadastro: ${jaTem.nome}. Confira a ficha.` : 'Cliente salvo.');
+  };
   return html`<div class=${'clientes ' + (aberto ? 'com-ficha' : 'sem-ficha')}><style>${ESTILO}</style>
     <section class="tela clientes-lado" aria-label="Lista de clientes">
-      <div class="tela-topo"><h1 style="flex:1 0 100%">Clientes</h1><${CampoBusca} busca=${busca} escolher=${abrir} /></div>
+      <div class="tela-topo"><h1 style="flex:1 0 100%">Clientes</h1>
+        <button type="button" class="botao largo" data-tecla="Alt+N" onClick=${() => mostrarNovo(true)}><${Icone} nome="novo-cliente" t="1.15" />Adicionar cliente</button>
+        <${CampoBusca} busca=${busca} escolher=${abrir} /></div>
       <div class="tela-meio"><${ListaClientes} busca=${busca} escolhido=${aberto} escolher=${abrir} /></div>
     </section>
     <section class="tela clientes-ficha" aria-label="Ficha do cliente">
       ${aberto ? html`<${Ficha} key=${aberto} id=${aberto} voltar=${() => abrir(null)} />`
         : html`<div class="vazio" style="height:100%"><${Icone} nome="pessoa" t="3" /><p>Toque em um cliente para ver o cadastro e os endereços.</p></div>`}
-    </section></div>`;
+    </section>
+    ${novo && html`<${JanelaCadastro} titulo="Cliente novo" pessoa=${pessoaDaBusca(busca)} comEndereco semPressa botao="Salvar cliente" salvar=${adicionar} fechar=${() => mostrarNovo(false)} />`}</div>`;
 }
 
 function Ficha({ id, voltar }) {

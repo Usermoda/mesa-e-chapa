@@ -187,8 +187,16 @@ export const ASSUNTOS = [
   {
     id: 'clientes', grupo: 'Todo dia', nome: 'Cadastro de clientes', icone: 'clientes', papel: 'atendente', tela: 'clientes',
     resumo: 'Guarda o nome, o telefone e os endereços para o próximo pedido ser mais rápido.',
-    busca: 'telefone endereço lgpd apagar dados mudar',
+    busca: 'adicionar cadastrar novo telefone endereço lgpd apagar dados mudar',
     partes: [{
+      titulo: 'Cadastrar um cliente',
+      passos: [
+        'Na tela **Clientes**, toque em **Adicionar cliente**.',
+        'Escreva o nome e o telefone. O endereço pode ficar para depois.',
+        'Ao digitar a rua, o bairro aparece sozinho. Toque em **Salvar cliente**.',
+      ],
+      dica: 'Se o telefone já tem cadastro, o programa abre o cadastro dele.',
+    }, {
       titulo: 'Achar e corrigir', foto: 'clientes',
       passos: [
         'Digite o nome ou o telefone.',

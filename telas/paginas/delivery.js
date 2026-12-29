@@ -8,7 +8,7 @@ import { Icone } from '/icones.js';
 import { VerNota } from '/paginas/papel-na-tela.js';
 import { useCarrinho, EscolherItens, ConferirItens } from '/paginas/cardapio.js';
 import { useCupom, useEnvio, Beneficio } from '/paginas/cliente-cupom.js';
-import { useBuscaClientes, CampoBusca, ListaClientes, JanelaCadastro, enderecoEmLinha, pareceTelefone, soTelefone } from '/paginas/clientes.js';
+import { useBuscaClientes, CampoBusca, ListaClientes, JanelaCadastro, enderecoEmLinha, pessoaDaBusca } from '/paginas/clientes.js';
 
 const ESTILO = `
 .delivery { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) clamp(20rem, 33vw, 27rem); grid-template-rows: auto minmax(0, 1fr); }
@@ -118,8 +118,6 @@ function Pedido({ cardapio, pronto, limpar }) {
   const abas = [['cliente', 'Cliente'], ['itens', 'Itens'], ...(pequena ? [['conferir', 'Conferir']] : [])];
   const abaAtual = !pequena && passo === 'conferir' ? 'itens' : passo;
   const botaoNovo = html`<button type="button" class=${'botao ' + (busca.ninguem ? '' : 'claro') + (pequena ? ' grande largo' : '')} data-tecla="Alt+N" onClick=${() => abrir('cliente')}><${Icone} nome="novo-cliente" t="1.15" />Cliente novo</button>`;
-  // Quem procurou um telefone ou um nome sem cadastro não precisa digitar de novo
-  const digitado = busca.texto.trim(), pessoa = !busca.ninguem ? { nome: '', telefone: '' } : pareceTelefone(digitado) ? { nome: '', telefone: telefone(soTelefone(digitado)) } : { nome: digitado, telefone: '' };
 
   const quem = html`<div class=${'coluna delivery-bloco' + (falta?.[0] === 'endereco' && chamado === 'endereco' ? ' falta' : '')} ref=${(x) => { partes.current.quem = x; }}>
     <div class="delivery-opcoes" role="group" aria-label="Entrega ou retirada">${[['entrega', 'Entregar', 'moto', 'Alt+E'], ['retirada', 'Vem buscar', 'sacola', 'Alt+B']].map(([v, t, i, tecla]) => html`<button key=${v} type="button" class="escolha" data-tecla=${tecla} aria-pressed=${tipo === v} onClick=${() => mudarTipo(v)}><${Icone} nome=${i} t="1.2" />${t}</button>`)}</div>
@@ -164,7 +162,7 @@ function Pedido({ cardapio, pronto, limpar }) {
           : html`<${Acao} classe="grande largo" fazer=${enviar}>Enviar para a cozinha<//>`}</div>
     </section>`}
 
-    ${janela === 'cliente' && html`<${JanelaCadastro} titulo="Cliente novo" pessoa=${pessoa} comEndereco=${tipo === 'entrega'} botao="Salvar cliente" salvar=${salvarCliente} fechar=${() => abrir('')} />`}
+    ${janela === 'cliente' && html`<${JanelaCadastro} titulo="Cliente novo" pessoa=${pessoaDaBusca(busca)} comEndereco=${tipo === 'entrega'} botao="Salvar cliente" salvar=${salvarCliente} fechar=${() => abrir('')} />`}
     ${janela === 'endereco' && html`<${JanelaCadastro} titulo="Endereço novo" comEndereco botao="Salvar este endereço" salvar=${salvarEndereco} fechar=${() => abrir('')} />`}
   </div>`;
 }
