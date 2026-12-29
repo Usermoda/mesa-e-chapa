@@ -24,7 +24,7 @@ self.addEventListener('fetch', (e) => {
 self.addEventListener('push', (e) => {
   let d = {}; try { d = e.data.json(); } catch { /* aviso sem texto */ }
   e.waitUntil(self.registration.showNotification(d.titulo || 'Seu pedido mudou', { body: d.texto || 'Toque para ver.', tag: 'pedido-' + (d.codigo || ''), renotify: true, // o novo toma o lugar do anterior, e toca de novo
-    icon: '/icones/192.png', lang: 'pt-BR', data: { codigo: d.codigo || '' } }));
+    icon: '/icone.png', lang: 'pt-BR', data: { codigo: d.codigo || '' } }));
 });
 // Tocou no aviso: abre o pedido, na página que já estava aberta ou numa nova
 self.addEventListener('notificationclick', (e) => {
