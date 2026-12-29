@@ -73,13 +73,13 @@ function Principal() {
   const idEu = inicio?.eu && !inicio.eu.trocar_pin ? inicio.eu.id : 0;
   useEffect(() => {
     if (!idEu) return;
-    let e, caiu = false, ouviu = 0;
+    let e, ouviu = 0;
     const avisar = (m) => { ouviu = Date.now(); if (m?.data === 'inicio') recarregarTudo(); window.dispatchEvent(new Event('mudou')); };
     const ligar = () => {
       e?.close(); ouviu = Date.now(); e = new EventSource('/api/eventos');
       e.onmessage = avisar; e.addEventListener('vivo', () => { ouviu = Date.now(); });
       // Ao abrir, busca de novo: o que mudou entre ler a tela e abrir a ligação não teria aviso
-      e.onopen = () => { mudarRede(false); avisar(); if (caiu) { caiu = false; recarregarTudo(); } }; e.onerror = () => { caiu = true; mudarRede(true); };
+      e.onopen = () => { mudarRede(false); avisar(); recarregarTudo(); }; e.onerror = () => mudarRede(true);
     };
     // O servidor dá sinal a cada 15 segundos. Celular que dormiu, ou uma rede ruim, pode parar a ligação sem avisar:
     // sem sinal, ou ao voltar para o programa, a tela busca tudo de novo e a ligação recomeça.
