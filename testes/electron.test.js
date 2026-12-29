@@ -75,6 +75,18 @@ test('abre, protege a janela, responde e avisa quando a impressora não existe',
   assert.deepEqual(depois, { perguntou: false, minimizou: true, janelas: true });
   assert.equal((await fetch(url + '/api/inicio')).status, 200);
 
+  // Minimizado, um pedido do cardápio online toca o som de verdade, sem ninguém clicar antes, e pede a atenção no Windows
+  const semana = JSON.stringify(Array.from({ length: 7 }, () => [['00:00', '00:00']])); await api('POST', '/ajustes', { online_horarios: semana, online_ligado: '1' });
+  await pagina.context().addCookies([{ name: cookie.split('=')[0], value: cookie.split('=').slice(1).join('='), url }]); await pagina.goto(url);
+  await pagina.getByRole('button', { name: /Entregas/ }).first().waitFor();
+  assert.equal(await pagina.evaluate(async () => { window.toques = 0; window.addEventListener('campainha', () => window.toques++); return (await import('/campainha.js')).tocar(); }), true);
+  await programa.evaluate(({ BrowserWindow }) => { const j = BrowserWindow.getAllWindows()[0]; globalThis.piscou = 0; j.isFocused = () => false; const piscar = j.flashFrame.bind(j); j.flashFrame = (sim) => { if (sim) globalThis.piscou++; piscar(sim); }; j.minimize(); });
+  const cliente = `http://localhost:${porta + 1}/api`, loja = await (await fetch(cliente + '/loja')).json(), lanche = loja.produtos.find((x) => x.nome === 'X-Burger');
+  const pediu = await fetch(cliente + '/pedidos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chave: 'teste-programa-1', tipo: 'retirada', nome: 'Cliente Exemplo', telefone: '(51) 90000-0000', forma_id: loja.formas[0].id, troco_para: 0, recado: '', itens: [{ produto_id: lanche.id, qtd: 1, opcoes: [], obs: '' }], total: lanche.preco }) });
+  assert.equal(pediu.status, 200, await pediu.text());
+  await pagina.getByRole('alert', { name: 'Pedido novo' }).waitFor(); await pagina.waitForFunction(() => window.toques >= 3, null, { timeout: 15000 }); // o primeiro foi o teste; depois repete a cada 6 segundos
+  assert.equal(await programa.evaluate(() => globalThis.piscou), 1);
+
   // Quando o Windows desliga o programa, o servidor fecha direito
   const terminou = new Promise((ok) => programa.process().once('exit', ok));
   await programa.evaluate(({ app }) => { setTimeout(() => app.quit(), 50); }).catch(() => {});

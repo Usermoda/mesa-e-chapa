@@ -62,7 +62,7 @@ function traduzir(canal, o) {
   };
 }
 
-function criarIntegracoes(banco, vendas, avisar, { buscar = fetch, intervalo = 30_000 } = {}) {
+function criarIntegracoes(banco, vendas, avisar, { buscar = fetch, intervalo = 30_000, chegou = () => {} } = {}) {
   // "Cofre" cifra as senhas. O Electron coloca aqui o cofre do Windows.
   let cofre = { guardar: (t) => 'aberto:' + t, abrir: (t) => t.replace(/^aberto:/, '') };
   const tokens = new Map();
@@ -93,6 +93,23 @@ function criarIntegracoes(banco, vendas, avisar, { buscar = fetch, intervalo = 3
     return t2 ? JSON.parse(t2) : null;
   }
 
+  // Avisa o aplicativo que aceitamos ou que saiu para entrega
+  async function informar(venda, para) {
+    const canal = porNome(venda.canal);
+    if (!canal) return;
+    const acao = venda.entrega_status === 'novo' && para === 'cozinha' ? 'confirm' : para === 'rua' ? 'dispatch' : null;
+    if (acao) await chamar(canal, 'POST', `${CANAIS[canal].rotas.pedido}${encodeURIComponent(venda.externo_id)}/${acao}`);
+  }
+  // O pedido já está gravado. Com "Aceitar sozinho", confirma no aplicativo e a comanda sai na cozinha.
+  // Se o aplicativo não responder, o pedido fica esperando e a tela avisa, como se a opção estivesse desligada.
+  async function novoPedido(canal, v) {
+    if (v.entrega_status !== 'novo' || v.status !== 'aberta') return;
+    if (banco.config()[`aceitar_${canal}`] === '1') {
+      try { await informar(v, 'cozinha'); vendas.andarEntrega(v.id, 'cozinha'); return; } catch (e) { console.error(`${v.canal}: não aceitou sozinho.`, e.message); }
+    }
+    chegou(v);
+  }
+
   // Uma rodada: busca eventos, grava e confirma o recebimento
   async function verificar(canal) {
     const def = CANAIS[canal];
@@ -103,7 +120,7 @@ function criarIntegracoes(banco, vendas, avisar, { buscar = fetch, intervalo = 3
       const tipo = String(ev.fullCode || ev.eventType || ev.code || '');
       try {
         if (['PLACED', 'CREATED', 'PLC'].includes(tipo)) {
-          vendas.receberExterno(traduzir(canal, await chamar(canal, 'GET', def.rotas.pedido + encodeURIComponent(ev.orderId))));
+          await novoPedido(canal, vendas.receberExterno(traduzir(canal, await chamar(canal, 'GET', def.rotas.pedido + encodeURIComponent(ev.orderId)))));
         } else if (['CANCELLED', 'CAN'].includes(tipo)) vendas.canceladoNoCanal(def.nome, String(ev.orderId));
         prontos.push(ev);
       } catch (e) { problema = `Pedido não entrou: ${e.message}`; console.error(def.nome, ev.orderId, e); } // sem confirmar, ele volta na próxima
@@ -128,19 +145,13 @@ function criarIntegracoes(banco, vendas, avisar, { buscar = fetch, intervalo = 3
 
   return {
     rodada, traduzir, parar: () => clearInterval(relogio), definirCofre: (c) => { cofre = c; },
-    // Avisa o aplicativo que aceitamos ou que saiu para entrega
-    async informar(venda, para) {
-      const canal = porNome(venda.canal);
-      if (!canal) return;
-      const acao = venda.entrega_status === 'novo' && para === 'cozinha' ? 'confirm' : para === 'rua' ? 'dispatch' : null;
-      if (acao) await chamar(canal, 'POST', `${CANAIS[canal].rotas.pedido}${encodeURIComponent(venda.externo_id)}/${acao}`);
-    },
+    informar,
     // A tela nunca recebe as senhas de volta, só se estão preenchidas
     listar: () => Object.entries(CANAIS).map(([canal, d]) => {
       const l = banco.um('SELECT * FROM integracoes WHERE canal = ?', canal);
       let c = {}, erro = '';
       try { c = credenciais(canal); } catch { erro = 'Preencha os dados de novo neste computador.'; }
-      return { canal, nome: d.nome, so_guarda: !!d.soGuarda, ativo: !!l?.ativo, situacao: erro || (l?.ativo ? l.situacao : ''), campos: Object.entries(d.campos).map(([k, nome]) => ({ chave: k, nome, preenchido: !!c[k] })) };
+      return { canal, nome: d.nome, so_guarda: !!d.soGuarda, ativo: !!l?.ativo, aceitar: banco.config()[`aceitar_${canal}`] === '1', situacao: erro || (l?.ativo ? l.situacao : ''), campos: Object.entries(d.campos).map(([k, nome]) => ({ chave: k, nome, preenchido: !!c[k] })) };
     }),
     salvar(canal, dados) {
       const def = CANAIS[canal]; exigir(Object.hasOwn(CANAIS, canal), 'Integração não encontrada.', 404);
@@ -152,6 +163,7 @@ function criarIntegracoes(banco, vendas, avisar, { buscar = fetch, intervalo = 3
       if (ativo) for (const [k, nome] of Object.entries(def.campos)) exigir(c[k], `Preencha: ${nome}.`);
       banco.executar(`INSERT INTO integracoes (canal, ativo, credenciais, situacao, em) VALUES (?,?,?,'Conectando...',?)
         ON CONFLICT(canal) DO UPDATE SET ativo = excluded.ativo, credenciais = excluded.credenciais, situacao = excluded.situacao, em = excluded.em`, canal, ativo, cofre.guardar(JSON.stringify(c)), agora());
+      if (!def.soGuarda && typeof dados.aceitar === 'boolean') banco.salvarConfig({ [`aceitar_${canal}`]: dados.aceitar ? '1' : '0' });
       tokens.delete(canal);
       if (ativo) setImmediate(rodada);
     },

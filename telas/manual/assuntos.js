@@ -177,7 +177,7 @@ export const ASSUNTOS = [
       titulo: 'Quando chega um pedido', foto: 'online-novo',
       passos: [
         'O computador toca um som, e o pedido aparece na coluna **Novos**.',
-        'Confira e toque em **Aceitar pedido**. Só então ele sai na cozinha.',
+        'O aviso aparece em qualquer tela e toca até alguém responder. Toque em **Aceitar pedido**: a comanda sai na cozinha.',
         'Ficou com dúvida? Toque em **WhatsApp** para falar com o cliente.',
         'Não dá para fazer? Toque em **Recusar** e escolha o motivo. O cliente vê o motivo na hora.',
       ],

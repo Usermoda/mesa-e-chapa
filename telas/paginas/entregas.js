@@ -84,7 +84,7 @@ export function Entregas() {
 
 // Recusar um pedido do cardápio online. O motivo aparece na página do cliente, então já deixamos os mais comuns prontos.
 const MOTIVOS = ['Muitos pedidos agora', 'Acabou um dos itens', 'Não entregamos neste endereço', 'Já estamos fechando'];
-function Recusar({ v, fechar, pronto }) {
+export function Recusar({ v, fechar, pronto }) {
   const [motivo, mudar] = useState('');
   const recusar = async () => { await api(`/entregas/${v.id}/recusar`, { motivo: motivo.trim() }); await pronto(); recado(`Pedido ${v.id} recusado.`); fechar(); };
   return html`<${Janela} titulo=${`Recusar o pedido ${v.id}?`} fechar=${fechar} pe=${html`<${Acao} classe="perigo grande largo" disabled=${!motivo.trim()} fazer=${recusar}>Recusar o pedido<//>`}>

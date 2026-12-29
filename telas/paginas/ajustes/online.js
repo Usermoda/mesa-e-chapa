@@ -2,6 +2,7 @@
 import { html, useState, useDados, api, recado, centavos, paraCampo, Acao, Campo, CampoFormato, CampoDinheiro, Confirmar, Espera } from '/base.js';
 import { Icone } from '/icones.js';
 import { Parte, Salvar, Liga } from '/paginas/ajustes/comum.js';
+import { AvisoNesteAparelho } from '/pedido-novo.js';
 
 const ESTILO = `
 .on-dia { display: grid; grid-template-columns: 6.6rem minmax(0, 1fr); gap: .3rem .6rem; align-items: center; border-top: 1px solid var(--fio); padding: .55rem 0; } .on-dia:first-of-type { border-top: 0; }
@@ -20,9 +21,10 @@ export function CardapioOnline({ a }) {
     <div class="aj-blocos">
       <div class="cartao coluna aj-ligas"><h3>Receber pedidos pela internet</h3>
         <${Liga} a=${a} chave="online_ligado" nome="Cardápio online ligado" ajuda="O cliente escolhe, pede de casa e paga na entrega." />
-        <${Liga} a=${a} chave="online_aceitar" nome="Aceitar sozinho" ajuda="Sim: o pedido vai direto para a cozinha. Não: espera alguém aceitar em Entregas." />
+        <${Liga} a=${a} chave="online_aceitar" nome="Aceitar sozinho" ajuda="Sim: a comanda sai na cozinha na hora. Não: aparece um aviso na tela para alguém aceitar." />
         <${Liga} a=${a} chave="online_buscar" nome="Deixar o cliente buscar" ajuda="Ele pede pela internet e busca no restaurante, sem taxa." />
-        <${Liga} a=${a} chave="online_som" nome="Tocar um som quando chega pedido" ajuda="Toca até alguém aceitar. Vale também para o iFood e a 99Food." /></div>
+        <${Liga} a=${a} chave="online_som" nome="Tocar um som quando chega pedido" ajuda="Toca até alguém responder. Vale também para o iFood e a 99Food." />
+        <${AvisoNesteAparelho} /></div>
       <${Endereco} a=${a} dados=${dados} recarregar=${recarregar} />
       <${Horario} a=${a} />
       <div class="cartao coluna"><h3>O que o cliente vê</h3>

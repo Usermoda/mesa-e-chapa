@@ -269,7 +269,7 @@ test('Clientes: com pedido em andamento não apaga; atendente não vê os botõe
 
 test('A página não rola em nenhum tamanho, nem com letra enorme', async (t) => {
   const a = await iniciar(t, {}, 'delivery');
-  a.servidor.vendas.receberExterno(externo);
+  a.servidor.vendas.receberExterno(externo); await a.pagina.evaluate(() => localStorage.setItem('avisar-pedidos', '0')); // o cartão de pedido novo tem o teste dele
   for (const [largura, altura, letra] of [[1366, 700, 'normal'], [911, 460, 'normal'], [390, 780, 'normal'], [360, 600, 'normal'], [1920, 1000, 'normal'], [1366, 700, 'enorme'], [360, 600, 'enorme']]) {
     const nome = (x) => x + (letra === 'enorme' ? '-enorme' : '');
     await a.pagina.setViewportSize({ width: largura, height: altura }); await a.admin('POST', '/ajustes', { letra }); await a.pagina.reload(); await a.pagina.locator('.casca').waitFor();

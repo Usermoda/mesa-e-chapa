@@ -24,7 +24,8 @@ function criarContador(relogio = Date.now) {
   };
 }
 
-function criarPedidosOnline(banco, vendas, fidelidade) {
+// chegou(venda) é chamado quando entra um pedido que espera alguém aceitar
+function criarPedidosOnline(banco, vendas, fidelidade, chegou = () => {}) {
   const { um, todos, executar, transacao } = banco;
   const contar = criarContador();
 
@@ -147,7 +148,7 @@ function criarPedidosOnline(banco, vendas, fidelidade) {
       executar('INSERT INTO pedidos_online (venda_id, codigo, aparelho_id, endereco, ofertas) VALUES (?,?,?,?,?)', v.id, codigo, id, endereco ? JSON.stringify(endereco) : '', d.ofertas === true ? 1 : 0);
       return { codigo, aparelho: novo, id: v.id };
     }));
-    if (cfg.online_aceitar === '1') vendas.andarEntrega(r.id, 'cozinha');
+    if (cfg.online_aceitar === '1') vendas.andarEntrega(r.id, 'cozinha'); else chegou(vendas.ler(r.id));
     return { codigo: r.codigo, aparelho: r.aparelho };
   }
 

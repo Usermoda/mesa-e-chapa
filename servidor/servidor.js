@@ -10,7 +10,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const QRCode = require('qrcode');
 const { abrirBanco, agora } = require('./banco');
-const { Aviso, exigir, texto, inteiro, lerCorpo, hashToken, comCidade } = require('./util');
+const { Aviso, exigir, reais, texto, inteiro, lerCorpo, hashToken, comCidade } = require('./util');
 const Acesso = require('./acesso');
 const { criarImpressao } = require('./impressao');
 const Papel = require('../telas/papel.js');
@@ -127,7 +127,9 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     return (chave, cidade, parecido) => { const la = nossos.filter((b) => b.cidade === cidade), perto = parecido ? la.filter((b) => chave.startsWith(b.chave + ' ')) : [];
       return la.find((b) => b.chave === chave) || (perto.length === 1 ? perto[0] : null); };
   }
-  const online = criarPedidosOnline(banco, vendas, fidelidade), provaPublica = crypto.randomBytes(16).toString('hex');
+  // Pedido esperando alguém aceitar: o programa do computador mostra o aviso do Windows, se a janela não estiver na frente
+  const chegou = (v) => { try { sistema.pedidoNovo?.(`${v.canal || 'Cardápio online'}: pedido ${v.id}, ${reais(v.total)}`); } catch (e) { console.error('Aviso do Windows:', e.message); } };
+  const online = criarPedidosOnline(banco, vendas, fidelidade, chegou), provaPublica = crypto.randomBytes(16).toString('hex');
   const publico = criarPublico({ banco, online, avisar: () => avisar('mudou'), prova: provaPublica, ruaNosBairros });
   // Usado aqui dentro (/api/rua) e no cardápio online
   function ruaNosBairros({ rua, numero, daqui: soDaqui = false }) {
@@ -135,7 +137,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     const opcoes = r.opcoes.map(({ chave, ...o }) => { const cidade = daqui(o.cidade), b = nosso(chave, cidade, true); return { ...o, cidade, id: b?.id || null, taxa: b?.taxa ?? null, rotulo: comCidade(b?.nome || o.bairro, cidade) }; });
     return { certo: r.certo, opcoes, semMapa: mapa.situacao().mapas.every((m) => m.antigo) };
   }
-  const integracoes = criarIntegracoes(banco, vendas, avisar, sistema.integracoes);
+  const integracoes = criarIntegracoes(banco, vendas, avisar, { ...sistema.integracoes, chegou });
 
   // Cofre: guarda segredos (senha da cópia) cifrados pelo Windows
   const cofre = sistema.cofre || { guardar: (x) => 'aberto:' + x, abrir: (x) => x.replace(/^aberto:/, '') };
@@ -500,6 +502,11 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     // Impressões
     ['GET', '/api/impressoes', 1, ({ eu }) => ({ erros: banco.um("SELECT COUNT(*) AS n FROM impressoes WHERE status = 'erro'").n,
       lista: NIVEL[eu.papel] < 2 ? [] : banco.todos('SELECT id, titulo, impressora, status, erro, em, conteudo FROM impressoes ORDER BY id DESC LIMIT 40').map((i) => ({ ...i, conteudo: JSON.parse(i.conteudo) })) })],
+    // Comandas de pedido do cardápio online ou de aplicativo que não saíram na cozinha (o título é "Cozinha: Entrega 12")
+    ['GET', '/api/impressoes/cozinha', 2, () => banco.todos("SELECT id, titulo, impressora, erro FROM impressoes WHERE status = 'erro' AND em > ? ORDER BY id", agora(new Date(Date.now() - 3 * 3600e3))).filter((i) => {
+      const n = /^(?!Conta:|CANCELADO:).+: (?:Entrega|Retirada) (\d+)$/.exec(i.titulo)?.[1];
+      return n && banco.um("SELECT 1 FROM vendas WHERE id = ? AND status = 'aberta' AND entrega_status = 'cozinha' AND (canal <> '' OR origem = 'online')", Number(n));
+    })],
     ['POST', '/api/impressoes/:n/de-novo', 2, ({ p }) => {
       const i = banco.um('SELECT * FROM impressoes WHERE id = ?', p[0]); exigir(i, 'Não encontrado.', 404);
       // Se a impressora foi trocada nos ajustes, usa a nova
