@@ -54,7 +54,7 @@ No computador, com Node 24: `cd aplicativo-cliente`, `npm ci`, `npm run montar`.
 - Só as telas de dentro do aplicativo rodam. Dos restaurantes vêm apenas dados e fotos, sempre por `https`.
 - O restaurante só aceita outro endereço falando com ele se for o do aplicativo, e só na porta dos clientes.
 - O celular é reconhecido por um código sorteado, guardado por restaurante, no lugar do cookie.
-- Permissões: internet, câmera e lugar aproximado. O GitHub recusa a montagem se aparecer outra.
+- Permissões: internet, câmera, lugar aproximado e vibrar (usado pelo leitor de código). O GitHub recusa a montagem se aparecer outra.
 - Nada vai para a cópia na nuvem do Android.
 
 ## Onde está no código

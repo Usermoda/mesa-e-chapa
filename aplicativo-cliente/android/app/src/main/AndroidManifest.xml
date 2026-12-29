@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
 
     <application
         android:allowBackup="false"
@@ -46,4 +46,6 @@
     <!-- Lugar aproximado: só para dizer qual loja é a mais perto. A exata não é pedida de propósito -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-feature android:name="android.hardware.location" android:required="false" />
+    <!-- Vem junto com o plugin e serve para pegar o lugar exato. Não usamos -->
+    <uses-permission android:name="android.permission.USE_LOCATION_BUTTON" tools:node="remove" />
 </manifest>

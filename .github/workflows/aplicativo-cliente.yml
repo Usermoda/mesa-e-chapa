@@ -69,7 +69,7 @@ jobs:
           ferramentas="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
           "$ferramentas/aapt2" dump badging saida/Cardapio-teste.apk | grep -E '^package|SdkVersion|^application-label:|^uses-permission' | tee pedidos.txt
           # Permissão nova só entra se alguém a colocar aqui de propósito: ela muda as respostas dadas na Play Store
-          if grep '^uses-permission' pedidos.txt | grep -vE "permission\.(INTERNET|CAMERA|ACCESS_COARSE_LOCATION|ACCESS_NETWORK_STATE)'|DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"; then
+          if grep '^uses-permission' pedidos.txt | grep -vE "permission\.(INTERNET|CAMERA|ACCESS_COARSE_LOCATION|ACCESS_NETWORK_STATE|VIBRATE)'|DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"; then
             echo "::error::O aplicativo está pedindo uma permissão que não estava prevista."
             exit 1
           fi
