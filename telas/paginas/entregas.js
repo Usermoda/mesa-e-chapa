@@ -133,6 +133,8 @@ function Pedido({ v, acoes }) {
     ${novoOnline && html`<div class="entregas-mais"><a class="botao claro" href=${`https://wa.me/55${v.cliente.telefone}`} target="_blank" rel="noopener"><${Icone} nome="telefone" t="1.05" />WhatsApp</a><button type="button" class="botao perigo" onClick=${() => acoes.recusar(v)}>Recusar</button></div>`}
     ${etapa === 'cozinha' && !retirada && html`<${Acao} classe="largo" style="min-height:48px" fazer=${() => acoes.andar(v, 'rua')}>Saiu para entrega<//>`}
     ${entregaAgora && html`<${Acao} classe="largo" style="min-height:48px" fazer=${() => acoes.entregar(v)}>${v.falta > 0 ? 'Receber e entregar' : retirada ? 'Cliente buscou' : 'Foi entregue'}<//>`}
+    ${v.online && etapa !== 'novo' && v.cliente?.telefone && html`<div class="entregas-mais"><a class="botao claro" href=${`https://wa.me/55${v.cliente.telefone}?text=${encodeURIComponent(v.online.mensagem)}`} target="_blank" rel="noopener"><${Icone} nome="telefone" t="1.05" />${retirada ? 'Avisar que está pronto' : 'Avisar no WhatsApp'}</a></div>
+      ${v.online.avisos && html`<p class="suave" style="font-size:.92rem">Este cliente já recebe os avisos ${retirada ? 'de aceito e entregue ' : ''}no celular.</p>`}`}
     ${(etapa !== 'novo' || podeCancelar) && html`<div class="entregas-mais">
       ${etapa !== 'novo' && html`<${BotaoNota} vendaId=${v.id} nome="Imprimir a nota" />`}
       ${receberJa && html`<button type="button" class="botao claro" onClick=${() => acoes.receber(v)}>Já pagou? Receber agora</button>`}

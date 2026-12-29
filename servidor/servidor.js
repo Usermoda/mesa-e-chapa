@@ -132,7 +132,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
   }
   // Pedido esperando alguém aceitar: o programa do computador mostra o aviso do Windows, se a janela não estiver na frente
   const chegou = (v) => { try { sistema.pedidoNovo?.(`${v.canal || 'Cardápio online'}: pedido ${v.id}, ${reais(v.total)}`); } catch (e) { console.error('Aviso do Windows:', e.message); } };
-  const online = criarPedidosOnline(banco, vendas, fidelidade, taxas, chegou), provaPublica = crypto.randomBytes(16).toString('hex');
+  const online = criarPedidosOnline(banco, vendas, fidelidade, taxas, chegou, sistema.avisosCelular), provaPublica = crypto.randomBytes(16).toString('hex');
   const publico = criarPublico({ banco, online, avisar: () => avisar('mudou'), prova: provaPublica, ruaNosBairros });
   // Usado aqui dentro (/api/rua) e no cardápio online
   function ruaNosBairros({ rua, numero, daqui: soDaqui = false }) {
@@ -744,7 +744,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
       return p;
     },
     fechar: () => publico.fechar().then(() => new Promise((ok) => {
-      clearInterval(batida); clearInterval(relogio); integracoes.parar();
+      clearInterval(batida); clearInterval(relogio); integracoes.parar(); online.avisos.parar();
       for (const r of ouvintes) r.end();
       servidor.close(() => { mapa.fechar(); banco.fechar(); ok(); }); servidor.closeAllConnections();
     })),

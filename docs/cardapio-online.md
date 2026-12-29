@@ -45,6 +45,21 @@ Pelo Wi-Fi também só existe a página do cliente: caixa, ajustes e login não 
 | Fora do horário | O cliente vê quando abre e pode deixar o pedido montado |
 | Preço ou produto mudou no meio | O pedido não entra. O cliente vê o valor novo e confirma |
 
+## Avisos para o cliente
+Depois de pedir, a página oferece **Quero receber avisos**. Quem aceita recebe no celular, mesmo com a página fechada: pedido aceito, saiu para entrega, entregue ou cancelado. Funciona sozinho, sem nada para configurar, mas só pelo endereço da internet (`https`).
+
+| Celular | Como recebe |
+|---|---|
+| Android e computador | Toca em **Quero receber avisos** e permite |
+| iPhone (iOS 16.4 ou mais novo) | Precisa antes colocar a página na tela de início e abrir pelo ícone. A página ensina |
+| Pelo Wi-Fi do restaurante, ou quem não permitiu | A página toca e muda sozinha enquanto estiver aberta |
+
+Para quem não recebe, cada pedido em **Entregas** tem o botão **Avisar no WhatsApp**, com a mensagem pronta e o link para acompanhar. Na retirada, o botão é **Avisar que está pronto**.
+
+O aviso não leva nome, endereço, itens nem motivo. Ele vai fechado pelo serviço do navegador (Google, Apple, Mozilla ou Microsoft), que não lê o texto. O endereço usado para avisar é apagado quando o pedido acaba. Isso é separado de **Quero receber ofertas**: aqui nunca vai propaganda.
+
+> Ainda não foi testado num iPhone nem num Android de verdade.
+
 ## Com o computador desligado
 Os pedidos dependem deste computador ligado e com internet. Quem já abriu a página antes vê o horário e o WhatsApp. Quem abre pela primeira vez vê um erro do Cloudflare.
 

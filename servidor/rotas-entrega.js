@@ -109,7 +109,7 @@ function criarEntregador(banco, vendas, mapa, taxas) {
         if (f && f.nome !== v.pagamento_previsto) executar('UPDATE vendas SET pagamento_previsto = ? WHERE id = ?', f.nome, id);
       }
       executar('UPDATE entregas_motoboy SET resultado = ?, resultado_em = ?, forma_id = ?, motivo = ? WHERE venda_id = ?', dados.resultado, em, forma, motivo, id);
-      if (dados.resultado === 'entregue' && v.falta === 0) vendas.andarEntrega(id, 'entregue');
+      if (dados.resultado === 'entregue') { if (v.falta === 0) vendas.andarEntrega(id, 'entregue'); vendas.ganchos.entregou?.(v); }
       vendas.anotar(eu, dados.resultado === 'entregue' ? 'entregou pedido' : 'voltou com pedido', `${id}${motivo && ': ' + motivo}`);
       return {};
     });
