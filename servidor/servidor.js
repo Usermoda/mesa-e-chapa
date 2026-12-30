@@ -642,8 +642,10 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     ['GET', '/api/copiar-cardapio/:t/foto/:n', 3, async ({ p, res, eu }) => { const f = await copiador.foto(String(p[0]), p[1], eu); res.writeHead(200, { 'Content-Type': f.tipo, 'Cache-Control': 'no-store' }); res.end(f.imagem); }],
 
     // Estoque
+    ['GET', '/api/relatorio/estoque', 3, ({ busca }) => estoque.relatorio(busca.get('de') || '', busca.get('ate') || '')],
     ['GET', '/api/estoque', 3, () => estoque.listar()],
     ['POST', '/api/estoque/:n', 3, ({ p, corpo, eu }) => estoque.lancar(p[0], corpo, eu)],
+    ['POST', '/api/estoque/:n/custo', 3, ({ p, corpo, eu }) => estoque.mudarCusto(p[0], corpo, eu)],
 
     // Só o Admin: usuários, aplicativos, cópia de segurança, sistema
     ['POST', '/api/usuarios', 4, async ({ corpo, eu }) => {
