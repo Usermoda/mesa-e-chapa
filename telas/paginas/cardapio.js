@@ -14,7 +14,7 @@
 //   [{ opcoes: [], obs: '' }, { opcoes: [5], obs: '' }]
 // Unidades iguais ficam na mesma linha do pedido; diferentes, em linhas separadas.
 // =====================================================================
-import { html, useLayoutEffect, useState, useEffect, useRef, useGuardado, temTeclado, useApp, useDados, reais, semAcento, Quantidade, Janela, Campo } from '/base.js';
+import { html, useLayoutEffect, useState, useEffect, useRef, useGuardado, temTeclado, useApp, useDados, reais, semAcento, Quantidade, Faixa, Janela, Campo } from '/base.js';
 import { Icone } from '/icones.js';
 import { Foto } from '/comida.js';
 
@@ -79,8 +79,8 @@ function situacao(produto, config) {
 
 const ESTILO = html`<style>
   .cardapio { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: .7rem; }
-  .cardapio-abas { flex: none; display: flex; gap: .5rem; overflow-x: auto; padding: 2px 2px .3rem; scrollbar-width: none; }
-  .cardapio-abas .escolha { flex: none; display: flex; align-items: center; gap: .5rem; padding: .4rem 1.1rem; min-height: 2.75rem; border-radius: 99px; }
+  .cardapio-abas { padding: 2px; }
+  .cardapio-abas .escolha { display: flex; align-items: center; gap: .5rem; padding: .4rem 1.1rem; min-height: 2.75rem; border-radius: 99px; }
   .cardapio-lista { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; grid-template-columns: repeat(auto-fill, minmax(9.2rem, 1fr)); grid-auto-rows: max-content; gap: .75rem; align-content: start; padding: 2px 2px 1rem; }
   .cardapio-lista h3 { grid-column: 1 / -1; font-size: 1.05rem; margin: .35rem 0 -.2rem; } .cardapio-lista h3:first-child { margin-top: 0; }
   .cardapio-item { position: relative; font: inherit; color: inherit; text-align: left; cursor: pointer; padding: 0; background: #FFF; border: 1.5px solid var(--fio); border-radius: 14px; overflow: hidden; box-shadow: var(--sombra); display: flex; flex-direction: column; touch-action: manipulation; }
@@ -134,8 +134,8 @@ export function EscolherItens({ cardapio, carrinho }) {
 
   return html`<div class="cardapio">${ESTILO}
     <div class="campo procurar" style="flex:none"><${Icone} nome="busca" /><input ref=${campo} type="search" onKeyDown=${entrar} aria-label="Procurar no cardápio" placeholder="Procurar no cardápio" autocomplete="off" value=${busca} onInput=${(e) => mudarBusca(e.target.value)} /></div>
-    <div class="cardapio-abas" role="group" aria-label="Categorias">
-      ${abas.map((c, i) => html`<button key=${c.id} type="button" class="escolha" data-tecla=${i < 10 ? `Alt+${i}` : undefined} aria-pressed=${!procura && c.id === (atual?.id ?? null)} onClick=${(e) => { escolher(c.id); mudarBusca(''); lista.current.scrollTop = 0; e.currentTarget.scrollIntoView({ inline: 'center', block: 'nearest' }); }}>${c.nome}</button>`)}</div>
+    <${Faixa} nome="Categorias" classe="cardapio-abas">
+      ${abas.map((c, i) => html`<button key=${c.id} type="button" class="escolha" data-tecla=${i < 10 ? `Alt+${i}` : undefined} aria-pressed=${!procura && c.id === (atual?.id ?? null)} onClick=${(e) => { escolher(c.id); mudarBusca(''); lista.current.scrollTop = 0; e.currentTarget.scrollIntoView({ inline: 'center', block: 'nearest' }); }}>${c.nome}</button>`)}<//>
     <div class=${'cardapio-lista' + (cardapio.produtos.some((p) => p.foto) ? '' : ' sem-fotos')} ref=${lista}>${!produtos.length && html`<p class="suave" style="grid-column:1/-1">Nada encontrado com “${busca.trim()}”.</p>`}
       ${grupos.flatMap((g) => [g.nome && html`<h3 key=${'c-' + g.nome}>${g.nome}</h3>`, ...g.produtos.map((p) => {
         const s = situacao(p, config), qtd = carrinho.qtdDe(p.id);

@@ -131,6 +131,30 @@ export const SimNao = ({ nome, ajuda, valor, mudar }) => html`<div class="linha 
 // Quantidade com − e +
 export const Quantidade = ({ valor, mudar, nome = 'item', max = 999, teclas }) => html`<div class="linha" style="gap:.35rem">${valor > 0 && html`<button type="button" class="botao claro redondo" data-tecla=${teclas ? '-' : undefined} aria-label=${'Tirar um ' + nome} onClick=${() => mudar(valor - 1)}>−</button><span class="forte" style="min-width:1.9rem;text-align:center;font-size:1.2rem" aria-live="polite">${valor}</span>`}<button type="button" class="botao redondo" data-tecla=${teclas ? '+' : undefined} aria-label=${'Colocar mais um ' + nome} disabled=${valor >= max} onClick=${() => mudar(valor + 1)}>+</button></div>`;
 
+// ---------- Faixa de botões que rola para os lados (categorias) ----------
+// Quando os botões não cabem, aparece uma seta em cada ponta, e a roda do mouse também rola. No celular é só arrastar com o dedo.
+// <${Faixa} nome="Categorias" classe="cardapio-abas">...botões...<//>
+export function Faixa({ nome, classe = '', children }) {
+  const fora = useRef(), faixa = useRef(), [setas, mudar] = useState({ sobra: false, antes: false, depois: false });
+  // Vê se os botões cabem e se ainda há algum escondido de cada lado
+  const medir = useCallback(() => {
+    const f = faixa.current; if (!f) return;
+    const sobra = f.scrollWidth > fora.current.clientWidth + 1, novo = { sobra, antes: sobra && f.scrollLeft > 1, depois: sobra && f.scrollLeft + f.clientWidth < f.scrollWidth - 1 };
+    mudar((x) => (x.sobra === novo.sobra && x.antes === novo.antes && x.depois === novo.depois ? x : novo));
+  }, []);
+  useLayoutEffect(medir); // os botões podem ter mudado
+  useEffect(() => { const o = new ResizeObserver(medir); o.observe(fora.current); o.observe(faixa.current); return () => o.disconnect(); }, []);
+  const andar = (lado) => faixa.current.scrollBy({ left: lado * faixa.current.clientWidth * .7, behavior: 'smooth' });
+  // A roda do mouse só vai para cima e para baixo: aqui ela vira esquerda e direita
+  const roda = (e) => {
+    if (e.ctrlKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY) || !(e.deltaY > 0 ? setas.depois : setas.antes)) return;
+    e.preventDefault(); faixa.current.scrollLeft += e.deltaY * (e.deltaMode ? 30 : 1);
+  };
+  // tabindex -1: pelo teclado, as setas do teclado e o Alt com o número já chegam em todos os botões
+  const seta = (lado, texto, pode) => setas.sobra && html`<button type="button" class="faixa-seta" tabindex="-1" aria-label=${texto} title=${texto} disabled=${!pode} onClick=${() => andar(lado)}><${Icone} nome="avancar" t="1.2" /></button>`;
+  return html`<div class="faixa" ref=${fora}>${seta(-1, 'Ver as anteriores', setas.antes)}<div class=${'faixa-meio ' + classe} role="group" aria-label=${nome} ref=${faixa} onScroll=${medir} onWheel=${roda}>${children}</div>${seta(1, 'Ver mais', setas.depois)}</div>`;
+}
+
 // ---------- Janela por cima da tela ----------
 // ${aberta && html`<${Janela} titulo="Receber" fechar=${() => abrir(false)} pe=${html`<botão principal>`}>...<//>`}
 // "pe" é a parte de baixo, sempre à vista. O meio rola quando não cabe.
