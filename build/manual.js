@@ -48,6 +48,7 @@ const FOTOS = {
   'motoboy-rota': { papel: 'motoboy', dados: 'rota', preparar: async (p) => { await p.getByRole('checkbox').first().click(); await comeca(p, 'Sair com').click(); await botao(p, 'Peguei tudo, sair').click(); await p.waitForTimeout(500); }, marcas: (p) => [p.getByRole('link', { name: /Google Maps/ }).first(), botao(p, 'Cheguei'), botao(p, 'Não deu')] },
   cardapio: { preparar: (p) => ir(p, 'ajustes/cardapio'), marcas: (p) => [botao(p, 'Produtos'), botao(p, 'Novo produto'), p.getByRole('button', { name: /^Mudar/ }).first()] },
   estoque: { preparar: (p) => ir(p, 'estoque'), marcas: (p) => ['Chegou', 'Perdi', 'Contei'].map((t) => p.locator('.est-botoes button').filter({ hasText: t }).first()) },
+  custo: { preparar: async (p) => { await ir(p, 'estoque'); await p.locator('.est-botoes button').filter({ hasText: 'Chegou' }).first().click(); await p.getByLabel('Quantos chegaram?').fill('24'); await p.getByLabel('Quanto custou?').fill('72,00'); }, marcas: (p) => [p.getByLabel('Quanto custou?'), botao(p, 'Por tudo')] },
   relatorios: { preparar: (p) => ir(p, 'relatorios'), marcas: (p) => [botao(p, 'Escolher datas'), p.getByText('Total vendido').first(), botao(p, 'Baixar planilha')] },
   filial: { dados: 'lojas', preparar: (p) => ir(p, 'ajustes/lojas'), marcas: (p) => [comeca(p, 'É a matriz'), botao(p, 'Nova filial'), botao(p, 'Gerar outro código')] },
   lojas: { dados: 'lojas', preparar: (p) => ir(p, 'lojas'), marcas: (p) => [botao(p, 'Hoje'), p.getByText(/^Todas as lojas/).first(), botao(p, 'Ver Praia')] },

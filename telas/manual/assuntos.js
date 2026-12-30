@@ -418,7 +418,7 @@ export const ASSUNTOS = [
   {
     id: 'estoque', grupo: 'Para quem cuida', nome: 'Controlar o estoque', icone: 'estoque', papel: 'gestor', tela: 'estoque',
     resumo: 'Você escolhe quais produtos controlar. Funciona bem para bebidas e doces prontos.',
-    busca: 'mercadoria chegou perda contagem acabando',
+    busca: 'mercadoria chegou perda contagem acabando custo compra lucro margem',
     partes: [{
       titulo: 'Quando a quantidade muda', foto: 'estoque',
       passos: [
@@ -427,6 +427,14 @@ export const ASSUNTOS = [
         'Contou e deu diferente? Toque em **Contei** e digite quantos existem de verdade.',
       ],
       dica: 'Cada venda diminui a quantidade sozinha. Se a venda for cancelada, o produto volta.',
+    }, {
+      titulo: 'Quanto a mercadoria custou', foto: 'custo',
+      passos: [
+        'Em **Chegou**, diga quantos vieram e quanto custou.',
+        'Escolha se o valor é **Por tudo** ou de **Cada um**.',
+        'A lista mostra quanto custa cada um, por quanto você vende e quanto sobra. Para corrigir, toque no custo.',
+      ],
+      dica: 'Quando o preço da compra muda, o programa faz a média sozinho. Lanche também pode ter custo: em Ajustes, no Cardápio, toque em **Mudar**.',
     }],
   },
   {

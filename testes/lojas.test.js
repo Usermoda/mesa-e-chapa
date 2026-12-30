@@ -76,6 +76,9 @@ test('cardápio da matriz: chega, atualiza, trava aqui e volta a ser da loja', a
   const nomes = (await f.api('GET', '/ajustes')).produtos.map((p) => p.nome); assert.equal(new Set(nomes).size, nomes.length, 'nada repetido'); assert.ok(nomes.includes('Doce da Praia'));
   assert.equal((await f.api('GET', '/cardapio')).opcoes.find((o) => o.nome === 'Molho da casa').produto_id, antes.id);
 
+  // O custo é de cada loja: a filial pode pôr o dela num produto da matriz, e o da matriz não vai para lá
+  await m.api('POST', `/estoque/${daMatriz.id}/custo`, { custo: 1111 }); await f.api('POST', '/matriz/agora'); assert.equal((await achar(f, 'X-Burger')).custo, null);
+  await f.api('POST', `/estoque/${aqui.id}/custo`, { custo: 2222 }); await f.api('POST', '/matriz/agora'); assert.equal((await achar(f, 'X-Burger')).custo, 2222);
   // Na filial: estoque e "tem hoje" mudam; nome, preço, foto e apagar, não
   const rota = `/cadastro/produtos/${aqui.id}`;
   await f.api('POST', rota, { disponivel: false, controla_estoque: true, estoque_minimo: 5, nome: 'X-Burger' });

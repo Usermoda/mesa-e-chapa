@@ -644,6 +644,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     // Estoque
     ['GET', '/api/estoque', 3, () => estoque.listar()],
     ['POST', '/api/estoque/:n', 3, ({ p, corpo, eu }) => estoque.lancar(p[0], corpo, eu)],
+    ['POST', '/api/estoque/:n/custo', 3, ({ p, corpo, eu }) => estoque.mudarCusto(p[0], corpo, eu)],
 
     // Só o Admin: usuários, aplicativos, cópia de segurança, sistema
     ['POST', '/api/usuarios', 4, async ({ corpo, eu }) => {
