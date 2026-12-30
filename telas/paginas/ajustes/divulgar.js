@@ -1,5 +1,5 @@
-// AJUSTES > CARDÁPIO ONLINE > DIVULGAR: o cartaz com o código, para imprimir, e a mensagem com o link, para o WhatsApp
-import { html, useState, useEffect, render, api, recado, sobreCor, Acao, Campo, Janela } from '/base.js';
+// AJUSTES > CARDÁPIO ONLINE > DIVULGAR: o cartaz com o código, para imprimir, a mensagem com o link, para o WhatsApp, e o cardápio em PDF
+import { html, useState, useEffect, render, api, recado, hoje, sobreCor, Acao, Campo, Janela } from '/base.js';
 import { Icone } from '/icones.js';
 
 const CHAMADA = 'Peça pelo celular'; // o que aparece quando a pessoa não escreveu nada
@@ -54,3 +54,17 @@ export function Divulgar({ a, dados, copiar }) {
     <p class="suave">No WhatsApp, escolha para quem mandar. Também dá para colar a mensagem no Instagram.</p>
     ${aberto && html`<${JanelaCartaz} nome=${nome} cor=${a.cfg.cor} chamada=${chamada.trim() || CHAMADA} dados=${dados} fechar=${() => abrir(false)} />`}</div>`;
 }
+
+// ---------- Cardápio em PDF ----------
+// O servidor monta na hora com o que está disponível. Não depende do endereço dos clientes.
+async function baixarPdf(nome) {
+  const r = await fetch('/api/cardapio-online/pdf').catch(() => { throw new Error('Sem conexão com o computador principal.'); });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).erro || 'Não consegui fazer o PDF. Tente de novo.');
+  const link = document.createElement('a'); link.href = URL.createObjectURL(await r.blob()); link.download = `Cardapio ${nome.replace(/[\\/:*?"<>|]/g, ' ').trim()} ${hoje().split('-').reverse().join('-')}.pdf`;
+  document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(link.href), 60_000); recado('Cardápio em PDF pronto');
+}
+export const CardapioPdf = ({ nome }) => html`<div class="cartao coluna"><h3>Cardápio em PDF</h3>
+  <p>Um arquivo com o que está disponível agora: nome, foto, descrição e preço. O que está em falta ou escondido não entra.</p>
+  ${window.TelasAndroid ? html`<p class="suave">O aplicativo do celular não baixa arquivos. Abra esta tela no computador ou no navegador.</p>`
+    : html`<${Acao} classe="largo" fazer=${() => baixarPdf(nome)}><${Icone} nome="baixar" t="1.1" />Baixar o cardápio em PDF<//>`}
+  <p class="suave">No WhatsApp, anexe como documento. Se mudar um preço ou faltar um produto, baixe de novo.</p></div>`;

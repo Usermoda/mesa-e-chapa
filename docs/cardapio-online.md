@@ -28,6 +28,14 @@ Com o endereço ligado, **Ajustes > Cardápio online > Divulgar o cardápio** te
 
 O mesmo código também abre o restaurante no [aplicativo do cliente](aplicativo-cliente.md), que ainda não está nas lojas.
 
+## Cardápio em PDF
+Em **Ajustes > Cardápio online > Cardápio em PDF**, o botão baixa um arquivo para mandar no WhatsApp. Funciona mesmo com o cardápio online desligado.
+
+- Entra o mesmo que o cliente vê na página: produto em falta, sem estoque ou escondido fica de fora. As opções que custam a mais aparecem como **Adicionais**.
+- A folha tem o formato da tela do celular, para ler sem dar zoom. A data fica no alto.
+- O arquivo é uma foto do momento: mudou o preço, baixe de novo.
+- Só o programa instalado no computador faz o PDF. O celular da equipe pede para ele, pelo navegador. O aplicativo Android não baixa arquivos.
+
 ## Os dois endereços
 | Endereço | Para que serve |
 |---|---|
@@ -98,6 +106,7 @@ Dois pedidos esperando por celular e por telefone, 8 por hora em cada celular, 2
 |---|---|
 | `servidor/publico.js` | A porta dos clientes e a lista do que ela pode entregar |
 | `servidor/pedidos-online.js` | Pedido, limites, acompanhamento, cupom e dados pessoais |
+| `servidor/cardapio-pdf.js`, `electron/pdf.js` | O cardápio em PDF: a folha e o arquivo |
 | `servidor/horarios.js` | Aberto ou fechado, e quando abre |
 | `telas/publico/` | As páginas do cliente |
 | `telas/paginas/ajustes/online.js` | A tela de ajustes |

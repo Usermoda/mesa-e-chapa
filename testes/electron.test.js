@@ -65,6 +65,15 @@ test('abre, protege a janela, responde e avisa quando a impressora não existe',
   assert.equal(papel.status, 'erro');
   assert.match(papel.erro, /Não achei a impressora "Não Existe"/);
 
+  // Cardápio em PDF: tem o que está disponível, sem o que falta, no formato do celular, e a foto vira JPEG
+  const { produtos } = await api('GET', '/cardapio'), doNome = (n) => produtos.find((x) => x.nome === n).id;
+  await api('POST', `/cadastro/produtos/${doNome('Pudim')}`, { disponivel: false });
+  const foto = 'data:image/webp;base64,' + await pagina.evaluate(() => { const c = document.createElement('canvas'); c.width = c.height = 600; const d = c.getContext('2d'); for (let i = 0; i < 600; i += 3) { d.fillStyle = `hsl(${i},80%,50%)`; d.fillRect(i, 0, 3, 600); } return c.toDataURL('image/webp').split(',')[1]; });
+  await api('POST', `/produtos/${doNome('X-Burger')}/foto`, { imagem: foto });
+  const baixou = await fetch(url + '/api/cardapio-online/pdf', { headers: { cookie } }), pdf = Buffer.from(await baixou.arrayBuffer()), cru = pdf.toString('latin1');
+  assert.equal(baixou.headers.get('content-type'), 'application/pdf'); assert.match(cru, /^%PDF/); assert.match(cru, /\/MediaBox \[0 0 30[56][.\d]* 54[45]/); assert.match(cru, /DCTDecode/);
+  if (process.env.CAPTURAS) fs.writeFileSync(path.join(process.env.CAPTURAS, 'cardapio.pdf'), pdf);
+
   // Rodando sem instalar, a atualização explica em vez de falhar
   assert.match((await api('GET', '/atualizacao')).texto, /programa instalado/);
 

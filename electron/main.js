@@ -13,6 +13,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { criarServidor } = require('../servidor/servidor');
 const { criarImpressora, listarImpressoras } = require('./impressora');
+const { fazerPdf } = require('./pdf');
 const { liberarFirewall } = require('./firewall');
 const { criarAtualizacao } = require('./atualizar');
 const { lerTerminal, gravarTerminal, abrirTerminal } = require('./terminal');
@@ -78,6 +79,7 @@ async function ligarServidor() {
     cofre: { guardar: (texto) => safeStorage.encryptString(texto).toString('base64'), abrir: (guardado) => safeStorage.decryptString(Buffer.from(guardado, 'base64')) },
     impressoras: () => listarImpressoras(janela),
     escolherPasta,
+    pdf: fazerPdf,
     liberarFirewall,
     atualizacao: () => atualizacao.estado(),
     procurarAtualizacao: () => atualizacao.procurar(),
