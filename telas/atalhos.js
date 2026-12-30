@@ -33,7 +33,7 @@ function nomeDaTecla(e) {
 
 // Vai para o botão mais perto naquela direção
 function andar(direcao, janela) {
-  const onde = janela || document.querySelector('.palco') || document.getElementById('app'), todos = visiveis(onde, 'button, a[href], input, select');
+  const onde = janela || document.querySelector('.palco') || document.getElementById('app'), todos = visiveis(onde, 'button:not([tabindex="-1"]), a[href], input, select');
   const aqui = document.activeElement;
   if (!todos.includes(aqui)) { const primeiro = visiveis(onde, '.cardapio-item, .caixa-cartao, .garcom-mesa, .clientes-cartao')[0] || todos[0]; primeiro?.focus(); return !!primeiro; }
   const a = aqui.getBoundingClientRect(), deitado = direcao === 'ArrowLeft' || direcao === 'ArrowRight';
