@@ -82,7 +82,7 @@ function criarVendas(banco, impressao, fiscal, estoque, fidelidade, taxas, seque
   // Se o celular repetir o mesmo envio (Wi-Fi caiu), devolve o que já foi gravado
   const repetido = (dados) => um('SELECT venda_id FROM envios WHERE chave = ?', validarChave(dados.chave))?.venda_id;
 
-  // Balcão: a comanda sai quando a pessoa manda para a cozinha ou, se ninguém mandou, no pagamento.
+  // Balcão: a comanda sai quando a pessoa manda para a cozinha ou, se ninguém mandou, no primeiro pagamento (mesmo que seja só uma parte).
   // Cada pedido fica marcado, então ela nunca sai duas vezes.
   function comandaDoBalcao(id) {
     for (const e of todos('SELECT id FROM envios WHERE venda_id = ? AND na_cozinha = 0 ORDER BY id', id)) {
@@ -173,6 +173,7 @@ function criarVendas(banco, impressao, fiscal, estoque, fidelidade, taxas, seque
       const valor = Math.min(recebido, v.falta);
       executar('INSERT INTO pagamentos (chave, venda_id, caixa_id, forma_id, valor, troco, funcionario_id, em) VALUES (?,?,?,?,?,?,?,?)',
         dados.chave, id, caixa.id, forma.id, valor, recebido - valor, eu.id, agora());
+      if (v.tipo === 'balcao') comandaDoBalcao(id);
       return tentarEncerrar(id, !!dados.ver_nota);
     });
   }
