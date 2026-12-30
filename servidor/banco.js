@@ -332,6 +332,22 @@ const MIGRACOES = [
   // 1 = bebida alcoólica: não aparece no cardápio online, porque pela internet é preciso conferir a idade antes (Decreto 12.880/2026).
   // Começa em 0 em todos: quem marca é o restaurante
   'ALTER TABLE produtos ADD COLUMN alcoolico INTEGER NOT NULL DEFAULT 0',
+  // WhatsApp: ofertas com dia e hora marcados (servidor/whatsapp.js)
+  `
+  CREATE TABLE zap_envios (
+    id INTEGER PRIMARY KEY, nome TEXT NOT NULL, texto TEXT NOT NULL, com_pdf INTEGER NOT NULL DEFAULT 0,
+    hora TEXT NOT NULL, dia TEXT NOT NULL DEFAULT '', -- dia: uma vez só, 2026-12-30. Vazio = repete nos dias de "semana"
+    semana TEXT NOT NULL DEFAULT '', -- 0 = domingo: '1,5' é segunda e sexta
+    situacao TEXT NOT NULL DEFAULT 'ligado' CHECK (situacao IN ('ligado','pausado','terminado','apagado')),
+    aviso TEXT NOT NULL DEFAULT '', rodou_em TEXT NOT NULL DEFAULT '', criado_em TEXT NOT NULL, funcionario_id INTEGER REFERENCES funcionarios(id));
+  CREATE TABLE zap_mensagens (
+    id INTEGER PRIMARY KEY, envio_id INTEGER NOT NULL REFERENCES zap_envios(id), cliente_id INTEGER NOT NULL REFERENCES clientes(id),
+    situacao TEXT NOT NULL DEFAULT 'fila' CHECK (situacao IN ('fila','enviando','enviada','erro','cancelada')),
+    erro TEXT NOT NULL DEFAULT '', criada_em TEXT NOT NULL, enviada_em TEXT NOT NULL DEFAULT '');
+  CREATE INDEX zap_do_cliente ON zap_mensagens (cliente_id, criada_em);
+  CREATE INDEX zap_do_envio ON zap_mensagens (envio_id, criada_em);
+  CREATE INDEX zap_na_fila ON zap_mensagens (id) WHERE situacao IN ('fila','enviando');
+  `,
 ];
 
 // Valores usados enquanto a pessoa não personaliza
@@ -354,6 +370,7 @@ const CONFIG_PADRAO = {
   aceitar_ifood: '0', aceitar_99food: '0', // 1 = aceita sozinho o pedido que chega do aplicativo
   online_icone: '', online_icone_mascara: '', online_icone_de: '', // ícone no celular do cliente (servidor/publico.js); "de" = de qual logo e cor ele foi feito
   online_chamada: '', online_mensagem: '', // divulgação: vazio = o texto padrão da tela
+  zap_ligado: '0', // 1 = a pessoa conectou o WhatsApp (servidor/whatsapp.js)
   // Cópia de segurança fora do computador
   pasta_copia: '',
   estoque_bloquear: '1', // 1 = não deixa vender produto controlado que acabou

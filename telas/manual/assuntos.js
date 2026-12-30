@@ -393,6 +393,27 @@ export const ASSUNTOS = [
     }],
   },
   {
+    id: 'whatsapp', grupo: 'Para quem cuida', nome: 'Ofertas no WhatsApp', icone: 'recado', papel: 'gestor', tela: 'ajustes/whatsapp',
+    partes: [{
+      titulo: 'Conectar o WhatsApp',
+      passos: [
+        'No computador principal, abra **Ajustes** e toque em **WhatsApp**.',
+        'Leia o aviso, marque **Entendi que o número pode ser bloqueado** e toque em **Conectar o WhatsApp**.',
+        'No celular, abra o WhatsApp, toque em **Aparelhos conectados** e em **Conectar um aparelho**. Aponte a câmera para o código.',
+      ],
+      dica: 'Use um número só para as ofertas. Esta não é a ferramenta oficial do WhatsApp, e ele pode bloquear o número sem avisar.',
+    }, {
+      titulo: 'Marcar uma oferta',
+      passos: [
+        'Toque em **Novo envio** e escreva a mensagem.',
+        'Escolha se vai junto o cardápio em PDF. Ele é feito na hora, só com o que está disponível.',
+        'Escolha o dia ou os dias da semana, e o horário.',
+        'Abra **Testar no meu celular** e toque em **Enviar um teste** para ver como chega.',
+      ],
+      dica: 'Só recebe quem autorizou, no máximo uma oferta por dia. Quem responde NÃO sai da lista sozinho.',
+    }],
+  },
+  {
     id: 'fidelidade', grupo: 'Para quem cuida', nome: 'Fidelidade e cupons', icone: 'presente', papel: 'gestor', tela: 'fidelidade',
     resumo: 'Dê um prêmio para quem pede sempre e descontos para trazer clientes de volta.',
     busca: 'campanha desconto prêmio promoção código whatsapp cliente fiel sumiu',

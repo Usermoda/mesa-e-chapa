@@ -14,6 +14,7 @@ const path = require('node:path');
 const { criarServidor } = require('../servidor/servidor');
 const { criarImpressora, listarImpressoras } = require('./impressora');
 const { fazerPdf } = require('./pdf');
+const { criarWhatsApp } = require('./whatsapp');
 const { liberarFirewall } = require('./firewall');
 const { criarAtualizacao } = require('./atualizar');
 const { lerTerminal, gravarTerminal, abrirTerminal } = require('./terminal');
@@ -25,7 +26,7 @@ const PORTA = app.isPackaged ? 8090 : Number(process.env.PORTA || 8090);
 const ENDERECO = `http://localhost:${PORTA}`;
 const ICONE = path.join(__dirname, '..', 'telas', 'icones', '192.png');
 
-let janela = null, bandeja = null, servidor = null, atualizacao = null, terminal = null;
+let janela = null, bandeja = null, servidor = null, atualizacao = null, terminal = null, whatsapp = null;
 let acordado; // número do pedido ao Windows para não dormir
 let saindo = false; // true quando o Windows está desligando ou uma versão nova vai entrar
 
@@ -57,7 +58,7 @@ function ligarTerminal(dados) {
 }
 // Escolhido na primeira configuração. O banco vazio que foi criado aqui fica parado, sem uso
 async function virarTerminal(dados) {
-  try { gravarTerminal(PASTA(), dados); await servidor.fechar(); servidor = null; ligarTerminal(dados); montarBandeja(); } catch (e) { falhouAoAbrir(e); }
+  try { gravarTerminal(PASTA(), dados); await servidor.fechar(); servidor = null; whatsapp?.parar(); ligarTerminal(dados); montarBandeja(); } catch (e) { falhouAoAbrir(e); }
 }
 // Volta para a primeira tela, onde a pessoa escolhe de novo o que este computador é
 async function deixarDeSerTerminal() {
@@ -80,6 +81,7 @@ async function ligarServidor() {
     impressoras: () => listarImpressoras(janela),
     escolherPasta,
     pdf: fazerPdf,
+    whatsapp: whatsapp ??= criarWhatsApp(),
     liberarFirewall,
     atualizacao: () => atualizacao.estado(),
     procurarAtualizacao: () => atualizacao.procurar(),
