@@ -23,6 +23,7 @@ function criarVendas(banco, impressao, fiscal, estoque, fidelidade, taxas, seque
     v.rotulo = sequencia.rotulo(v); // o número do pedido como aparece nas telas e no papel. v.id só serve por dentro
     v.itens = todos('SELECT id, produto_id, nome, preco, qtd, detalhes, cancelado_em, motivo, (SELECT em FROM envios WHERE id = envio_id) AS pedido_em FROM venda_itens WHERE venda_id = ? ORDER BY id', id);
     if (v.tipo === 'entrega') v.destaque = destaque(v.itens.filter((i) => !i.cancelado_em)); // o que não pode ficar para trás
+    if (v.tipo === 'balcao') v.na_cozinha = !um('SELECT 1 FROM envios WHERE venda_id = ? AND na_cozinha = 0', id); // a comanda já saiu
     v.pagamentos = todos(`SELECT p.id, p.valor, p.troco, p.em, f.nome AS forma, f.tipo FROM pagamentos p JOIN formas_pagamento f ON f.id = p.forma_id
       WHERE p.venda_id = ? AND p.estornado_em IS NULL ORDER BY p.id`, id);
     v.juntas = v.mesa ? juntasDe(id) : []; // outras mesas que usam esta mesma conta
@@ -78,6 +79,24 @@ function criarVendas(banco, impressao, fiscal, estoque, fidelidade, taxas, seque
   // Se o celular repetir o mesmo envio (Wi-Fi caiu), devolve o que já foi gravado
   const repetido = (dados) => um('SELECT venda_id FROM envios WHERE chave = ?', validarChave(dados.chave))?.venda_id;
 
+  // Balcão: a comanda sai quando a pessoa manda para a cozinha ou, se ninguém mandou, no pagamento.
+  // Cada pedido fica marcado, então ela nunca sai duas vezes.
+  function comandaDoBalcao(id) {
+    for (const e of todos('SELECT id FROM envios WHERE venda_id = ? AND na_cozinha = 0 ORDER BY id', id)) {
+      executar('UPDATE envios SET na_cozinha = 1 WHERE id = ?', e.id);
+      impressao.pedido(e.id);
+    }
+  }
+  function mandarParaCozinha(id) {
+    return transacao(() => {
+      const v = aberta(id);
+      exigir(v.tipo === 'balcao', 'Este pedido já foi para a cozinha.');
+      exigir(v.itens.some((i) => !i.cancelado_em), 'Este pedido não tem nenhum item.');
+      comandaDoBalcao(id);
+      return ler(id);
+    });
+  }
+
   function pedirNaMesa(mesa, dados, eu) {
     ligado('usa_mesas', 'O atendimento em mesa');
     mesaValida(mesa);
@@ -101,7 +120,8 @@ function criarVendas(banco, impressao, fiscal, estoque, fidelidade, taxas, seque
     exigir(['balcao', 'entrega', 'retirada'].includes(dados.tipo), 'Tipo de venda inválido.');
     ligado(dados.tipo === 'balcao' ? 'usa_balcao' : 'usa_delivery', dados.tipo === 'balcao' ? 'A venda no balcão' : 'O delivery');
     return transacao(() => {
-      const ja = repetido(dados); if (ja) return ler(ja);
+      const ja = repetido(dados), cozinha = dados.tipo === 'balcao' && dados.cozinha === true; // cozinha = manda já, sem esperar o pagamento
+      if (ja) { const v = ler(ja); return cozinha && v.status === 'aberta' ? mandarParaCozinha(ja) : v; }
       let cliente = null, endereco = '', bairro = '', cidade = '', taxa = 0, forma = '';
       if (dados.tipo !== 'balcao') {
         if (!online) { cliente = um('SELECT * FROM clientes WHERE id = ?', inteiro(dados.cliente_id, 'cliente', 1)); exigir(cliente, 'Cliente não encontrado.'); }
@@ -125,7 +145,8 @@ function criarVendas(banco, impressao, fiscal, estoque, fidelidade, taxas, seque
         dados.tipo === 'balcao' ? null : online ? 'novo' : 'cozinha', forma, inteiro(dados.troco_para ?? 0, 'troco'), eu.id, agora(), online ? 'online' : '', online?.nome ?? '', online?.telefone ?? '', sequencia.proximo()).id;
       const envio = incluirItens(id, dados, eu);
       if (dados.cupom) fidelidade.porNaVenda(ler(id), dados.cupom, online);
-      if (dados.tipo !== 'balcao' && !online) { impressao.pedido(envio); if (!dados.ver_nota) impressao.conta(ler(id)); } // balcão só vai para a cozinha depois de pagar
+      if (dados.tipo !== 'balcao' && !online) { impressao.pedido(envio); if (!dados.ver_nota) impressao.conta(ler(id)); }
+      if (cozinha) comandaDoBalcao(id);
       return ler(id);
     });
   }
@@ -164,7 +185,7 @@ function criarVendas(banco, impressao, fiscal, estoque, fidelidade, taxas, seque
     const v = ler(id);
     executar("UPDATE vendas SET status = 'paga', total = ?, desconto = ?, cupom_valor = ?, encerrada_em = ? WHERE id = ?", v.total, v.desconto, v.cupom?.desconto || 0, agora(), id);
     fidelidade.contar(v);
-    if (v.tipo === 'balcao') for (const e of todos('SELECT id FROM envios WHERE venda_id = ?', id)) impressao.pedido(e.id);
+    if (v.tipo === 'balcao') comandaDoBalcao(id);
     fiscal.preparar(id);
     const pronta = ler(id), c = banco.config();
     const emDinheiro = pronta.pagamentos.some((p) => p.tipo === 'dinheiro');
@@ -192,7 +213,7 @@ function criarVendas(banco, impressao, fiscal, estoque, fidelidade, taxas, seque
       const depois = ler(vendaId);
       exigir(depois.pago <= depois.total, 'O cliente já pagou parte desta conta. Não dá para tirar este item.');
       anotar(eu, 'cancelou item', `${i.qtd}x ${i.nome} (conta ${vendaId}): ${motivo}`);
-      if (v.tipo !== 'balcao') impressao.cancelamento(itemId);
+      if (v.tipo !== 'balcao' || v.na_cozinha) impressao.cancelamento(itemId);
       // Mesa sem nenhum item volta a ficar livre
       if (v.tipo === 'mesa' && !depois.itens.some((x) => !x.cancelado_em)) executar("UPDATE vendas SET status = 'cancelada', encerrada_em = ?, motivo_cancelamento = 'Todos os itens cancelados' WHERE id = ?", agora(), vendaId);
       else if (v.pagamentos.length) return tentarEncerrar(vendaId); // o que sobrou já estava pago
@@ -314,7 +335,7 @@ function criarVendas(banco, impressao, fiscal, estoque, fidelidade, taxas, seque
       for (const i of v.itens) if (!i.cancelado_em) estoque.devolver(i.id, eu.id);
       anotar(eu, 'cancelou venda', `${id}: ${motivo}`);
       ganchos.cancelou?.(v);
-      if (v.status === 'aberta' && v.tipo !== 'balcao' && v.entrega_status !== 'novo') for (const i of v.itens.filter((x) => !x.cancelado_em)) impressao.cancelamento(i.id);
+      if (v.status === 'aberta' && (v.tipo !== 'balcao' || v.na_cozinha) && v.entrega_status !== 'novo') for (const i of v.itens.filter((x) => !x.cancelado_em)) impressao.cancelamento(i.id);
       return ler(id);
     });
   }
@@ -441,7 +462,7 @@ function criarVendas(banco, impressao, fiscal, estoque, fidelidade, taxas, seque
     };
   }
 
-  return { ganchos, enderecoTexto, ler, daMesa, mesaValida, pedirNaMesa, novaVenda, pagar, cancelarItem, desconto, clienteECupom, servico, trocarMesa, juntarMesas, separarMesa, cancelar, andarEntrega, receberExterno, canceladoNoCanal,
+  return { ganchos, enderecoTexto, ler, daMesa, mesaValida, pedirNaMesa, novaVenda, mandarParaCozinha, pagar, cancelarItem, desconto, clienteECupom, servico, trocarMesa, juntarMesas, separarMesa, cancelar, andarEntrega, receberExterno, canceladoNoCanal,
     caixaAberto, abrirCaixa, movimentar, fecharCaixa, mesas, abertas, entregas, relatorio, anotar,
     querConta: (mesa) => { const id = daMesa(mesaValida(mesa)); exigir(id, 'Esta mesa não tem conta aberta.'); executar('UPDATE vendas SET quer_conta = 1 WHERE id = ?', id); return ler(id); } };
 }
