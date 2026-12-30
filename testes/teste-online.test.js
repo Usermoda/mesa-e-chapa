@@ -49,5 +49,5 @@ test('liga com senhas sorteadas, guarda os dados e só o cardápio atende sem en
     assert.equal((await pedir(porta + 1, '/loja')).status, 200); nuvem = {};
     // Recomeçar do zero troca as senhas
     await ligar('', '--zerar'); assert.notEqual(senhas().admin, s.admin);
-  } finally { process.kill(processo(), 'SIGTERM'); }
+  } finally { try { process.kill(processo(), 'SIGTERM'); } catch { /* já desligado: o erro que importa é o de cima */ } }
 });
