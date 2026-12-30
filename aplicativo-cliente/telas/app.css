@@ -1,0 +1,10 @@
+/* Só do aplicativo. A faixa de cima, atrás do relógio e da bateria, fica na cor escura do restaurante */
+body { background: var(--cor-escura); padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+.lugar { flex: none; background: var(--cor-escura); color: #FFF; padding: 1.4rem 1rem 1.2rem; display: flex; align-items: center; gap: .9rem; } .lugar img { width: 3.2rem; height: 3.2rem; border-radius: 12px; } .lugar p { opacity: .9; }
+.lugar-lista { display: flex; flex-direction: column; gap: .6rem; }
+.lugar-loja { display: flex; align-items: stretch; padding: 0; overflow: hidden; }
+.lugar-abrir { font: inherit; color: inherit; background: none; border: 0; text-align: left; cursor: pointer; flex: 1; min-width: 0; display: flex; align-items: center; gap: .8rem; padding: .8rem; } .lugar-abrir > .cresce { overflow-wrap: anywhere; }
+.lugar-marca { width: 3rem; height: 3rem; flex: none; border-radius: 12px; display: grid; place-items: center; overflow: hidden; color: #FFF; background: var(--cor); } .lugar-marca img { width: 100%; height: 100%; object-fit: contain; background: #FFF; }
+.lugar-tirar { font: inherit; background: none; border: 0; border-left: 1px solid var(--fio); color: var(--suave); width: 3.2rem; display: grid; place-items: center; cursor: pointer; }
+.cartao.lugar-abrir { flex: none; background: #FFF; border: 1px solid var(--fio); } .cartao.lugar-indicada { border: 2px solid var(--cor); }
+.lugar-sobre { font: inherit; background: none; border: 0; color: var(--suave); text-decoration: underline; min-height: 44px; cursor: pointer; }

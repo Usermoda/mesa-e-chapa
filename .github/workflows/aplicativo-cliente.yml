@@ -1,0 +1,145 @@
+# Monta o aplicativo do cliente (cardápio) para o Android e o iPhone, e abre cada um num aparelho de mentira.
+# Só roda quando muda algo que vai dentro dele. Não envia nada para as lojas: veja docs/aplicativo-cliente.md.
+# Resultado em Actions > (a execução) > Artifacts:
+#   cardapio-android: o .apk para testar no celular e o .aab, que é o arquivo da Play Store
+#   cardapio-fotos-android e cardapio-fotos-iphone: como o aplicativo abriu
+name: Aplicativo do cliente
+
+on:
+  push:
+    branches: [main]
+    paths: ['aplicativo-cliente/**', 'telas/**', '.github/workflows/aplicativo-cliente.yml']
+  pull_request:
+    paths: ['aplicativo-cliente/**', 'telas/**', '.github/workflows/aplicativo-cliente.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cliente-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    defaults: { run: { working-directory: aplicativo-cliente } }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm, cache-dependency-path: aplicativo-cliente/package-lock.json }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - run: npm ci
+      - run: npm run montar
+      - name: O projeto guardado está igual ao que o Capacitor gera?
+        run: git diff --exit-code -- android
+      - name: Montar o APK de teste e o arquivo da loja
+        working-directory: aplicativo-cliente/android
+        run: |
+          ./gradlew --no-daemon assembleDebug bundleRelease
+          mkdir -p ../saida
+          cp app/build/outputs/apk/debug/app-debug.apk ../saida/Cardapio-teste.apk
+          cp app/build/outputs/bundle/release/app-release.aab ../saida/Cardapio-sem-assinatura.aab
+      - name: Assinar com a chave do dono, se ela estiver cadastrada
+        if: github.event_name != 'pull_request' # código ainda não revisado não chega perto da chave
+        working-directory: aplicativo-cliente/android
+        env:
+          CHAVE: ${{ secrets.CARDAPIO_CHAVE_BASE64 }}
+          CARDAPIO_CHAVE_SENHA: ${{ secrets.CARDAPIO_CHAVE_SENHA }}
+          CARDAPIO_CHAVE_ARQUIVO: ${{ runner.temp }}/chave.p12
+        run: |
+          if [ -z "$CHAVE" ] && [ -z "$CARDAPIO_CHAVE_SENHA" ]; then
+            echo "::notice::Sem a chave do dono: o arquivo da loja saiu sem assinatura e a Play Store não aceita."
+            exit 0
+          fi
+          if [ -z "$CHAVE" ] || [ -z "$CARDAPIO_CHAVE_SENHA" ]; then
+            echo "::error::Falta um dos dois segredos: CARDAPIO_CHAVE_BASE64 e CARDAPIO_CHAVE_SENHA."
+            exit 1
+          fi
+          trap 'rm -f "$CARDAPIO_CHAVE_ARQUIVO"' EXIT
+          printf '%s' "$CHAVE" | base64 --decode --ignore-garbage > "$CARDAPIO_CHAVE_ARQUIVO"
+          ./gradlew --no-daemon bundleRelease
+          rm ../saida/Cardapio-sem-assinatura.aab
+          cp app/build/outputs/bundle/release/app-release.aab ../saida/Cardapio-Play-Store.aab
+      - name: Conferir o nome, a versão e o que ele pede ao celular
+        run: |
+          ferramentas="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$ferramentas/aapt2" dump badging saida/Cardapio-teste.apk | grep -E '^package|SdkVersion|^application-label:|^uses-permission' | tee pedidos.txt
+          # Permissão nova só entra se alguém a colocar aqui de propósito: ela muda as respostas dadas na Play Store
+          if grep '^uses-permission' pedidos.txt | grep -vE "permission\.(INTERNET|CAMERA|ACCESS_COARSE_LOCATION|ACCESS_NETWORK_STATE|VIBRATE)'|DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"; then
+            echo "::error::O aplicativo está pedindo uma permissão que não estava prevista."
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v7
+        with: { name: cardapio-android, path: aplicativo-cliente/saida, if-no-files-found: error }
+      - name: Abrir num Android de mentira
+        env:
+          ANDROID_AVD_HOME: ${{ runner.temp }}/avd # sem isto, um programa cria o aparelho numa pasta e o outro procura em outra
+        run: |
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          imagem='system-images;android-35;google_apis;x86_64'
+          pasta="$ANDROID_HOME/cmdline-tools/latest/bin"
+          (yes || true) | "$pasta/sdkmanager" --install emulator platform-tools "$imagem" > /dev/null
+          echo no | "$pasta/avdmanager" create avd -n teste -k "$imagem" -d pixel_6
+          "$ANDROID_HOME/emulator/emulator" -avd teste -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulador.txt 2>&1 &
+          adb="$ANDROID_HOME/platform-tools/adb"
+          timeout 300 "$adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 emulador.txt; echo "::error::O Android de mentira não ligou."; exit 1; }
+          "$adb" install saida/Cardapio-teste.apk
+          "$adb" shell am start -W -n br.com.mesaechapa.cardapio/.MainActivity
+          sleep 25
+          mkdir -p fotos && "$adb" exec-out screencap -p > fotos/android.png
+          # A primeira leitura liga o leitor de tela da página, e o texto só aparece nas seguintes
+          for vez in 1 2 3 4 5 6; do
+            "$adb" shell uiautomator dump /sdcard/tela.xml > /dev/null 2>&1 || true
+            "$adb" shell cat /sdcard/tela.xml > tela.xml
+            if grep -q 'Ler o código do restaurante' tela.xml; then echo 'A primeira tela apareceu.'; exit 0; fi
+            sleep 5
+          done
+          "$adb" logcat -d | grep -E 'Capacitor|AndroidRuntime' | tail -40
+          echo 'O que está na tela:'; grep -oE '(package|text)="[^"]+"' tela.xml | sort -u
+          echo "::error::O aplicativo não mostrou a primeira tela."; exit 1
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with: { name: cardapio-fotos-android, path: aplicativo-cliente/fotos, if-no-files-found: warn }
+
+  iphone:
+    runs-on: macos-26
+    timeout-minutes: 40
+    defaults: { run: { working-directory: aplicativo-cliente } }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm, cache-dependency-path: aplicativo-cliente/package-lock.json }
+      - run: npm ci
+      - run: npm run montar
+      - name: O projeto guardado está igual ao que o Capacitor gera?
+        run: git diff --exit-code -- ios
+      - name: Montar para o simulador (sem assinatura)
+        working-directory: aplicativo-cliente/ios/App
+        run: |
+          xcodebuild -version
+          versao="$(node -p "require('../../package.json').version")"
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/montado" MARKETING_VERSION="$versao" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" CODE_SIGNING_ALLOWED=NO -quiet build
+      - name: Abrir num iPhone de mentira
+        run: |
+          app="$RUNNER_TEMP/montado/Build/Products/Debug-iphonesimulator/App.app"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' -c 'Print :MinimumOSVersion' -c 'Print :UIDeviceFamily' "$app/Info.plist"
+          aparelho="$(xcrun simctl list devices available -j | node -e "const d = JSON.parse(require('fs').readFileSync(0)).devices; const l = Object.entries(d).filter(([k]) => k.includes('iOS')).flatMap(([, x]) => x).filter((x) => x.name.startsWith('iPhone')); console.log(l.at(-1).udid)")"
+          xcrun simctl boot "$aparelho" && xcrun simctl bootstatus "$aparelho" -b > /dev/null
+          xcrun simctl install "$aparelho" "$app"
+          xcrun simctl launch "$aparelho" br.com.mesaechapa.cardapio
+          sleep 30
+          mkdir -p fotos && xcrun simctl io "$aparelho" screenshot fotos/iphone.png
+          xcrun simctl spawn "$aparelho" launchctl list | grep -q br.com.mesaechapa.cardapio || { echo "::error::O aplicativo fechou sozinho."; exit 1; }
+          swift ios/ler-foto.swift fotos/iphone.png | tee tela.txt
+          grep -q 'código do restaurante' tela.txt || { echo "::error::O aplicativo não mostrou a primeira tela."; exit 1; }
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with: { name: cardapio-fotos-iphone, path: aplicativo-cliente/fotos, if-no-files-found: warn }

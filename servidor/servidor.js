@@ -146,12 +146,21 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
   // Pedido esperando alguém aceitar: o programa do computador mostra o aviso do Windows, se a janela não estiver na frente
   const chegou = (v) => { try { sistema.pedidoNovo?.(`${v.canal || 'Cardápio online'}: pedido ${v.rotulo}, ${reais(v.total)}`); } catch (e) { console.error('Aviso do Windows:', e.message); } };
   const online = criarPedidosOnline(banco, vendas, fidelidade, taxas, chegou, sistema.avisosCelular, temModulo), provaPublica = crypto.randomBytes(16).toString('hex');
-  const publico = criarPublico({ banco, online, avisar: () => avisar('mudou'), prova: provaPublica, ruaNosBairros });
+  const publico = criarPublico({ banco, online, avisar: () => avisar('mudou'), prova: provaPublica, ruaNosBairros, atende, rede: () => lojas.rede() });
   // Usado aqui dentro (/api/rua) e no cardápio online
   function ruaNosBairros({ rua, numero, daqui: soDaqui = false }) {
     const r = mapa.sugerir({ rua: String(rua || '').slice(0, 120), numero: String(numero || '').slice(0, 20), cidade: soDaqui ? principal() : '' }), nosso = acharBairro();
     const opcoes = r.opcoes.map(({ chave, ...o }) => { const cidade = daqui(o.cidade), b = nosso(chave, cidade, true); return { ...o, cidade, id: b?.id || null, taxa: b ? taxas.calcular({ rua: o.rua, numero }, b).taxa : null, por_km: b?.por_km || 0, rotulo: comCidade(b?.nome || o.bairro, cidade) }; });
     return { certo: r.certo, opcoes, semMapa: mapa.situacao().mapas.every((m) => m.antigo) };
+  }
+  // O aplicativo do cliente pergunta a cada loja do mesmo dono: você entrega neste endereço? A que distância fica?
+  // entrega = null quando não dá para saber (sem mapa, ou rua que não está nele)
+  function atende({ rua, numero, cidade }) {
+    const igual = (a, b) => nomeDeBairro(a) === nomeDeBairro(b), { opcoes } = ruaNosBairros({ rua, numero });
+    const nesta = opcoes.filter((o) => !cidade || igual(o.cidade || principal(), String(cidade).slice(0, 80))), entregamos = nesta.filter((o) => o.id), o = entregamos[0] || nesta[0];
+    if (!o) return { entrega: null, km: null };
+    const aqui = taxas.restaurante(), la = aqui && mapa.localizar({ rua: o.rua, numero: String(numero || '').slice(0, 20), bairro: o.bairro, cidade: o.cidade || principal() });
+    return { entrega: entregamos.length > 0, km: la ? taxas.emKm(aqui, la) : null, taxa: entregamos.length ? o.taxa : null, rua: o.rua, bairro_id: entregamos.length === 1 ? o.id : null }; // rua que passa por dois bairros: o cliente escolhe depois
   }
   const integracoes = criarIntegracoes(banco, vendas, avisar, { ...sistema.integracoes, chegou, temModulo });
 
@@ -161,7 +170,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
   const copiador = criarCopiaDeCardapio({ banco, integracoes, buscar: sistema.integracoes?.buscar });
   const segredo = (chave) => { const l = banco.um('SELECT valor FROM config WHERE chave = ?', chave); if (!l?.valor) return ''; try { return cofre.abrir(l.valor); } catch { return ''; } };
   const lojas = criarLojas({ banco, cadastros: CADASTROS, segredo, guardar: (x) => cofre.guardar(x), avisar, versao: sistema.versao,
-    enderecoDaqui: () => { const o = banco.config().endereco_online; return { endereco: o || enderecosCelular()[0] || '', internet: !!o }; } });
+    enderecoDaqui: () => { const o = banco.config().endereco_online; return { endereco: o || enderecosCelular()[0] || '', internet: !!o }; }, ondeEstamos: () => taxas.restaurante() });
   const copia = arquivoBanco === ':memory:' ? null : criarCopia(banco, arquivoBanco, () => segredo('senha_copia'));
   const rotina = () => {
     licenca.rotina();

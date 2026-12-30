@@ -127,6 +127,8 @@ test('porta ocupada: explica e não abre', { skip: semTela }, async (t) => {
   t.after(() => p.kill());
   let saida = '';
   await new Promise((ok, falhou) => {
+    // Sem este limite, um travamento aqui só aparecia como "o arquivo passou do tempo", sem dizer onde
+    setTimeout(() => falhou(new Error(`Não avisou em 15 segundos. Saída: ${saida || 'nada'}`)), 15_000).unref();
     p.stderr.on('data', (d) => { saida += d; if (/Não abriu/.test(saida)) ok(); });
     p.once('exit', () => falhou(new Error('Fechou sem avisar: ' + saida)));
   });

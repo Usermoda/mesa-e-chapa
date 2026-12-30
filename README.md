@@ -29,8 +29,9 @@ npm run manual      # refaz as fotos e o PDF do manual, depois de mudar uma tela
 | `servidor/` | Regras e banco de dados (SQLite). Comece por `vendas.js` |
 | `telas/` | O que aparece na tela, uma página por arquivo em `telas/paginas/` |
 | `electron/` | Programa do Windows: janela, impressora, atualização |
-| `android/` | Aplicativo Android |
+| `android/` | Aplicativo Android da equipe |
+| `aplicativo-cliente/` | Aplicativo do cliente, para Android e iPhone |
 | `testes/` | Testes automáticos |
-| `docs/` | [Como funciona](docs/como-funciona.md), [instalação](docs/instalacao.md), [Android](docs/celular-android.md), [motoboy](docs/motoboy.md), [usar pela internet](docs/internet.md), [testar online de graça](docs/teste-online.md), [cardápio online](docs/cardapio-online.md), [filiais e outros computadores](docs/filiais.md), [pagamento pela internet (estudo)](docs/pagamento-online.md), [publicar versão](docs/publicar-versao.md), [manual e vídeo](docs/manual-e-video.md) |
+| `docs/` | [Como funciona](docs/como-funciona.md), [instalação](docs/instalacao.md), [Android](docs/celular-android.md), [motoboy](docs/motoboy.md), [usar pela internet](docs/internet.md), [testar online de graça](docs/teste-online.md), [cardápio online](docs/cardapio-online.md), [aplicativo do cliente](docs/aplicativo-cliente.md), [filiais e outros computadores](docs/filiais.md), [pagamento pela internet (estudo)](docs/pagamento-online.md), [publicar versão](docs/publicar-versao.md), [manual e vídeo](docs/manual-e-video.md) |
 
 Todos os direitos reservados. O código está visível, mas não é de uso livre.

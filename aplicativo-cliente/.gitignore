@@ -1,0 +1,10 @@
+node_modules/
+www/
+# Chaves nunca entram aqui: elas ficam nos segredos do GitHub
+*.p12
+*.p8
+*.jks
+*.keystore
+*.mobileprovision
+google-services.json
+GoogleService-Info.plist

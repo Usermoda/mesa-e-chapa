@@ -1,0 +1,22 @@
+{
+  "name": "mesa-e-chapa-cardapio",
+  "version": "1.0.0",
+  "description": "Aplicativo do cliente (Android e iPhone): o cardápio online dos restaurantes que usam o Mesa e Chapa",
+  "private": true,
+  "license": "UNLICENSED",
+  "scripts": {
+    "telas": "node montar.js",
+    "montar": "node montar.js && cap sync"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.2.1",
+    "@capacitor/app": "9.0.3",
+    "@capacitor/barcode-scanner": "4.1.0",
+    "@capacitor/core": "9.2.1",
+    "@capacitor/geolocation": "9.0.1",
+    "@capacitor/ios": "9.2.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.1"
+  }
+}

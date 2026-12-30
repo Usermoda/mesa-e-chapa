@@ -67,8 +67,9 @@ async function servir() {
 async function desligar() {
   if (await responde(`http://localhost:${PORTA}`)) {
     if (!fs.existsSync(PROCESSO)) throw new Error(`A porta ${PORTA} está com outra cópia do programa, que não é a do teste. Feche ela primeiro.`);
-    process.kill(Number(fs.readFileSync(PROCESSO, 'utf8')), 'SIGTERM');
-    for (let i = 0; i < 50 && await responde(`http://localhost:${PORTA}`); i++) await esperar(200);
+    const antigo = Number(fs.readFileSync(PROCESSO, 'utf8')), vivo = () => { try { process.kill(antigo, 0); return true; } catch { return false; } };
+    process.kill(antigo, 'SIGTERM');
+    for (let i = 0; i < 50 && vivo(); i++) await esperar(200); // até sair de vez: enquanto fecha, ele ainda segura as portas e o próximo não liga
   }
   fs.rmSync(PROCESSO, { force: true });
 }

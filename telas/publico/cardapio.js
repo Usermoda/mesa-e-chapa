@@ -5,6 +5,7 @@ import { html, useState, useRef, useEffect, reais, semAcento, Quantidade, Faixa 
 import { Icone } from '/icones.js';
 import { Foto } from '/comida.js';
 import { pedir, usePagina, opcoesDe, Topo, Empresa } from '/publico/base.js';
+import { noApp, trocar, nomeDaLoja } from '/publico/lugar.js';
 
 export function Cardapio({ conta }) {
   const { loja, ir, pedidos, mudarPedidos } = usePagina();
@@ -21,12 +22,13 @@ export function Cardapio({ conta }) {
   const irPara = (id) => { mudarAtual(id); const alvo = meio.current.querySelector(`[data-parte="${id}"]`); meio.current.scrollTo({ top: alvo.offsetTop - meio.current.offsetTop - 8, behavior: 'smooth' }); };
   // Ao rolar, marca a categoria que está aparecendo
   const rolou = () => { const m = meio.current, topo = m.scrollTop + m.offsetTop + 40; const vendo = [...m.querySelectorAll('[data-parte]')].filter((x) => x.offsetTop <= topo).at(-1); if (vendo) mudarAtual(Number(vendo.dataset.parte)); };
-  const prazo = loja.prazo && `${loja.prazo} min`;
+  const qual = nomeDaLoja(loja), prazo = loja.prazo && `${loja.prazo} min`;
 
   return html`<div class="tela">
     <header class="loja-capa"><div class="linha entre">${loja.logo && html`<img class="loja-logo" src=${loja.logo} alt="" />`}<h1 class="cresce">${loja.nome}</h1>
+        ${noApp && html`<button type="button" class="loja-eu" aria-label=${loja.rede ? 'Trocar de loja' : 'Trocar de restaurante'} onClick=${trocar}><${Icone} nome="lojas" /></button>`}
         <button type="button" class="loja-eu" aria-label="Meus pedidos e meus dados" onClick=${() => ir('meus')}><${Icone} nome="pessoa" /></button></div>
-      <div class="loja-info"><span><${Icone} nome="relogio" t="1.1" />${loja.aberto ? (loja.fecha === '00:00' ? 'Aberto até meia-noite' : `Aberto até ${loja.fecha}`) : loja.pausado ? 'Pausado por enquanto' : 'Fechado agora'}</span>${loja.aberto && prazo && html`<span><${Icone} nome="moto" t="1.1" />${prazo}</span>`}</div></header>
+      <div class="loja-info"><span><${Icone} nome="relogio" t="1.1" />${loja.aberto ? (loja.fecha === '00:00' ? 'Aberto até meia-noite' : `Aberto até ${loja.fecha}`) : loja.pausado ? 'Pausado por enquanto' : 'Fechado agora'}</span>${loja.aberto && prazo && html`<span><${Icone} nome="moto" t="1.1" />${prazo}</span>`}${qual && html`<span><${Icone} nome="lugar" t="1.1" />${qual}</span>`}</div></header>
     <div class="loja-barra"><div class="campo procurar"><${Icone} nome="busca" /><input type="search" aria-label="Procurar no cardápio" placeholder="Procurar no cardápio" autocomplete="off" value=${busca} onInput=${(e) => mudarBusca(e.target.value)} /></div>
       ${partes.length > 1 && html`<${Faixa} nome="Partes do cardápio" classe="loja-partes">${partes.map((c) => html`<button key=${c.id} type="button" class="escolha" aria-pressed=${c.id === escolhida} onClick=${() => irPara(c.id)}>${c.nome}</button>`)}<//>`}</div>
     <div class="tela-meio coluna" ref=${meio} onScroll=${rolou}>

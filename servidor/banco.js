@@ -366,7 +366,7 @@ const CONFIG_PADRAO = {
   // Cadastro da loja. Rua, número e bairro são os de "origem", aí de cima
   loja_telefone: '', loja_cep: '', loja_complemento: '', loja_cidade: '', loja_uf: '',
   // Matriz e filiais (servidor/lojas.js). nome_loja diferencia uma loja da outra: "Centro". As que começam com matriz_ são da filial
-  tipo_loja: 'unica', nome_loja: '', loja_id: '', matriz_endereco: '', matriz_chave: '', matriz_nome: '', matriz_cardapio: '', matriz_precos: '0',
+  tipo_loja: 'unica', nome_loja: '', loja_id: '', matriz_endereco: '', matriz_chave: '', matriz_nome: '', matriz_cardapio: '', matriz_precos: '0', rede: '',
   taxa_km: '', // faixas da entrega por quilometragem (servidor/taxa.js). Vazio = ninguém usa
 };
 
