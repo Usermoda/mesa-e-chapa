@@ -4,7 +4,7 @@
 import { html, useState, useEffect, reais, recado, Acao, Confirmar, Espera } from '/base.js';
 import { Icone } from '/icones.js';
 import { useAvisos, Avisos, desligarAvisos } from '/publico/avisos.js';
-import { pedir, apagarTudo, usePagina, Topo, Linha, WhatsApp } from '/publico/base.js';
+import { pedir, apagarTudo, usePagina, Topo, Linha, WhatsApp, Empresa } from '/publico/base.js';
 import { noApp } from '/publico/lugar.js';
 
 const FRASES = { novo: 'Esperando o restaurante aceitar', cozinha: 'Sua comida está sendo feita', rua: 'Seu pedido está a caminho', entregue: 'Pedido entregue. Bom apetite!', cancelado: 'Este pedido foi cancelado' };
@@ -63,12 +63,16 @@ export function MeusPedidos() {
 export function Privacidade() {
   const { loja } = usePagina();
   return html`<div class="tela"><${Topo} titulo="Privacidade" volta="meus" /><div class="tela-meio coluna" style="gap:.9rem">
-    <p><b>${loja.nome}</b> é o responsável pelos seus dados neste cardápio.</p>
+    <h2>Quem cuida dos seus dados</h2><p><b>${loja.nome}</b> é o responsável pelos seus dados neste cardápio.</p><${Empresa} semLink />
     <h2>O que guardamos</h2><p>Nome, celular, endereço e os pedidos que você fez. Servem para preparar, entregar e falar com você sobre o pedido.${loja.cupons ? ' Também contamos os seus pedidos para dar prêmios e descontos.' : ''}</p>
     <h2>Ofertas</h2><p>Só mandamos ofertas pelo WhatsApp se você marcou que quer receber. Para parar, é só responder NÃO ou pedir ao restaurante.</p>
-    <h2>Onde ficam</h2><p>No computador do restaurante e, se você quiser, neste celular. ${noApp || location.protocol === 'https:' ? 'Entre os dois, os dados passam protegidos pela rede da empresa Cloudflare.' : 'Agora você está no Wi-Fi do restaurante: os dados vão direto para o computador dele, sem passar pela internet e sem a proteção extra (o cadeado) do endereço da internet.'} O entregador vê o necessário para chegar até você.</p>
+    <h2>Onde ficam</h2><p>No computador do restaurante e, se você quiser, neste celular. ${noApp || location.protocol === 'https:' ? 'Entre os dois, os dados passam protegidos pela rede da empresa Cloudflare.' : 'Agora você está no Wi-Fi do restaurante: os dados vão direto para o computador dele, sem passar pela internet e sem a proteção extra (o cadeado) do endereço da internet.'}</p>
+    <h2>Quem mais recebe</h2><p>O entregador vê o necessário para chegar até você, e o aplicativo de mapa dele recebe só o endereço. Se o restaurante falar com você pelo WhatsApp, ele também recebe a mensagem. Não vendemos os seus dados.</p>
+    <h2>Por quanto tempo</h2><p>O seu cadastro fica enquanto você for cliente ou até pedir para apagar. Se o seu primeiro pedido não for aceito, apagamos nome, telefone e endereço depois de 7 dias.</p>
     ${!noApp && html`<h2>Avisos do pedido</h2><p>Só se você tocar em Quero receber avisos. Eles passam pelo serviço do seu navegador (Google, Apple, Mozilla ou Microsoft), fechados: só o seu celular lê o texto. Dizem o número do pedido e se ele saiu, sem o seu nome nem o endereço. Quando o pedido acaba, apagamos o endereço que usamos para avisar.</p>`}
     <h2>Neste celular</h2><p>Guardamos um código${noApp ? '' : ' (cookie)'} que só serve para reconhecer os seus pedidos. Ele vale por até 1 ano. Não há propaganda nem rastreio de outros sites.</p>
-    <h2>Seus direitos</h2><p>Você pode ver, corrigir ou apagar seus dados. Em <a href="#meus">Meus pedidos</a> há o botão para apagar. Para o resto, fale com o restaurante. Os valores das vendas continuam guardados, sem o seu nome, porque a lei exige.</p></div>
+    <h2>Seus direitos</h2><p>De graça, você pode:</p>
+    <ul style="margin:0;padding-left:1.3rem;display:grid;gap:.35rem"><li>saber se temos dados seus e receber uma cópia, também para levar a outro serviço;</li><li>corrigir o que estiver errado;</li><li>apagar os dados ou pedir para parar de usar, se não concordar;</li><li>saber com quem eles foram divididos;</li><li>deixar de receber ofertas a qualquer momento.</li></ul>
+    <p>Em <a href="#meus">Meus pedidos</a> há o botão para apagar. Para o resto, fale com o restaurante. Os valores das vendas continuam guardados, sem o seu nome, porque a lei exige. Se ele não resolver, você pode reclamar à ANPD, em gov.br/anpd.</p></div>
     <div class="tela-pe"><${WhatsApp} /></div></div>`;
 }

@@ -8,6 +8,8 @@ A página do cliente fica **separada** do sistema do restaurante, em outra porta
 
 ## Ligar
 1. Em **Ajustes > Cardápio online**, preencha o horário, os prazos e o WhatsApp. Marque **Cardápio online ligado** e salve.
+   - Em **Ajustes > Cadastro da loja**, preencha CNPJ, razão social, endereço e telefone. Eles aparecem no fim do cardápio e em Privacidade (Decreto 7.962/2013). Se a razão social terminar com o CPF do dono, o CPF não aparece.
+   - Vende bebida alcoólica? Abra cada produto em **Ajustes > Cardápio** e marque **É bebida alcoólica?**. Ele sai do cardápio online e continua no caixa, nas mesas e no delivery. O programa ainda não confere a idade de quem compra pela internet, como pede o Decreto 12.880/2026. Nenhum produto vem marcado: quem marca é o restaurante.
 2. Confira os bairros e as taxas em **Ajustes > Bairros e taxas**. Só dá para pedir nos bairros cadastrados.
 3. Em **Ajustes > Cardápio**, escreva a descrição dos produtos. Dá para esconder um produto só do cardápio online.
 4. Crie o endereço dos clientes, como mostra a próxima parte.

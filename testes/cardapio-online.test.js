@@ -278,3 +278,18 @@ test('cupom e fidelidade: desconto certo, uma vez por cliente, sem contar quem j
   await eu('POST', '/esquecer', {}); assert.deepEqual(await m.admin('GET', '/clientes?q='), []); // apaga também a fidelidade da pessoa
   await m.s.fechar();
 });
+
+test('quem vende aparece na página (sem o CPF do MEI) e bebida alcoólica sai do cardápio online', async () => {
+  const m = await montar({ ajustes: { cnpj: '11.222.333/0001-81', razao_social: 'PESSOA INVENTADA 111.444.777-35', loja_telefone: '51900000001', loja_cidade: 'Porto Alegre', loja_uf: 'RS', loja_cep: '90000000', origem_bairro: 'Centro' } }), eu = m.celular();
+  const { empresa } = await eu('GET', '/loja');
+  assert.deepEqual(empresa, { razao_social: 'PESSOA INVENTADA', cnpj: '11.222.333/0001-81', telefone: '51900000001', endereco: 'Rua do Centro, 10, Centro, Porto Alegre - RS, CEP 90000-000' });
+  await m.admin('POST', '/ajustes', { razao_social: 'PESSOA INVENTADA 11144477735' }); assert.equal((await eu('GET', '/loja')).empresa.razao_social, 'PESSOA INVENTADA');
+  await m.admin('POST', '/ajustes', { razao_social: 'Lancheria 2000 Ltda' }); assert.equal((await eu('GET', '/loja')).empresa.razao_social, 'Lancheria 2000 Ltda');
+  // Ninguém começa marcado; marcado some da página, e quem já estava com ele na sacola não consegue pedir
+  const x = m.prod('X-Burger'), noCaixa = async () => (await m.vendedor('GET', '/cardapio')).produtos.some((p) => p.id === x.id);
+  assert.ok((await m.admin('GET', '/ajustes')).produtos.every((p) => p.alcoolico === 0));
+  await m.admin('POST', '/cadastro/produtos/' + x.id, { alcoolico: true });
+  assert.equal((await eu('GET', '/loja')).produtos.some((p) => p.id === x.id), false); await eu('POST', '/pedidos', m.pedido(), 409); assert.equal(await noCaixa(), true);
+  await m.admin('POST', '/cadastro/produtos/' + x.id, { alcoolico: false }); assert.equal((await eu('GET', '/loja')).produtos.some((p) => p.id === x.id), true);
+  await m.s.fechar();
+});

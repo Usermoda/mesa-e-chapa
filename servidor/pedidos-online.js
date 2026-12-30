@@ -57,15 +57,21 @@ function criarPedidosOnline(banco, vendas, fidelidade, taxas, chegou = () => {},
   }
 
   // Produto que o cliente pode ver e pedir agora. O que está em falta some da página.
-  const VISIVEL = `FROM produtos p JOIN categorias c ON c.id = p.categoria_id AND c.ativo = 1 WHERE p.ativo = 1 AND p.online = 1 AND p.disponivel = 1
+  const VISIVEL = `FROM produtos p JOIN categorias c ON c.id = p.categoria_id AND c.ativo = 1 WHERE p.ativo = 1 AND p.online = 1 AND p.alcoolico = 0 AND p.disponivel = 1
     AND (p.controla_estoque = 0 OR p.estoque > 0 OR (SELECT valor FROM config WHERE chave = 'estoque_bloquear') = '0')`;
   const visivel = (id) => um(`SELECT p.id, p.nome ${VISIVEL} AND p.id = ?`, id);
+
+  // Quem está vendendo. O Decreto 7.962/2013 pede nome, CNPJ, endereço e contato em lugar de destaque.
+  // A razão social antiga de MEI termina com o CPF da pessoa: ele não vai para a página
+  const empresa = (c) => ({ razao_social: c.razao_social.replace(/[\s-]*\d{3}\.?\d{3}\.?\d{3}-?\d{2}\s*$/, ''), cnpj: c.cnpj, telefone: c.loja_telefone,
+    endereco: [[c.origem_rua, c.origem_numero].filter(Boolean).join(', '), c.loja_complemento, c.origem_bairro, [c.loja_cidade, c.loja_uf].filter(Boolean).join(' - '), c.loja_cep && `CEP ${Formatos.mascara('cep', c.loja_cep)}`].filter(Boolean).join(', ') });
 
   // ---------- Tudo o que a página do cliente mostra ----------
   function loja() {
     const c = banco.config(), e = estado(c);
     return {
       nome: c.nome_restaurante, cor: c.cor, whatsapp: c.online_whatsapp, logo: c.logo ? '/api/logo?v=' + hashToken(c.logo).slice(0, 12) : '',
+      empresa: empresa(c),
       avisos: avisos.chavePublica(), // com ela o celular do cliente cria o endereço dos avisos
       aberto: e.aberto, pausado: e.ligado && e.no_horario && e.pausado, fecha: e.fecha, abre: e.ligado && !e.no_horario ? e.abre : '', horarios: resumo(lerSemana(c.online_horarios)),
       prazo: c.online_prazo, prazo_buscar: c.online_prazo_buscar, cupons: fidelidade.ligada(), buscar: c.online_buscar === '1', minimo: Number(c.online_minimo),

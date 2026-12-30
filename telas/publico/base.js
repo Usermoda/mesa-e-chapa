@@ -68,5 +68,12 @@ export function useTaxaKm(loja, endereco) {
 // ---------- Partes que se repetem ----------
 export const Topo = ({ titulo, volta }) => { const { ir } = usePagina(); return html`<header class="tela-topo loja-topo"><button type="button" class="botao claro redondo" aria-label="Voltar" onClick=${() => ir(volta)}><${Icone} nome="voltar" /></button><h1 class="cresce">${titulo}</h1></header>`; };
 export const WhatsApp = ({ classe = 'claro largo', children }) => { const { loja } = usePagina(); return loja?.whatsapp ? html`<a class=${'botao ' + classe} href=${'https://wa.me/55' + loja.whatsapp} target="_blank" rel="noopener"><${Icone} nome="telefone" t="1.15" />${children || 'Falar com o restaurante'}</a>` : null; };
+// Quem está vendendo (a lei pede nome, CNPJ, endereço e contato em venda pela internet). semLink: já está na página Privacidade
+export function Empresa({ semLink }) {
+  const { loja } = usePagina(), e = loja.empresa || {};
+  return html`<footer class=${'suave empresa ' + (semLink ? '' : 'no-fim')} style="overflow-wrap:anywhere"><p><b>${e.razao_social || loja.nome}</b></p>
+    ${e.cnpj && html`<p>CNPJ ${e.cnpj}</p>`}${e.endereco && html`<p>${e.endereco}</p>`}${e.telefone && html`<p>Telefone <a href=${'tel:+55' + e.telefone}>${Formatos.mascara('telefone', e.telefone)}</a></p>`}
+    ${!semLink && html`<p><a href="#privacidade">Privacidade e seus dados</a></p>`}</footer>`;
+}
 export const Linha = ({ nome, valor, classe = '' }) => html`<div class=${'loja-linha ' + classe}><span>${nome}</span><span class="valor">${typeof valor === 'number' ? reais(valor) : valor}</span></div>`;
 export const Horarios = ({ lista }) => html`<div class="cartao coluna" style="gap:.4rem"><h2>Horário de atendimento</h2>${lista.map((h) => html`<${Linha} key=${h.dias} nome=${h.dias} valor=${h.horas} classe=${h.horas === 'Fechado' ? 'suave' : ''} />`)}</div>`;

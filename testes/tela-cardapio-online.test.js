@@ -6,8 +6,9 @@ const { SENHAS } = require('./apoio');
 const { CIDADE } = require('./ibge-falso');
 
 for (const [largura, altura] of [[320, 568], [390, 760], [1280, 720]]) test(`cliente faz um pedido inteiro e acompanha até a entrega (${largura}x${altura})`, async (t) => {
-  const a = await iniciar(t, { largura, altura }), { p } = a;
+  const a = await iniciar(t, { largura, altura, ajustes: { cnpj: '11.222.333/0001-81', razao_social: 'Lancheria Exemplo Ltda', origem_rua: 'Rua do Centro', origem_numero: '10', loja_cidade: 'Porto Alegre', loja_uf: 'RS', loja_telefone: '51900000001' } }), { p } = a;
   await a.semSobra(); await a.foto('cardapio');
+  await p.getByRole('link', { name: 'Privacidade e seus dados' }).scrollIntoViewIfNeeded(); await a.ver('CNPJ 11.222.333/0001-81'); await a.ver('Rua do Centro'); await a.semSobra(); await a.foto('rodape');
   // Procura sem acento
   await a.campo('Procurar no cardápio').fill('a la minuta'); await p.waitForFunction(() => document.querySelectorAll('.loja-produto').length === 1); await a.campo('Procurar no cardápio').fill('');
   // Produto com opção e recado
@@ -43,7 +44,7 @@ for (const [largura, altura] of [[320, 568], [390, 760], [1280, 720]]) test(`cli
   await a.admin('POST', `/vendas/${v.id}/pagar`, { chave: 'teste-pagar-online', forma_id: (await a.admin('GET', '/cardapio')).formas[0].id, recebido: v.falta }); await a.admin('POST', `/entregas/${v.id}`, { para: 'entregue' });
   await a.botao('Apagar meus dados').click(); await a.botao('Apagar').click(); await a.ver('Nenhum pedido feito neste celular ainda.');
   assert.equal(await p.evaluate(() => localStorage.length + sessionStorage.length <= 2 && !JSON.stringify(localStorage).includes('Inventad')), true);
-  await p.goto(a.loja + '/#privacidade'); await a.ver('Onde ficam'); await a.ver('Agora você está no Wi-Fi do restaurante'); assert.equal(await p.getByText('Cloudflare').count(), 0); await a.semSobra();
+  await p.goto(a.loja + '/#privacidade'); await a.ver('Onde ficam'); await a.ver('Agora você está no Wi-Fi do restaurante'); await a.ver('CNPJ 11.222.333/0001-81'); await a.foto('privacidade'); assert.equal(await p.getByText('Cloudflare').count(), 0); await a.semSobra();
   assert.deepEqual(a.erros, []);
 });
 
