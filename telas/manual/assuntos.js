@@ -383,6 +383,13 @@ export const ASSUNTOS = [
         'Toque em **Abrir no WhatsApp** e escolha para quem mandar.',
       ],
       dica: 'Esta parte só aparece depois que o endereço dos clientes está ligado.',
+    }, {
+      titulo: 'Mandar o cardápio em PDF',
+      passos: [
+        'Em **Cardápio em PDF**, toque em **Baixar o cardápio em PDF**. Entra só o que está disponível agora.',
+        'No WhatsApp, anexe o arquivo como documento.',
+      ],
+      dica: 'Mudou um preço ou acabou um produto? Baixe de novo antes de mandar.',
     }],
   },
   {

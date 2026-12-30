@@ -30,6 +30,7 @@ const { criarMapa, nomeDeBairro } = require('./mapa');
 const { criarTaxas, conferirFaixas } = require('./taxa');
 const { criarEntregador } = require('./rotas-entrega');
 const { criarPedidosOnline, codigoReserva } = require('./pedidos-online');
+const { montarCardapio } = require('./cardapio-pdf');
 const { criarPublico } = require('./publico');
 const { conferirSemana, lerSemana, resumo } = require('./horarios');
 const { criarLicenca } = require('./licenca');
@@ -717,6 +718,15 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     }],
     ['POST', '/api/cardapio-online/pausar', 2, ({ corpo, eu }) => { online.pausar(!!corpo.pausar); vendas.anotar(eu, corpo.pausar ? 'pausou o cardápio online' : 'voltou a receber pedidos online'); return { ok: true }; }],
     ['POST', '/api/cardapio-online/imprimir', 3, ({ corpo }) => { const e = banco.config().online_endereco; exigir(e, 'Ligue o endereço primeiro.'); impressao.cartaz(e, texto(corpo.chamada, 'Chamada do cartaz', 60, false)); return { ok: true }; }],
+    // O cardápio de agora em PDF, para mandar no WhatsApp. Funciona mesmo com o cardápio online desligado
+    ['GET', '/api/cardapio-online/pdf', 2, async ({ res }) => {
+      exigir(sistema.pdf, 'O PDF só é feito com o programa instalado no computador.');
+      const c = banco.config(), loja = online.loja(); exigir(loja.produtos.length, 'Nenhum produto disponível agora. Confira em Ajustes, Cardápio.');
+      const fotos = Object.fromEntries(loja.produtos.filter((p) => p.foto).map((p) => [p.id, banco.um('SELECT tipo, imagem FROM produto_fotos WHERE produto_id = ?', p.id)]));
+      const letra = fs.readFileSync(path.join(TELAS, 'lib', 'figtree.woff2')), quando = agora().slice(0, 10).split('-').reverse().join('/');
+      const arquivoPdf = await sistema.pdf(montarCardapio({ loja, logo: c.logo, fotos, letra, endereco: online.estado(c).ligado ? c.online_endereco : '', quando }));
+      res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': arquivoPdf.length, 'Cache-Control': 'no-store', 'Content-Disposition': 'attachment; filename="cardapio.pdf"' }); res.end(arquivoPdf);
+    }],
     ['GET', '/api/cardapio-online/reserva', 3, () => { const c = banco.config(); return { codigo: codigoReserva({ nome: c.nome_restaurante, cor: c.cor, whatsapp: c.online_whatsapp, horarios: resumo(lerSemana(c.online_horarios)) }) }; }],
     ['POST', '/api/cardapio-online/endereco', 4, async ({ corpo, eu }) => {
       const endereco = Acesso.enderecoOnline(corpo.endereco), veio = await provaDe(endereco);

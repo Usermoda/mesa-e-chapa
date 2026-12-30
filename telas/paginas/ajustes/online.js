@@ -3,7 +3,7 @@ import { html, useState, useDados, api, recado, centavos, paraCampo, Acao, Campo
 import { Icone } from '/icones.js';
 import { AvisoNesteAparelho } from '/pedido-novo.js';
 import { Parte, Salvar, Liga, apiSemPressa } from '/paginas/ajustes/comum.js';
-import { Divulgar } from '/paginas/ajustes/divulgar.js';
+import { Divulgar, CardapioPdf } from '/paginas/ajustes/divulgar.js';
 
 const ESTILO = `
 .on-fio { width: 100%; border: 0; border-top: 1px solid var(--fio); margin: .3rem 0; }
@@ -33,6 +33,7 @@ export function CardapioOnline({ a }) {
         <${AvisoNesteAparelho} /></div>
       <${Endereco} a=${a} dados=${dados} recarregar=${recarregar} />
       <${Divulgar} a=${a} dados=${dados} copiar=${copiar} />
+      <${CardapioPdf} nome=${a.cfg.nome_restaurante} />
       <${Horario} a=${a} />
       <div class="cartao coluna"><h3>O que o cliente vê</h3>
         <div class="aj-dois"><${Campo} nome="Entrega em (minutos)" placeholder="40 a 60" maxlength="12" ...${texto('online_prazo')} /><${Campo} nome="Para buscar em (minutos)" placeholder="20 a 30" maxlength="12" ...${texto('online_prazo_buscar')} /></div>
