@@ -73,6 +73,20 @@ test('relatórios: números, planilha protegida, fechamento e cancelamento', () 
   await botao(p, 'Ontem').click(); await p.getByText('Nenhuma venda paga neste período.').waitFor(); await botao(p, 'Escolher datas').click(); await p.getByLabel('Do dia').fill('2026-02-02'); await p.getByLabel('Até o dia').fill('2026-02-01'); await p.getByText('O primeiro dia precisa ser antes').waitFor();
 }));
 
+test('relatório do estoque: compras, sobra, perdas, sem custo e planilha', () => usar({}, async (a, p) => {
+  const { produtos, formas } = await a.admin('GET', '/cardapio'), id = (n) => produtos.find((x) => x.nome === n).id, lata = id('Refrigerante lata');
+  await a.admin('POST', `/estoque/${lata}`, { chave: 'rel-entrada-1', tipo: 'entrada', qtd: 24, custo: 7200 }); await a.admin('POST', `/estoque/${lata}`, { chave: 'rel-perda-01', tipo: 'perda', qtd: 2, motivo: 'Caiu' }); await a.admin('POST', `/estoque/${id('X-Burger')}/custo`, { custo: 3000 });
+  const v = await a.admin('POST', '/vendas', { chave: 'rel-venda-01', tipo: 'balcao', itens: [{ produto_id: lata, qtd: 4 }, { produto_id: id('X-Burger'), qtd: 1 }] }); await a.admin('POST', `/vendas/${v.id}/pagar`, { chave: 'rel-pagar-01', forma_id: formas[0].id, recebido: v.falta });
+  await ir(p, 'relatorios'); await p.locator('.tela-topo').getByRole('button', { name: 'Estoque', exact: true }).click();
+  const cartao = (nome) => p.locator('.rel-numeros .cartao', { hasText: nome }), parte = (nome) => p.locator('section', { hasText: nome });
+  await cartao('Sobrou nas vendas').getByText('R$ 14,00').waitFor(); // latas: 28,00 - 12,00. X-Burger: 28,00 - 30,00
+  await cartao('Vendeu').getByText('Fora R$ 28,00 sem custo').waitFor(); await cartao('Compras').getByText('R$ 72,00').waitFor(); await cartao('Perdas e faltas').getByText('R$ 6,00').waitFor(); await cartao('Valor do estoque agora').getByText('R$ 87,00').waitFor(); // 29 latas
+  await parte('Quanto sobrou por produto').getByText('4 por R$ 28,00, custou R$ 12,00').waitFor(); await parte('Quanto sobrou por produto').getByText('-R$ 2,00').waitFor(); await parte('Vendidos sem custo').getByText('Pudim').waitFor(); await foto(p, 'relatorio-estoque-1280');
+  const espera = p.waitForEvent('download'); await botao(p, 'Baixar planilha').click(); const baixado = await espera, csv = fs.readFileSync(await baixado.path(), 'utf8');
+  assert.match(baixado.suggestedFilename(), /^estoque-/); assert.ok(csv.includes('Sobrou;14,00')); assert.ok(csv.includes('Refrigerante lata;4;28,00;12,00;16,00;0;0,00')); assert.ok(csv.includes('X-Burger;1;28,00;30,00;-2,00;0;0,00'));
+  await botao(p, 'Ontem').click(); await p.getByText('Nada perdido neste período.').waitFor(); await botao(p, 'Vendas').click(); await p.getByText('Nenhuma venda paga neste período.').waitFor();
+}));
+
 test('estoque e relatórios cabem em todas as telas, com muita coisa e letra enorme', () => usar({}, async (a, p) => {
   // Movimento inventado: vários produtos com estoque e 30 vendas pagas
   const { produtos, formas } = await a.admin('GET', '/cardapio');
@@ -87,6 +101,7 @@ test('estoque e relatórios cabem em todas as telas, com muita coisa e letra eno
       await ir(p, 'estoque'); await p.locator('.est-linha').first().waitFor(); await semRolagem(p, `estoque ${nome}`); await foto(p, `estoque-${nome}`);
       assert.ok(await botao(p, 'Controlar outro').isVisible());
       await ir(p, 'relatorios'); await p.locator('.rel-barra').first().waitFor(); await semRolagem(p, `relatórios ${nome}`); await foto(p, `relatorios-${nome}`);
+      await p.locator('.tela-topo').getByRole('button', { name: 'Estoque', exact: true }).click(); await p.getByText('Quanto sobrou por produto').waitFor(); await semRolagem(p, `relatório do estoque ${nome}`); await foto(p, `relatorio-estoque-${nome}`); await botao(p, 'Vendas').last().click();
     }
   }
 }));

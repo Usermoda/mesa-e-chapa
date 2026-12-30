@@ -77,6 +77,30 @@ function criarEstoque(banco) {
     movimentos: todos(`SELECT m.id, m.tipo, m.qtd, m.saldo, m.motivo, m.em, m.custo, p.nome AS produto, f.nome AS quem FROM estoque_movimentos m
       JOIN produtos p ON p.id = m.produto_id LEFT JOIN funcionarios f ON f.id = m.funcionario_id ORDER BY m.id DESC LIMIT 100`),
   });
-  return { baixar, devolver, lancar, mudarCusto, listar };
+  // Relatório financeiro do período. Venda conta no dia em que foi paga; compra e perda, no dia do lançamento.
+  // O desconto da conta é dividido entre os itens, conforme o valor de cada um (menos o cupom que só tira a taxa de entrega).
+  // Item vendido sem custo conhecido fica separado: somar como se custasse zero mostraria um lucro que não existe.
+  function relatorio(de, ate) {
+    exigir(/^\d{4}-\d\d-\d\d$/.test(de) && /^\d{4}-\d\d-\d\d$/.test(ate) && de <= ate, 'Escolha as datas.');
+    const p = [`${de} 00:00:00`, `${ate} 23:59:59`];
+    const produtos = todos(`WITH itens AS (
+        SELECT i.nome, i.qtd, i.custo, i.qtd * i.preco AS bruto, SUM(i.qtd * i.preco) OVER (PARTITION BY v.id) AS conta,
+          v.desconto + CASE WHEN json_extract(v.cupom_regra, '$.premio') = 'entrega' THEN 0 ELSE v.cupom_valor END AS desconto
+        FROM venda_itens i JOIN vendas v ON v.id = i.venda_id WHERE v.status = 'paga' AND v.encerrada_em BETWEEN ? AND ? AND i.cancelado_em IS NULL),
+      liquidos AS (SELECT nome, qtd, custo, bruto - CASE WHEN conta > 0 THEN 1.0 * bruto * MIN(desconto, conta) / conta ELSE 0 END AS valor FROM itens)
+      SELECT nome, SUM(CASE WHEN custo IS NOT NULL THEN qtd ELSE 0 END) AS qtd, SUM(CASE WHEN custo IS NULL THEN qtd ELSE 0 END) AS qtd_sem,
+        CAST(ROUND(SUM(CASE WHEN custo IS NOT NULL THEN valor ELSE 0 END)) AS INTEGER) AS vendido, CAST(ROUND(SUM(CASE WHEN custo IS NULL THEN valor ELSE 0 END)) AS INTEGER) AS sem_custo,
+        CAST(ROUND(SUM(COALESCE(qtd * custo, 0))) AS INTEGER) AS custo FROM liquidos GROUP BY nome`, ...p)
+      .map((x) => ({ ...x, sobra: x.vendido - x.custo })).sort((a, b) => b.sobra - a.sobra || b.sem_custo - a.sem_custo);
+    // valor = null quando nenhum lançamento daquele produto tem custo. "sem" = quantos lançamentos ficaram sem
+    const somar = (onde) => todos(`SELECT p.nome, SUM(ABS(m.qtd)) AS qtd, SUM(m.custo) AS valor, SUM(m.custo IS NULL) AS sem FROM estoque_movimentos m JOIN produtos p ON p.id = m.produto_id
+      WHERE m.em BETWEEN ? AND ? AND ${onde} GROUP BY p.id ORDER BY valor DESC, p.nome COLLATE NOCASE`, ...p);
+    const compras = somar("m.tipo = 'entrada'"), perdas = somar("(m.tipo = 'perda' OR (m.tipo = 'contagem' AND m.qtd < 0))"); // contou menos do que devia: faltou
+    const soma = (lista, k) => lista.reduce((s, x) => s + (x[k] || 0), 0);
+    const agora = um('SELECT CAST(COALESCE(SUM(ROUND(MAX(estoque, 0) * custo)), 0) AS INTEGER) AS valor, COALESCE(SUM(custo IS NULL), 0) AS sem FROM produtos WHERE ativo = 1 AND controla_estoque = 1');
+    return { produtos, compras, perdas, total: { vendido: soma(produtos, 'vendido'), custo: soma(produtos, 'custo'), sobra: soma(produtos, 'sobra'), sem_custo: soma(produtos, 'sem_custo'),
+      compras: soma(compras, 'valor'), compras_sem_valor: soma(compras, 'sem'), perdas: soma(perdas, 'valor'), perdas_sem_custo: soma(perdas, 'sem'), estoque: agora.valor, estoque_sem_custo: agora.sem } };
+  }
+  return { baixar, devolver, lancar, mudarCusto, listar, relatorio };
 }
 module.exports = { criarEstoque };

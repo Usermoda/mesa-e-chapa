@@ -440,7 +440,7 @@ export const ASSUNTOS = [
   {
     id: 'relatorios', grupo: 'Para quem cuida', nome: 'Ver quanto vendeu', icone: 'grafico', papel: 'gestor', tela: 'relatorios',
     resumo: 'Quanto vendeu, o que mais saiu e como os clientes pagaram.',
-    busca: 'relatório vendas total planilha excel cancelar venda fechamento',
+    busca: 'relatório financeiro estoque custo sobra lucro compras perdas vendas total planilha excel cancelar venda fechamento',
     partes: [{
       titulo: 'Escolher o período', foto: 'relatorios',
       passos: [
@@ -448,6 +448,14 @@ export const ASSUNTOS = [
         'Veja o total e os produtos mais vendidos.',
         'Para abrir no Excel, toque em **Baixar planilha**.',
       ],
+    }, {
+      titulo: 'Quanto sobrou depois do custo', foto: 'relatorio-estoque',
+      passos: [
+        'No alto da tela de relatórios, toque em **Estoque**.',
+        'Veja quanto sobrou nas vendas, já sem o custo dos produtos.',
+        'Confira também quanto gastou em compras e quanto perdeu.',
+      ],
+      dica: 'Produto sem custo fica fora da conta e aparece em **Vendidos sem custo**. Luz, gás, taxas e salários não são descontados.',
     }],
   },
   {
