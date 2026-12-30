@@ -5,6 +5,7 @@ import { html, useState, useEffect, reais, recado, Acao, Confirmar, Espera } fro
 import { Icone } from '/icones.js';
 import { useAvisos, Avisos, desligarAvisos } from '/publico/avisos.js';
 import { pedir, apagarTudo, usePagina, Topo, Linha, WhatsApp } from '/publico/base.js';
+import { noApp } from '/publico/lugar.js';
 
 const FRASES = { novo: 'Esperando o restaurante aceitar', cozinha: 'Sua comida está sendo feita', rua: 'Seu pedido está a caminho', entregue: 'Pedido entregue. Bom apetite!', cancelado: 'Este pedido foi cancelado' };
 
@@ -65,9 +66,9 @@ export function Privacidade() {
     <p><b>${loja.nome}</b> é o responsável pelos seus dados neste cardápio.</p>
     <h2>O que guardamos</h2><p>Nome, celular, endereço e os pedidos que você fez. Servem para preparar, entregar e falar com você sobre o pedido.${loja.cupons ? ' Também contamos os seus pedidos para dar prêmios e descontos.' : ''}</p>
     <h2>Ofertas</h2><p>Só mandamos ofertas pelo WhatsApp se você marcou que quer receber. Para parar, é só responder NÃO ou pedir ao restaurante.</p>
-    <h2>Onde ficam</h2><p>No computador do restaurante e, se você quiser, neste celular. ${location.protocol === 'https:' ? 'Entre os dois, os dados passam protegidos pela rede da empresa Cloudflare.' : 'Agora você está no Wi-Fi do restaurante: os dados vão direto para o computador dele, sem passar pela internet e sem a proteção extra (o cadeado) do endereço da internet.'} O entregador vê o necessário para chegar até você.</p>
-    <h2>Avisos do pedido</h2><p>Só se você tocar em Quero receber avisos. Eles passam pelo serviço do seu navegador (Google, Apple, Mozilla ou Microsoft), fechados: só o seu celular lê o texto. Dizem o número do pedido e se ele saiu, sem o seu nome nem o endereço. Quando o pedido acaba, apagamos o endereço que usamos para avisar.</p>
-    <h2>Neste celular</h2><p>Guardamos um código (cookie) que só serve para reconhecer os seus pedidos. Ele vale por até 1 ano. Não há propaganda nem rastreio de outros sites.</p>
+    <h2>Onde ficam</h2><p>No computador do restaurante e, se você quiser, neste celular. ${noApp || location.protocol === 'https:' ? 'Entre os dois, os dados passam protegidos pela rede da empresa Cloudflare.' : 'Agora você está no Wi-Fi do restaurante: os dados vão direto para o computador dele, sem passar pela internet e sem a proteção extra (o cadeado) do endereço da internet.'} O entregador vê o necessário para chegar até você.</p>
+    ${!noApp && html`<h2>Avisos do pedido</h2><p>Só se você tocar em Quero receber avisos. Eles passam pelo serviço do seu navegador (Google, Apple, Mozilla ou Microsoft), fechados: só o seu celular lê o texto. Dizem o número do pedido e se ele saiu, sem o seu nome nem o endereço. Quando o pedido acaba, apagamos o endereço que usamos para avisar.</p>`}
+    <h2>Neste celular</h2><p>Guardamos um código${noApp ? '' : ' (cookie)'} que só serve para reconhecer os seus pedidos. Ele vale por até 1 ano. Não há propaganda nem rastreio de outros sites.</p>
     <h2>Seus direitos</h2><p>Você pode ver, corrigir ou apagar seus dados. Em <a href="#meus">Meus pedidos</a> há o botão para apagar. Para o resto, fale com o restaurante. Os valores das vendas continuam guardados, sem o seu nome, porque a lei exige.</p></div>
     <div class="tela-pe"><${WhatsApp} /></div></div>`;
 }

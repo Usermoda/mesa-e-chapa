@@ -26,6 +26,8 @@ Com o endereço ligado, **Ajustes > Cardápio online > Divulgar o cardápio** te
 - **Na impressora do caixa:** o mesmo código em papel pequeno, para o balcão e as embalagens.
 - **Mensagem para o WhatsApp:** um texto pronto, que você pode mudar. O link entra sozinho no fim. Dá para copiar ou abrir direto no WhatsApp.
 
+O mesmo código também abre o restaurante no [aplicativo do cliente](aplicativo-cliente.md), que ainda não está nas lojas.
+
 ## Os dois endereços
 | Endereço | Para que serve |
 |---|---|

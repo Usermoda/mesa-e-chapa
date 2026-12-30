@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mesmo desenho de build/icone.svg, menor para caber no círculo que o Android recorta. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.135" android:scaleY="0.135" android:translateX="19.44" android:translateY="17.82">
+        <path android:fillColor="#FFC45C" android:pathData="M116 206C116 128 178 80 256 80s140 48 140 126c0 10-8 18-18 18H134c-10 0-18-8-18-18z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M115 244h282a19 19 0 0 1 0 38H115a19 19 0 0 1 0-38z" />
+        <path android:fillColor="#FFC45C" android:pathData="M124 302h264v6c0 24-18 40-42 40H166c-24 0-42-16-42-40z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M78 368h356c12 0 20 8 20 20s-8 20-20 20h-28v30c0 10-8 18-20 18s-20-8-20-18v-30H146v30c0 10-8 18-20 18s-20-8-20-18v-30H78c-12 0-20-8-20-20s8-20 20-20z" />
+    </group>
+</vector>
