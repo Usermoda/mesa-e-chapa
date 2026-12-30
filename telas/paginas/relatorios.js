@@ -1,15 +1,18 @@
 // =====================================================================
-// RELATÓRIOS: quanto vendeu, o que mais saiu e como o caixa fechou
+// RELATÓRIOS: quanto vendeu, o que mais saiu e como o caixa fechou. A aba Estoque está em relatorio-estoque.js
 // =====================================================================
 import { html, useState, useDados, useApp, api, recado, reais, dataHora, hoje, Campo, Confirmar, Janela, Espera } from '/base.js';
 import { Icone } from '/icones.js';
+import { RelatorioEstoque, planilhaEstoque } from '/paginas/relatorio-estoque.js';
 
 // Tela grande: três colunas que ocupam a altura toda, e cada lista rola por dentro.
 // Telas menores: os cartões ficam um embaixo do outro e só o meio rola.
 const ESTILO = `
-.rel-periodo { display: flex; gap: .5rem; overflow-x: auto; padding: 2px; scrollbar-width: none; } .rel-periodo .escolha { flex: none; }
+.rel-periodo { min-width: 0; display: flex; gap: .5rem; overflow-x: auto; padding: 2px; scrollbar-width: none; } .rel-periodo .escolha { flex: none; }
 .rel-numeros { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(46%, 7.6rem), 1fr)); gap: .7rem; flex: none; } .rel-numeros > div { padding: .7rem .9rem; } .rel-numeros .valor { font-size: 1.35rem; font-weight: 750; line-height: 1.15; letter-spacing: -.02em; } .rel-numeros .total { font-size: 2rem; } .rel-numeros .suave { font-size: .92rem; }
 .rel-numeros .rel-principal { grid-column: span 2; } .letra-enorme .rel-numeros .rel-principal { grid-column: 1 / -1; }
+.rel-dinheiros { grid-template-columns: repeat(auto-fit, minmax(min(46%, 7.8rem), 1fr)); } .rel-dinheiros .valor:not(.total) { font-size: 1.12rem; line-height: 1.35; } .letra-enorme .rel-dinheiros { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); }
+@media (max-width: 760px) { .rel-dinheiros > :last-child { grid-column: 1 / -1; } }
 .rel-corpo { display: flex; flex-direction: column; gap: .8rem; } .rel-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: .8rem; align-items: start; } .rel-coluna { display: flex; flex-direction: column; gap: .8rem; min-width: 0; }
 .rel-linha { display: flex; align-items: center; justify-content: space-between; gap: .3rem 1rem; flex-wrap: wrap; border-bottom: 1px solid var(--fio); padding: .55rem 0; } .rel-linha > :first-child { overflow-wrap: anywhere; min-width: 0; } .rel-linha:last-child { border-bottom: 0; }
 @media (min-width: 1181px) and (min-height: 621px) {
@@ -32,15 +35,16 @@ export const Barra = ({ nome, valor, maior, children }) => html`<div style="padd
 // Texto que começa com = + - @ poderia virar fórmula no Excel: ganha um ' na frente.
 const celula = (v) => { if (typeof v === 'number') return String(v); let t = String(v ?? ''); if (/^\s*[=+\-@]|^[\t\r\n]/.test(t)) t = "'" + t; return /[;"\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
 const valorCsv = (c) => ({ dinheiro: (c / 100).toFixed(2).replace('.', ',') }); // número feito por nós, pode ser negativo
-function baixar(r, de, ate, palavra) {
-  const linhas = [['Período', DIA(de), DIA(ate)], [], ['Resumo'], ['Vendas', r.resumo.vendas], ['Total vendido', valorCsv(r.resumo.total)], ['Taxas de entrega', valorCsv(r.resumo.entregas)], ['Descontos', valorCsv(r.resumo.descontos)],
+const planilhaVendas = (r, palavra) => [['Resumo'], ['Vendas', r.resumo.vendas], ['Total vendido', valorCsv(r.resumo.total)], ['Taxas de entrega', valorCsv(r.resumo.entregas)], ['Descontos', valorCsv(r.resumo.descontos)],
     [], ['Onde vendeu', 'Vendas', 'Total'], ...r.tipos.map((t) => [TIPOS[t.nome] || t.nome, t.vendas, valorCsv(t.total)]),
     [], ['Como pagaram', 'Total'], ...r.formas.map((f) => [f.nome, valorCsv(f.total)]),
     [], ['Produtos mais vendidos (até 20)', 'Quantidade', 'Total'], ...r.produtos.map((p) => [p.nome, p.qtd, valorCsv(p.total)]),
     [], ['Últimas vendas (até 100)', 'Tipo', 'Data', 'Situação', 'Total'], ...r.ultimas.map((v) => [v.numero || '', nomeVenda(v, palavra), dataHora(v.encerrada_em), v.status === 'cancelada' ? 'Cancelada' : 'Paga', valorCsv(v.total)]),
     [], ['Fechamentos de caixa', 'Abriu', 'Fechou', 'Deveria ter', 'Contado', 'Diferença'], ...r.caixas.map((c) => [c.id, dataHora(c.aberto_em), dataHora(c.fechado_em), valorCsv(c.esperado), valorCsv(c.contado), valorCsv(c.contado - c.esperado)])];
+function baixar(nome, de, ate, partes) {
+  const linhas = [['Período', DIA(de), DIA(ate)], [], ...partes];
   const texto = '\ufeff' + linhas.map((l) => l.map((x) => x?.dinheiro ?? celula(x)).join(';')).join('\r\n'); // \ufeff faz o Excel ler os acentos
-  const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob([texto], { type: 'text/csv;charset=utf-8' })); link.download = `relatorio-${de}${de === ate ? '' : `-a-${ate}`}.csv`; link.click();
+  const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob([texto], { type: 'text/csv;charset=utf-8' })); link.download = `${nome}-${de}${de === ate ? '' : `-a-${ate}`}.csv`; link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
 }
 
@@ -49,16 +53,18 @@ export function Relatorios() {
   const [periodo, mudar] = useState('hoje'), [datas, mudarDatas] = useState([hoje(), hoje()]), [venda, abrir] = useState(null);
   const [de, ate] = periodo === 'datas' ? datas : PERIODOS.find(([k]) => k === periodo)[2]();
   const certo = de && ate && de <= ate;
-  const { dados: r, erro } = useDados(certo ? `/relatorio?de=${de}&ate=${ate}` : null);
+  const [aba, mudarAba] = useState('vendas'), noEstoque = aba === 'estoque';
+  const { dados: r, erro } = useDados(certo && !noEstoque ? `/relatorio?de=${de}&ate=${ate}` : null), { dados: e, erro: erroEstoque } = useDados(certo && noEstoque ? `/relatorio/estoque?de=${de}&ate=${ate}` : null);
   const maiorProduto = Math.max(1, ...(r?.produtos.map((p) => p.qtd) || [])), maiorForma = Math.max(1, ...(r?.formas.map((f) => f.total) || []));
   const numero = (nome, valor) => html`<div class="cartao"><div class="suave">${nome}</div><div class="valor">${valor}</div></div>`;
 
   return html`<div class="tela"><style>${ESTILO}</style>
     <div class="tela-topo"><h1>Relatórios</h1>
+      <div class="abas" role="group" aria-label="Qual relatório"><button type="button" aria-pressed=${!noEstoque} onClick=${() => mudarAba('vendas')}>Vendas</button><button type="button" aria-pressed=${noEstoque} onClick=${() => mudarAba('estoque')}>Estoque</button></div>
       <div class="rel-periodo" role="group" aria-label="Período">${[...PERIODOS, ['datas', 'Escolher datas']].map(([k, nome]) => html`<button key=${k} type="button" class="escolha" aria-pressed=${periodo === k} onClick=${(e) => { mudar(k); e.currentTarget.scrollIntoView({ inline: 'center', block: 'nearest' }); }}>${nome}</button>`)}</div>
-      <button type="button" class="botao claro" disabled=${!r} onClick=${() => baixar(r, de, ate, palavra)}><${Icone} nome="baixar" t="1.15" />Baixar planilha</button>
+      <button type="button" class="botao claro" disabled=${noEstoque ? !e : !r} onClick=${() => (noEstoque ? baixar('estoque', de, ate, planilhaEstoque(e, valorCsv)) : baixar('relatorio', de, ate, planilhaVendas(r, palavra)))}><${Icone} nome="baixar" t="1.15" />Baixar planilha</button>
       ${periodo === 'datas' && html`<div class="linha rel-datas" style="flex-basis:100%"><${Campo} nome="Do dia" type="date" max=${hoje()} valor=${datas[0]} mudar=${(v) => mudarDatas([v, datas[1]])} /><${Campo} nome="Até o dia" type="date" max=${hoje()} valor=${datas[1]} mudar=${(v) => mudarDatas([datas[0], v])} /></div>`}</div>
-    <div class="tela-meio">${!certo ? html`<p class="aviso">O primeiro dia precisa ser antes do último.</p>` : !r ? html`<${Espera} erro=${erro} />` : html`<div class="rel-corpo">
+    <div class="tela-meio">${!certo ? html`<p class="aviso">O primeiro dia precisa ser antes do último.</p>` : noEstoque ? html`<${RelatorioEstoque} r=${e} erro=${erroEstoque} />` : !r ? html`<${Espera} erro=${erro} />` : html`<div class="rel-corpo">
       <div class="rel-numeros">
         <div class="cartao rel-principal"><div class="suave">Total vendido ${de === ate ? `em ${DIA(de)}` : `de ${DIA(de)} a ${DIA(ate)}`}</div><div class="total valor">${reais(r.resumo.total)}</div></div>
         ${numero('Vendas', r.resumo.vendas)}${numero('Média por venda', reais(r.resumo.vendas ? Math.round(r.resumo.total / r.resumo.vendas) : 0))}${numero('Taxas de entrega', reais(r.resumo.entregas))}${numero('Descontos dados', reais(r.resumo.descontos))}</div>

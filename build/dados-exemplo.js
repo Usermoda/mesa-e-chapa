@@ -52,6 +52,12 @@ const DADOS = {
     }
   },
   async rota(a) { await DADOS.pedidos(a, 2); },
+  // Compras, perdas e vendas de produtos com custo
+  async custos(a) {
+    const { produtos } = await a.admin('GET', '/cardapio'), id = (n) => produtos.find((x) => x.nome === n).id, lata = id('Refrigerante lata');
+    for (const [nome, custo] of [['X-Burger', 1150], ['X-Bacon', 1400], ['X-Salada', 1250], ['Suco natural', 350], ['À la minuta', 1600]]) await a.admin('POST', `/estoque/${id(nome)}/custo`, { custo });
+    await a.admin('POST', `/estoque/${lata}`, { chave: 'manual-compra-1', tipo: 'entrada', qtd: 48, custo: 14400 }); await a.admin('POST', `/estoque/${lata}`, { chave: 'manual-perda-1', tipo: 'perda', qtd: 2, motivo: 'Amassou' }); await DADOS.vendas(a);
+  },
   async vendas(a) {
     const { produtos, formas } = await a.admin('GET', '/cardapio'), id = (n) => produtos.find((x) => x.nome === n).id;
     for (const [i, [nome, qtd, forma]] of [['X-Burger', 6, 0], ['X-Bacon', 4, 1], ['Batata frita', 5, 2], ['Suco natural', 7, 1], ['À la minuta', 3, 3], ['X-Salada', 2, 0]].entries()) {
