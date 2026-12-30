@@ -30,6 +30,7 @@ const { criarMapa, nomeDeBairro } = require('./mapa');
 const { criarTaxas, conferirFaixas } = require('./taxa');
 const { criarEntregador } = require('./rotas-entrega');
 const { criarPedidosOnline, codigoReserva } = require('./pedidos-online');
+const { criarWhatsApp } = require('./whatsapp');
 const { montarCardapio } = require('./cardapio-pdf');
 const { criarPublico } = require('./publico');
 const { conferirSemana, lerSemana, resumo } = require('./horarios');
@@ -163,6 +164,15 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     const aqui = taxas.restaurante(), la = aqui && mapa.localizar({ rua: o.rua, numero: String(numero || '').slice(0, 20), bairro: o.bairro, cidade: o.cidade || principal() });
     return { entrega: entregamos.length > 0, km: la ? taxas.emKm(aqui, la) : null, taxa: entregamos.length ? o.taxa : null, rua: o.rua, bairro_id: entregamos.length === 1 ? o.id : null }; // rua que passa por dois bairros: o cliente escolhe depois
   }
+  // O cardápio de agora em PDF: para baixar e para mandar no WhatsApp
+  async function fazerCardapio() {
+    exigir(sistema.pdf, 'O PDF só é feito com o programa instalado no computador.');
+    const c = banco.config(), loja = online.loja(); exigir(loja.produtos.length, 'Nenhum produto disponível agora. Confira em Ajustes, Cardápio.');
+    const fotos = Object.fromEntries(loja.produtos.filter((p) => p.foto).map((p) => [p.id, banco.um('SELECT tipo, imagem FROM produto_fotos WHERE produto_id = ?', p.id)]));
+    const letra = fs.readFileSync(path.join(TELAS, 'lib', 'figtree.woff2')), quando = agora().slice(0, 10).split('-').reverse().join('/');
+    return sistema.pdf(montarCardapio({ loja, logo: c.logo, fotos, letra, endereco: online.estado(c).ligado ? c.online_endereco : '', quando }));
+  }
+  const whatsapp = criarWhatsApp({ banco, zap: sistema.whatsapp, fidelidade, fazerCardapio, avisar: () => avisar('mudou') });
   const integracoes = criarIntegracoes(banco, vendas, avisar, { ...sistema.integracoes, chegou, temModulo });
 
   // Cofre: guarda segredos (senha da cópia) cifrados pelo Windows
@@ -179,7 +189,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
       // Papéis velhos têm nome e endereço de cliente: apagamos depois de 7 dias
       banco.executar('DELETE FROM impressoes WHERE em < ?', agora(new Date(Date.now() - 7 * 864e5)));
       banco.executar('DELETE FROM sessoes WHERE criada_em < ?', agora(new Date(Date.now() - 30 * 864e5)));
-      online.faxina();
+      online.faxina(); whatsapp.faxina();
       if (copia && !copia.feitaHoje()) copia.fazer();
     } catch (e) { console.error('Rotina diária:', e.message); }
   };
@@ -309,7 +319,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
       exigir(!banco.um("SELECT 1 FROM vendas WHERE cliente_id = ? AND status = 'aberta'", id), 'Este cliente tem pedido em andamento.');
       banco.executar("UPDATE vendas SET cliente_id = NULL, endereco = '' WHERE cliente_id = ?", id);
       banco.executar('DELETE FROM enderecos WHERE cliente_id = ?', id);
-      fidelidade.esquecer(id);
+      fidelidade.esquecer(id); whatsapp.esquecer(id);
       banco.executar('DELETE FROM clientes WHERE id = ?', id);
       banco.executar("DELETE FROM impressoes WHERE status <> 'pendente'");
       vendas.anotar(eu, 'apagou cadastro de cliente');
@@ -467,7 +477,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     }],
     ['POST', '/api/clientes/:n/enderecos', 2, ({ p, corpo }) => { cliente(p[0]); const endereco_id = salvarEndereco(p[0], corpo); return { ...cliente(p[0]), endereco_id }; }],
     ['DELETE', '/api/clientes/:n/enderecos/:n', 2, ({ p }) => { banco.executar('UPDATE enderecos SET ativo = 0 WHERE id = ? AND cliente_id = ?', p[1], p[0]); return cliente(p[0]); }],
-    ['GET', '/api/clientes/:n/exportar', 3, ({ p }) => ({ ...cliente(p[0]), fidelidade: fidelidade.exportar(p[0]), pedidos: banco.todos('SELECT id, numero, tipo, status, total, endereco, aberta_em FROM vendas WHERE cliente_id = ? ORDER BY id', p[0]) })],
+    ['GET', '/api/clientes/:n/exportar', 3, ({ p }) => ({ ...cliente(p[0]), fidelidade: fidelidade.exportar(p[0]), whatsapp: whatsapp.exportar(p[0]), pedidos: banco.todos('SELECT id, numero, tipo, status, total, endereco, aberta_em FROM vendas WHERE cliente_id = ? ORDER BY id', p[0]) })],
     ['DELETE', '/api/clientes/:n', 3, ({ p, eu }) => { apagarCliente(p[0], eu); return { ok: true }; }],
     ['GET', '/api/entregas', 2, () => vendas.entregas().map((v) => ({ ...v, motoboy: entregador.deQuem(v.id), online: online.paraRestaurante(v), cozinha_pronta: cozinha.terminou(v.id) }))],
     ['POST', '/api/entregas/:n/recusar', 2, ({ p, corpo, eu }) => { online.recusar(p[0], corpo.motivo, eu); return { ok: true }; }],
@@ -720,13 +730,16 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     ['POST', '/api/cardapio-online/imprimir', 3, ({ corpo }) => { const e = banco.config().online_endereco; exigir(e, 'Ligue o endereço primeiro.'); impressao.cartaz(e, texto(corpo.chamada, 'Chamada do cartaz', 60, false)); return { ok: true }; }],
     // O cardápio de agora em PDF, para mandar no WhatsApp. Funciona mesmo com o cardápio online desligado
     ['GET', '/api/cardapio-online/pdf', 2, async ({ res }) => {
-      exigir(sistema.pdf, 'O PDF só é feito com o programa instalado no computador.');
-      const c = banco.config(), loja = online.loja(); exigir(loja.produtos.length, 'Nenhum produto disponível agora. Confira em Ajustes, Cardápio.');
-      const fotos = Object.fromEntries(loja.produtos.filter((p) => p.foto).map((p) => [p.id, banco.um('SELECT tipo, imagem FROM produto_fotos WHERE produto_id = ?', p.id)]));
-      const letra = fs.readFileSync(path.join(TELAS, 'lib', 'figtree.woff2')), quando = agora().slice(0, 10).split('-').reverse().join('/');
-      const arquivoPdf = await sistema.pdf(montarCardapio({ loja, logo: c.logo, fotos, letra, endereco: online.estado(c).ligado ? c.online_endereco : '', quando }));
-      res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': arquivoPdf.length, 'Cache-Control': 'no-store', 'Content-Disposition': 'attachment; filename="cardapio.pdf"' }); res.end(arquivoPdf);
+      const pdf = await fazerCardapio(); res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': pdf.length, 'Cache-Control': 'no-store', 'Content-Disposition': 'attachment; filename="cardapio.pdf"' }); res.end(pdf);
     }],
+    // WhatsApp: conectar o número e marcar as ofertas
+    ['GET', '/api/whatsapp', 3, async () => { const { codigo, ...v } = whatsapp.ver(); return { ...v, qr: codigo ? await QRCode.toDataURL(codigo, { width: 480, margin: 2 }) : '' }; }],
+    ['POST', '/api/whatsapp/ligar', 3, ({ corpo, eu }) => { exigir(corpo.ciente === true, 'Marque que entendeu o aviso.'); const r = whatsapp.ligar(); vendas.anotar(eu, 'ligou o WhatsApp'); return r; }],
+    ['POST', '/api/whatsapp/sair', 3, async ({ eu }) => { const r = await whatsapp.sair(); vendas.anotar(eu, 'desconectou o WhatsApp'); return r; }],
+    ['POST', '/api/whatsapp/teste', 3, ({ corpo }) => whatsapp.testar(corpo)],
+    ['POST', '/api/whatsapp/envios', 3, ({ corpo, eu }) => { const r = whatsapp.salvar(0, corpo, eu); vendas.anotar(eu, 'marcou um envio no WhatsApp'); return r; }],
+    ['POST', '/api/whatsapp/envios/:n', 3, ({ p, corpo, eu }) => whatsapp.salvar(p[0], corpo, eu)],
+    ['POST', '/api/whatsapp/envios/:n/situacao', 3, ({ p, corpo }) => whatsapp.mudarSituacao(p[0], corpo.situacao)],
     ['GET', '/api/cardapio-online/reserva', 3, () => { const c = banco.config(); return { codigo: codigoReserva({ nome: c.nome_restaurante, cor: c.cor, whatsapp: c.online_whatsapp, horarios: resumo(lerSemana(c.online_horarios)) }) }; }],
     ['POST', '/api/cardapio-online/endereco', 4, async ({ corpo, eu }) => {
       const endereco = Acesso.enderecoOnline(corpo.endereco), veio = await provaDe(endereco);
@@ -835,14 +848,14 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
   });
 
   return {
-    banco, vendas, licenca, online, publico, impressao, integracoes, notas, mapa, lojas, servidor, parado, avisar,
+    banco, vendas, licenca, online, whatsapp, publico, impressao, integracoes, notas, mapa, lojas, servidor, parado, avisar,
     ouvir: async () => {
       const p = await new Promise((ok, falhou) => { servidor.once('error', falhou); servidor.listen(porta, '0.0.0.0', () => { setImmediate(impressao.processar); ok(servidor.address().port); }); });
       await publico.ouvir(porta ? porta + 1 : 0); // a porta dos clientes é a seguinte: 8091
       return p;
     },
     fechar: () => publico.fechar().then(() => new Promise((ok) => {
-      clearInterval(batida); clearInterval(relogio); integracoes.parar(); lojas.parar(); online.avisos.parar();
+      clearInterval(batida); clearInterval(relogio); integracoes.parar(); whatsapp.parar(); lojas.parar(); online.avisos.parar();
       for (const r of ouvintes) r.end();
       servidor.close(() => { mapa.fechar(); banco.fechar(); ok(); }); servidor.closeAllConnections();
     })),

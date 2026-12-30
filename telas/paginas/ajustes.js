@@ -10,6 +10,7 @@ import { MatrizEFiliais } from '/paginas/ajustes/lojas.js';
 import { Computadores } from '/paginas/ajustes/computadores.js';
 import { Cardapio } from '/paginas/ajustes/cardapio.js';
 import { CardapioOnline } from '/paginas/ajustes/online.js';
+import { WhatsApp } from '/paginas/ajustes/whatsapp.js';
 import { Bairros } from '/paginas/ajustes/bairros.js';
 import { Formas } from '/paginas/ajustes/listas.js';
 import { Mapa } from '/paginas/ajustes/mapa.js';
@@ -32,6 +33,7 @@ const ASSUNTOS = [
   ['lojas', 'Matriz e filiais', MatrizEFiliais, true, ['tipo_loja', 'nome_loja'], 'lojas'],
   ['cardapio', 'Cardápio', Cardapio, false, [], 'cardapio'],
   ['online', 'Cardápio online', CardapioOnline, false, ['online_ligado', 'online_aceitar', 'online_buscar', 'online_som', 'online_horarios', 'online_prazo', 'online_prazo_buscar', 'online_minimo', 'online_whatsapp', 'online_chamada', 'online_mensagem'], 'sacola'],
+  ['whatsapp', 'WhatsApp', WhatsApp, false, [], 'recado'],
   ['bairros', 'Bairros e taxas', Bairros, false, [], 'bairro'],
   ['mapa', 'Mapa das entregas', Mapa, false, ['origem_rua', 'origem_numero', 'origem_bairro'], 'lugar'],
   ['formas', 'Formas de pagamento', Formas, false, [], 'cartao'],
