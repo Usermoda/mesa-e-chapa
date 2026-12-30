@@ -12,7 +12,11 @@ const ESTILO = `
 .on-horas { display: flex; flex-direction: column; gap: .4rem; min-width: 0; } .on-hora { display: flex; align-items: center; gap: .35rem; } .on-hora input { font: inherit; min-height: 2.75rem; width: 5rem; min-width: 0; flex: 0 1 5rem; text-align: center; padding: .3rem .3rem; border: 1.5px solid var(--campo); border-radius: 10px; background: #FFF; color: var(--texto); } .on-hora .botao { width: 2.6rem; min-height: 2.6rem; padding: 0; flex: none; }
 @media (max-width: 430px) { .on-dia { grid-template-columns: minmax(0, 1fr); } }`;
 
+// O que falta no cadastro da loja e o cliente precisa ver no fim do cardápio
+const faltaDaLoja = (c) => [['CNPJ', c.cnpj], ['razão social', c.razao_social], ['endereço', c.origem_rua && c.origem_numero && c.loja_cidade], ['telefone', c.loja_telefone]].filter(([, v]) => !v).map(([n]) => n);
+
 export function CardapioOnline({ a }) {
+  const falta = faltaDaLoja(a.cfg);
   const { dados, erro, recarregar } = useDados('/cardapio-online');
   const salvo = paraCampo(Number(a.cfg.online_minimo));
   const converter = { online_minimo: (t) => { const c = t.trim() ? centavos(t) : 0; if (c === null) throw new Error('Pedido mínimo: digite um valor, como 20,00.'); return c; } };
@@ -35,7 +39,9 @@ export function CardapioOnline({ a }) {
         <div class="aj-dois"><${Campo} nome="Entrega em (minutos)" placeholder="40 a 60" maxlength="12" ...${texto('online_prazo')} /><${Campo} nome="Para buscar em (minutos)" placeholder="20 a 30" maxlength="12" ...${texto('online_prazo_buscar')} /></div>
         <${CampoDinheiro} nome="Pedido mínimo para entregar (R$)" ajuda="Sem contar a taxa. Coloque 0 para não ter mínimo." valor=${a.valor('online_minimo', salvo)} mudar=${(v) => a.mudar('online_minimo', v, salvo)} />
         <${CampoFormato} formato="telefone" nome="WhatsApp do restaurante" ajuda="O cliente toca e fala com você. Pode deixar vazio." ...${texto('online_whatsapp')} />
-        <p class="suave">Os bairros e as taxas são os de Ajustes > Bairros e taxas. Para esconder um produto ou escrever a descrição dele, vá em Ajustes > Cardápio.</p></div>
+        <p class="suave">Os bairros e as taxas são os de Ajustes > Bairros e taxas. Para esconder um produto ou escrever a descrição dele, vá em Ajustes > Cardápio.</p>
+        <p class="suave">O CNPJ, o endereço e o telefone da loja aparecem no fim do cardápio, porque a lei pede em venda pela internet.</p>
+        ${falta.length > 0 && html`<p class="aviso">Falta preencher: ${falta.join(', ')}. Vá em <a href="#ajustes/loja">Ajustes > Cadastro da loja</a>.</p>`}</div>
     </div><//>`;
 }
 

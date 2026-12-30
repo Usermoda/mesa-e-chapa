@@ -363,9 +363,10 @@ export const ASSUNTOS = [
       passos: [
         'Preencha o horário de atendimento. Fora dele, o cliente vê o cardápio, mas não consegue pedir.',
         'Diga em quanto tempo entrega, o pedido mínimo e o seu WhatsApp.',
+        'Preencha CNPJ, razão social, endereço e telefone em **Cadastro da loja**. A lei pede, e eles aparecem no fim do cardápio.',
         'Em **Cardápio online ligado**, toque em Sim. Depois salve no botão de baixo.',
       ],
-      dica: 'As taxas são as de **Bairros e taxas**. Para esconder um produto, abra o produto em Ajustes, **Cardápio**.',
+      dica: 'As taxas são as de **Bairros e taxas**. Para esconder um produto, abra o produto em Ajustes, **Cardápio**. Se ele for bebida alcoólica, marque **É bebida alcoólica?**: ele sai do cardápio online e continua no caixa.',
     }, {
       titulo: 'Criar o endereço dos clientes', foto: 'online-endereco',
       passos: [

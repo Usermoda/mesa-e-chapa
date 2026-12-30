@@ -55,7 +55,7 @@ const simNao = (v) => (v ? 1 : 0);
 const fiscal = (nome, padrao) => (v) => { const x = texto(v, nome, 10, false); exigir(!x || padrao.test(x), `${nome} inválido.`); return x; };
 const CADASTROS = {
   categorias: { nome: t('Nome', 40), setor_id: n('Setor', 1), ordem: n('Ordem', 0, 999), destacar: simNao },
-  produtos: { nome: t('Nome', 80), categoria_id: n('Categoria', 1), preco: n('Preço', 0, 10_000_000), codigo: t('Código', 40, false), disponivel: simNao, descricao: t('Descrição', 200, false), online: simNao,
+  produtos: { nome: t('Nome', 80), categoria_id: n('Categoria', 1), preco: n('Preço', 0, 10_000_000), codigo: t('Código', 40, false), disponivel: simNao, descricao: t('Descrição', 200, false), online: simNao, alcoolico: simNao,
     controla_estoque: simNao, estoque_minimo: n('Avisar quando chegar em', 0, 1_000_000),
     ncm: fiscal('NCM', /^\d{8}$/), cest: fiscal('CEST', /^\d{7}$/), cfop: fiscal('CFOP', /^\d{4}$/), csosn_cst: fiscal('CSOSN/CST', /^\d{2,3}$/), origem: fiscal('Origem', /^[0-8]$/),
     unidade: t('Unidade', 6, false), cst_ibscbs: fiscal('CST IBS/CBS', /^\d{3}$/), cclasstrib: fiscal('cClassTrib', /^\d{6}$/) },
