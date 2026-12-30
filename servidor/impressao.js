@@ -236,7 +236,7 @@ function criarImpressao(banco, avisar, enderecoCelular, fidelidade, sequencia) {
     return onde;
   }
 
-  return { cartaz, testeModelo, pedido, cancelamento, conta, abrirGaveta, verConta, contaEscPos, teste, processar, definirImpressora: (fn) => { imprimir = fn; } };
+  return { titulo: (v) => tituloVenda(v, banco.config()), cartaz, testeModelo, pedido, cancelamento, conta, abrirGaveta, verConta, contaEscPos, teste, processar, definirImpressora: (fn) => { imprimir = fn; } };
 }
 
 module.exports = { criarImpressao, paraHtml, paraEscPos };

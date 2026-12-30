@@ -17,6 +17,12 @@ const DADOS = {
     return { feitos, formas };
   },
   async entregas(a) { const { feitos, formas } = await DADOS.pedidos(a, 3); await a.admin('POST', `/entregas/${feitos[0].id}`, { para: 'rua' }); await a.admin('POST', `/vendas/${feitos[1].id}/pagar`, { chave: 'video-pago-1', forma_id: formas[1].id, recebido: feitos[1].falta }); for (const para of ['rua', 'entregue']) await a.admin('POST', `/entregas/${feitos[1].id}`, { para }); },
+  // Um pedido em cada etapa do painel da cozinha
+  async cozinha(a) {
+    await DADOS.pedidos(a, 1); const lista = await a.admin('GET', '/cozinha'), andar = async (p, ...etapas) => { for (let i = 1; i < etapas.length; i++) await a.admin('POST', `/cozinha/${p.id}`, { de: etapas[i - 1], para: etapas[i] }); };
+    await andar(lista[0], 'fazer', 'fazendo'); await andar(lista[3], 'fazer', 'fazendo', 'pronto');
+    for (const [p, minutos] of [[lista[0], 16], [lista[1], 9], [lista[2], 6], [lista[3], 12]]) a.servidor.banco.executar("UPDATE envios SET cozinha_em = strftime('%Y-%m-%d %H:%M:%S', cozinha_em, ?) WHERE id = ?", `-${minutos} minutes`, p.id);
+  },
   // O motoboy entregou e o caixa ainda não recebeu o dinheiro
   async acertar(a) {
     const { feitos } = await DADOS.pedidos(a, 2), p = await a.admin('POST', '/usuarios', { nome: 'Motoboy', papel: 'motoboy' });

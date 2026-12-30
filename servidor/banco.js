@@ -303,6 +303,23 @@ const MIGRACOES = [
   `,
   // Versão 0.9.3: 1 = a comanda deste pedido de balcão já saiu na cozinha. Mesa e delivery não usam: neles ela sai na hora do pedido
   'ALTER TABLE envios ADD COLUMN na_cozinha INTEGER NOT NULL DEFAULT 0',
+  // Versão 0.9.4: painel da cozinha (servidor/cozinha.js) e o usuário que só vê esse painel
+  `
+  -- Vazio = não está no painel. Os pedidos de antes desta versão ficam vazios: o painel começa limpo
+  ALTER TABLE envios ADD COLUMN cozinha TEXT NOT NULL DEFAULT '' CHECK (cozinha IN ('','fazer','fazendo','pronto','levado'));
+  ALTER TABLE envios ADD COLUMN cozinha_em TEXT NOT NULL DEFAULT ''; -- quando entrou no painel
+  ALTER TABLE envios ADD COLUMN pronto_em TEXT NOT NULL DEFAULT '';
+  CREATE INDEX envios_no_painel ON envios (cozinha_em) WHERE cozinha IN ('fazer','fazendo','pronto');
+  -- Novo tipo de usuário: cozinha. O SQLite não muda uma regra CHECK: é preciso refazer a tabela
+  CREATE TABLE funcionarios_novo (
+    id INTEGER PRIMARY KEY, nome TEXT NOT NULL,
+    papel TEXT NOT NULL CHECK (papel IN ('admin','gestor','atendente','garcom','motoboy','cozinha')),
+    pin_hash TEXT NOT NULL, trocar_pin INTEGER NOT NULL DEFAULT 1, ativo INTEGER NOT NULL DEFAULT 1, usuario TEXT NOT NULL DEFAULT '');
+  INSERT INTO funcionarios_novo (id, nome, papel, pin_hash, trocar_pin, ativo, usuario) SELECT id, nome, papel, pin_hash, trocar_pin, ativo, usuario FROM funcionarios;
+  DROP TABLE funcionarios;
+  ALTER TABLE funcionarios_novo RENAME TO funcionarios;
+  CREATE UNIQUE INDEX usuario_unico ON funcionarios (usuario) WHERE ativo = 1;
+  `,
 ];
 
 // Valores usados enquanto a pessoa não personaliza
