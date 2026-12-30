@@ -46,7 +46,7 @@ export const ASSUNTOS = [
         'Toque no produto que o cliente pediu. Eles aparecem todos, separados por categoria.',
         'Não achou? Digite o nome do produto.',
         'Confira o pedido. Para mudar um item, toque em **Personalizar**.',
-        'Vai pagar agora? Toque em **Receber**. A cozinha recebe o pedido quando o pagamento termina.',
+        'Vai pagar agora? Toque em **Receber**. A cozinha recebe o pedido quando você recebe ou fecha a janela.',
         'Vai pagar depois? Toque em **Enviar para a cozinha**. A conta fica em **Contas abertas**, para receber quando o cliente for pagar.',
       ],
       dica: 'Pode enviar para a cozinha mesmo com o caixa fechado. Só para receber ele precisa estar aberto.',

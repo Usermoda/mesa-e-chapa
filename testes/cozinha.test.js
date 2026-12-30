@@ -32,9 +32,12 @@ test('mesa, balcão, delivery e aplicativo entram no painel junto com a comanda'
   const v = await a.balcao(); assert.equal((await a.painel()).length, 1); await a.admin('POST', `/vendas/${v.id}/cozinha`, {}); assert.equal((await a.painel()).length, 2);
   await a.admin('POST', '/caixa/abrir', { valor: 0 }); await a.admin('POST', `/vendas/${v.id}/pagar`, { chave: a.chave(), forma_id: a.formas[1].id, recebido: v.falta }); assert.deepEqual(await a.painel(), ['Mesa 4: fazer', 'Balcão 1: fazer']); // pago, mas ainda por fazer
   const w = await a.balcao(); await a.admin('POST', `/vendas/${w.id}/pagar`, { chave: a.chave(), forma_id: a.formas[1].id, recebido: w.falta }); assert.ok((await a.painel()).includes('Balcão 2: fazer'));
+  // Pagou só uma parte: o pedido já entra, e uma vez só
+  const x = await a.balcao(), parte = (recebido) => a.admin('POST', `/vendas/${x.id}/pagar`, { chave: a.chave(), forma_id: a.formas[1].id, recebido });
+  assert.ok(!(await a.painel()).includes('Balcão 3: fazer')); await parte(100); await parte(x.falta - 100); assert.equal((await a.painel()).filter((c) => c === 'Balcão 3: fazer').length, 1); await a.admin('POST', '/cozinha/limpar', { ids: [(await a.cartao('Balcão 3')).id] });
   // Aplicativo: só depois de aceito
   const e = a.servidor.vendas.receberExterno(externo); assert.equal((await a.painel()).length, 3); await a.admin('POST', `/entregas/${e.id}`, { para: 'cozinha' });
-  const i = await a.cartao('Entrega 3'); assert.equal(i.canal, 'iFood: pedido 4821'); assert.equal(i.itens[0].detalhes, 'Sem cebola');
+  const i = await a.cartao('Entrega 4'); assert.equal(i.canal, 'iFood: pedido 4821'); assert.equal(i.itens[0].detalhes, 'Sem cebola');
   // A mesa que pede de novo ganha outro cartão
   await a.mesa(4, [a.item('Pudim')]); assert.equal((await a.painel()).filter((x) => x === 'Mesa 4: fazer').length, 2);
   // Mudou de mesa: o cartão acompanha
