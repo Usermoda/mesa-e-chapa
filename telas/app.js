@@ -17,6 +17,7 @@ import { Caixa } from '/paginas/caixa.js';
 import { FecharCaixa } from '/paginas/fechar-caixa.js';
 import { Delivery } from '/paginas/delivery.js';
 import { Entregas } from '/paginas/entregas.js';
+import { Cozinha } from '/paginas/cozinha.js';
 import { Clientes } from '/paginas/clientes.js';
 import { Fidelidade } from '/paginas/fidelidade.js';
 import { Estoque } from '/paginas/estoque.js';
@@ -31,6 +32,7 @@ const MENU = [
   ['mesas', 'Mesas', 'mesas', 'garcom', Garcom, 'usa_mesas'],
   ['delivery', 'Delivery', 'pedido', 'atendente', Delivery, 'usa_delivery'],
   ['entregas', 'Entregas', 'moto', 'atendente', Entregas],
+  ['cozinha', 'Cozinha', 'cozinha', 'atendente', Cozinha],
   ['clientes', 'Clientes', 'clientes', 'atendente', Clientes],
   ['fidelidade', 'Fidelidade', 'presente', 'gestor', Fidelidade],
   ['fechar', 'Abrir e fechar', 'cadeado', 'atendente', FecharCaixa],
@@ -41,7 +43,7 @@ const MENU = [
   ['manual', 'Manual', 'ajuda', 'atendente', Manual],
 ];
 // Tecla de cada tela. F10 é o botão principal (telas/atalhos.js) e F11 é a tela cheia do navegador
-const TECLA = { caixa: 'F1', mesas: 'F2', delivery: 'F3', entregas: 'F4', clientes: 'F5', fechar: 'F6', estoque: 'F7', relatorios: 'F8', ajustes: 'F9', fidelidade: 'Alt+F', lojas: 'Alt+O', manual: 'F12' };
+const TECLA = { caixa: 'F1', mesas: 'F2', delivery: 'F3', entregas: 'F4', clientes: 'F5', fechar: 'F6', estoque: 'F7', relatorios: 'F8', ajustes: 'F9', fidelidade: 'Alt+F', lojas: 'Alt+O', cozinha: 'Alt+Z', manual: 'F12' };
 const NA_BARRA = 4; // no celular cabem 4 telas na barra de baixo; o resto fica em "Mais"
 
 // popover = o navegador mostra por cima de tudo, até de uma janela aberta
@@ -120,6 +122,7 @@ function Principal() {
   else if (eu.trocar_pin) corpo = html`<${CriarSenha} />`;
   else if (retaguarda && !pode(eu, 'gestor')) corpo = html`<${SoGerencia} sair=${sair} />`;
   else if (eu.papel === 'motoboy') corpo = html`<${Motoboy} />`;
+  else if (eu.papel === 'cozinha') corpo = html`<${Cozinha} />`;
   else if (eu.papel === 'garcom') corpo = html`<${Garcom} />`;
   else corpo = html`<${Casca} tela=${tela} sair=${sair} retaguarda=${retaguarda} />`;
   return html`<${App.Provider} value=${app}><div class="com-aviso">${semRede && eu?.papel !== 'motoboy' && html`<div class="sem-rede" role="alert">Sem conexão com o caixa. Tentando de novo...</div>`}<div>${corpo}</div></div>${inicio.configurado && html`<${Convite} nome=${config.nome_programa} apk=${inicio.apk} />`}${pedacoAviso}<//>`;

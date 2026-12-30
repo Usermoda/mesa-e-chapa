@@ -33,6 +33,7 @@ const FOTOS = {
   'mesa-conta': { preparar: (p) => ir(p, 'mesas/4'), marcas: (p) => [botao(p, 'Pedir a conta'), botao(p, 'Trocar ou juntar'), botao(p, 'Fazer mais um pedido')] },
   'delivery-cliente': { preparar: (p) => ir(p, 'delivery'), marcas: (p) => [p.getByLabel('Procurar cliente'), comeca(p, 'Cliente Exemplo'), botao(p, 'Cliente novo')] },
   'delivery-pedido': { preparar: async (p) => { await ir(p, 'delivery'); await comeca(p, 'Cliente Exemplo').click(); await pedir(p, 'X-Bacon'); await botao(p, 'Pix').click(); }, marcas: (p) => [produto(p, 'X-Bacon'), botao(p, 'Pix'), p.locator('.delivery-total'), botao(p, 'Enviar para a cozinha')] },
+  cozinha: { dados: 'cozinha', preparar: (p) => ir(p, 'cozinha'), marcas: (p) => [p.locator('.cz-coluna h2').first(), botao(p, 'Começar'), botao(p, 'Pronto'), botao(p, 'Já levaram')] },
   entregas: { dados: 'entregas', preparar: (p) => ir(p, 'entregas'), marcas: (p) => [p.locator('.entregas-coluna h2').nth(1), botao(p, 'Saiu para entrega'), p.locator('.entregas-coluna h2').nth(2), p.locator('.entregas-coluna h2').nth(3)] },
   acertar: { dados: 'acertar', preparar: (p) => ir(p, 'entregas'), marcas: (p) => [p.getByText('Falta receber').first(), botao(p, 'Receber do motoboy')] },
   'online-novo': { dados: 'online', preparar: (p) => ir(p, 'entregas'), marcas: (p) => [p.locator('.entregas-coluna h2').first(), botao(p, 'Aceitar pedido'), p.getByRole('link', { name: 'WhatsApp' }).first(), botao(p, 'Recusar')] },

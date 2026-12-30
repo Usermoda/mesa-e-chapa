@@ -7,7 +7,7 @@
 import { useState, useEffect } from '/lib/preact.js';
 
 const CHAVE = 'uso-computador', USOS = ['completo', 'retaguarda'];
-export const DE_VENDA = ['caixa', 'mesas', 'delivery', 'entregas', 'fechar']; // telas que a retaguarda não mostra
+export const DE_VENDA = ['caixa', 'mesas', 'delivery', 'entregas', 'cozinha', 'fechar']; // telas que a retaguarda não mostra
 
 const ler = () => { try { return localStorage.getItem(CHAVE) === 'retaguarda' ? 'retaguarda' : 'completo'; } catch { return 'completo'; } };
 export function mudarUso(uso) { try { localStorage.setItem(CHAVE, uso); } catch { /* sem espaço: fica completo */ } window.dispatchEvent(new Event(CHAVE)); }

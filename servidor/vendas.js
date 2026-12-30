@@ -7,10 +7,13 @@ const { agora } = require('./banco');
 const { criarDestaque } = require('./destaque');
 const { exigir, texto, inteiro, comCidade, chave: validarChave } = require('./util');
 
-function criarVendas(banco, impressao, fiscal, estoque, fidelidade, taxas, sequencia) {
+function criarVendas(banco, impressao, fiscal, estoque, fidelidade, taxas, sequencia, cozinha) {
   const { um, todos, executar, transacao } = banco;
   const anotar = (eu, acao, detalhe = '') => executar('INSERT INTO registro (em, funcionario_id, acao, detalhe) VALUES (?,?,?,?)', agora(), eu.id, acao, detalhe);
   const ligado = (chave, nome) => exigir(banco.config()[chave] === '1', `${nome} está desligado em Ajustes.`);
+
+  // O pedido vai para a cozinha: aparece no painel e sai na impressora
+  const paraCozinha = (envio) => { cozinha.entrar(envio); impressao.pedido(envio); };
 
   const ganchos = {}; // o cardápio online se liga aqui para saber quando um pedido anda ou é cancelado
   const destaque = criarDestaque(banco);
@@ -84,7 +87,7 @@ function criarVendas(banco, impressao, fiscal, estoque, fidelidade, taxas, seque
   function comandaDoBalcao(id) {
     for (const e of todos('SELECT id FROM envios WHERE venda_id = ? AND na_cozinha = 0 ORDER BY id', id)) {
       executar('UPDATE envios SET na_cozinha = 1 WHERE id = ?', e.id);
-      impressao.pedido(e.id);
+      paraCozinha(e.id);
     }
   }
   function mandarParaCozinha(id) {
@@ -105,7 +108,7 @@ function criarVendas(banco, impressao, fiscal, estoque, fidelidade, taxas, seque
       const id = daMesa(mesa) ?? executar("INSERT INTO vendas (tipo, mesa, servico_pct, funcionario_id, aberta_em) VALUES ('mesa',?,?,?,?)",
         mesa, Number(banco.config().servico_pct), eu.id, agora()).id;
       executar('UPDATE vendas SET quer_conta = 0 WHERE id = ?', id);
-      impressao.pedido(incluirItens(id, dados, eu));
+      paraCozinha(incluirItens(id, dados, eu));
       return ler(id);
     });
   }
@@ -145,7 +148,7 @@ function criarVendas(banco, impressao, fiscal, estoque, fidelidade, taxas, seque
         dados.tipo === 'balcao' ? null : online ? 'novo' : 'cozinha', forma, inteiro(dados.troco_para ?? 0, 'troco'), eu.id, agora(), online ? 'online' : '', online?.nome ?? '', online?.telefone ?? '', sequencia.proximo()).id;
       const envio = incluirItens(id, dados, eu);
       if (dados.cupom) fidelidade.porNaVenda(ler(id), dados.cupom, online);
-      if (dados.tipo !== 'balcao' && !online) { impressao.pedido(envio); if (!dados.ver_nota) impressao.conta(ler(id)); }
+      if (dados.tipo !== 'balcao' && !online) { paraCozinha(envio); if (!dados.ver_nota) impressao.conta(ler(id)); }
       if (cozinha) comandaDoBalcao(id);
       return ler(id);
     });
@@ -353,7 +356,7 @@ function criarVendas(banco, impressao, fiscal, estoque, fidelidade, taxas, seque
       executar('UPDATE vendas SET entrega_status = ? WHERE id = ?', para, id);
       ganchos.andou?.(v, para);
       if (v.entrega_status === 'novo') { // pedido de aplicativo ou do cardápio online que acabou de ser aceito
-        for (const e of todos('SELECT id FROM envios WHERE venda_id = ?', id)) impressao.pedido(e.id);
+        for (const e of todos('SELECT id FROM envios WHERE venda_id = ?', id)) paraCozinha(e.id);
         impressao.conta(ler(id));
       }
       return tentarEncerrar(id);
