@@ -9,8 +9,9 @@ const FAZ = {
   atendente: 'Caixa, mesas, delivery e clientes.',
   garcom: 'Só lança pedidos nas mesas.',
   motoboy: 'Só vê os pedidos para entregar, com a rota, e marca o que entregou.',
+  cozinha: 'Só vê o painel da cozinha e marca o que está fazendo e o que ficou pronto.',
 };
-const TIPOS = ['garcom', 'motoboy', 'atendente', 'gestor', 'admin']; // na ordem em que aparecem na ficha
+const TIPOS = ['garcom', 'motoboy', 'cozinha', 'atendente', 'gestor', 'admin']; // na ordem em que aparecem na ficha
 
 export function Usuarios({ a }) {
   const [aberto, abrir] = useState(null), [provisoria, mostrar] = useState(null); // provisoria: { nome, usuario, senha }

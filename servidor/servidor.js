@@ -19,6 +19,7 @@ const Formatos = require('../telas/formatos.js');
 const { criarFiscal } = require('./fiscal');
 const { criarVendas } = require('./vendas');
 const { criarSequencia } = require('./sequencia');
+const { criarCozinha } = require('./cozinha');
 const { criarIntegracoes } = require('./integracoes');
 const { criarCopiaDeCardapio } = require('./copiar-cardapio');
 const { criarCopia, abrir: abrirCopia } = require('./copia');
@@ -44,7 +45,7 @@ const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 // O aplicativo Android vem junto com o programa. Rodando sem instalador, ele pode não existir.
 const temApk = () => fs.existsSync(path.join(TELAS, 'baixar', 'Mesa-e-Chapa.apk'));
 
-const NIVEL = { admin: 4, gestor: 3, atendente: 2, garcom: 1, motoboy: 0.5 }; // o motoboy não vê mesas nem cardápio
+const NIVEL = { admin: 4, gestor: 3, atendente: 2, garcom: 1, motoboy: 0.5, cozinha: 0.5 }; // o motoboy e a cozinha não veem mesas nem cardápio: cada um só tem a própria tela
 
 // Cadastros simples: colunas que a tela pode gravar e como conferir cada uma
 const t = (nome, max, obrig = true) => (v) => texto(v, nome, max, obrig);
@@ -129,7 +130,8 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
   const estoque = criarEstoque(banco);
   const mapa = criarMapa(arquivoBanco === ':memory:' ? ':memory:' : path.join(path.dirname(arquivoBanco), 'mapa.db'), sistema.mapa);
   const taxas = criarTaxas(banco, mapa);
-  const vendas = criarVendas(banco, impressao, notas, estoque, fidelidade, taxas, sequencia);
+  const cozinha = criarCozinha(banco, impressao.titulo);
+  const vendas = criarVendas(banco, impressao, notas, estoque, fidelidade, taxas, sequencia, cozinha);
   const entregador = criarEntregador(banco, vendas, mapa, taxas), { principal, restaurante } = taxas;
   const daqui = (cidade) => (cidade === principal() ? '' : cidade); // no cadastro, a cidade do restaurante fica vazia
   // A cidade do restaurante precisa ter mapa: se a escolhida não baixou, vale a primeira que tem
@@ -229,6 +231,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     return c && banco.um('SELECT f.id, f.nome, f.usuario, f.papel, f.trocar_pin FROM sessoes s JOIN funcionarios f ON f.id = s.funcionario_id WHERE s.token_hash = ? AND f.ativo = 1', hashToken(c));
   }
   const { local, daInternet } = Acesso;
+  const naCozinha = (eu) => exigir(eu.papel !== 'motoboy', 'Você não tem permissão para isto.', 403);
   const soMotoboy = (eu) => exigir(eu.papel === 'motoboy', 'Esta tela é do motoboy.', 403);
 
   function configPublica() {
@@ -456,7 +459,7 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
     ['DELETE', '/api/clientes/:n/enderecos/:n', 2, ({ p }) => { banco.executar('UPDATE enderecos SET ativo = 0 WHERE id = ? AND cliente_id = ?', p[1], p[0]); return cliente(p[0]); }],
     ['GET', '/api/clientes/:n/exportar', 3, ({ p }) => ({ ...cliente(p[0]), fidelidade: fidelidade.exportar(p[0]), pedidos: banco.todos('SELECT id, numero, tipo, status, total, endereco, aberta_em FROM vendas WHERE cliente_id = ? ORDER BY id', p[0]) })],
     ['DELETE', '/api/clientes/:n', 3, ({ p, eu }) => { apagarCliente(p[0], eu); return { ok: true }; }],
-    ['GET', '/api/entregas', 2, () => vendas.entregas().map((v) => ({ ...v, motoboy: entregador.deQuem(v.id), online: online.paraRestaurante(v) }))],
+    ['GET', '/api/entregas', 2, () => vendas.entregas().map((v) => ({ ...v, motoboy: entregador.deQuem(v.id), online: online.paraRestaurante(v), cozinha_pronta: cozinha.terminou(v.id) }))],
     ['POST', '/api/entregas/:n/recusar', 2, ({ p, corpo, eu }) => { online.recusar(p[0], corpo.motivo, eu); return { ok: true }; }],
     ['POST', '/api/entregas/:n', 2, async ({ p, corpo }) => {
       const antes = vendas.ler(p[0]);
@@ -466,6 +469,11 @@ function criarServidor({ arquivoBanco, porta = 8090, sistema = {} }) {
       if (canal && antes.entrega_status !== 'novo') integracoes.informar(antes, corpo.para).catch((e) => console.error('Aviso ao aplicativo:', e.message));
       return v;
     }],
+
+    // Painel da cozinha
+    ['GET', '/api/cozinha', 0.5, ({ eu }) => { naCozinha(eu); return cozinha.lista(); }],
+    ['POST', '/api/cozinha/limpar', 0.5, ({ corpo, eu }) => { naCozinha(eu); return cozinha.limpar(corpo.ids); }],
+    ['POST', '/api/cozinha/:n', 0.5, ({ p, corpo, eu }) => { naCozinha(eu); return cozinha.andar(p[0], corpo.de, corpo.para); }],
 
     // Motoboy
     ['GET', '/api/motoboy', 0.5, ({ eu }) => { soMotoboy(eu); return { ...entregador.lista(eu), online: banco.config().endereco_online }; }],

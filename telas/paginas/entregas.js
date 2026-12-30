@@ -123,6 +123,7 @@ function Pedido({ v, acoes }) {
   const entregaAgora = etapa === 'rua' || (etapa === 'cozinha' && retirada);
   const receberJa = etapa === 'cozinha' && !retirada && v.falta > 0, novoOnline = !!v.online && etapa === 'novo', podeCancelar = !v.canal && !novoOnline && pode(eu, 'gestor');
   return html`<article class="cartao entregas-pedido" aria-label=${'Pedido ' + v.rotulo}>${nome}
+    ${etapa === 'cozinha' && v.cozinha_pronta && html`<div><span class="etiqueta verde">Pronto na cozinha</span></div>`}
     <${Motoboy} m=${v.motoboy} />
     <div class="entregas-linha"><${Icone} nome="pessoa" t="1.15" /><div><b>${v.cliente?.nome || 'Cliente'}</b>${v.cliente?.telefone && html`<br /><span class="valor">${telefone(v.cliente.telefone)}</span>`}${v.online?.cadastro && v.online.cadastro !== v.cliente?.nome && html`<br /><span class="suave">Telefone já cadastrado: ${v.online.cadastro}</span>`}<br /><span class="suave">Pediu às ${hora(v.aberta_em)}</span></div></div>
     <div class="entregas-linha"><${Icone} nome=${retirada ? 'sacola' : 'lugar'} t="1.15" /><div>${retirada ? html`<b>O cliente vem buscar</b>` : html`<b>${v.bairro}</b><br />${v.endereco}`}</div></div>

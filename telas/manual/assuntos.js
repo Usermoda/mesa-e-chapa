@@ -150,6 +150,29 @@ export const ASSUNTOS = [
     }],
   },
   {
+    id: 'cozinha', grupo: 'Todo dia', nome: 'Painel da cozinha', icone: 'cozinha', papel: 'atendente', tela: 'cozinha',
+    resumo: 'Todos os pedidos num lugar só: balcão, mesas, delivery, cardápio online e aplicativos.',
+    busca: 'cozinha painel kanban preparar fazendo pronto tv tablet cozinheiro chapa atrasado',
+    partes: [{
+      titulo: 'Um botão por etapa', foto: 'cozinha',
+      passos: [
+        'O pedido chega sozinho em **Fazer**, com um som. O mais antigo fica em cima.',
+        'Vai fazer? Toque em **Começar**.',
+        'Terminou? Toque em **Pronto**. Se for entrega, a tela **Entregas** mostra **Pronto na cozinha**.',
+        'Alguém levou? Toque em **Já levaram**, e o pedido sai do painel.',
+      ],
+      dica: 'O tempo fica amarelo com 15 minutos e vermelho com 30. Tocou errado? A seta ao lado do botão volta uma etapa.',
+    }, {
+      titulo: 'Deixar na cozinha, numa TV, num tablet ou num celular',
+      passos: [
+        'O Admin vai em **Ajustes**, **Usuários**, toca em **Novo usuário** e escolhe o tipo **Cozinha**.',
+        'No aparelho da cozinha, abra o programa e entre com esse usuário. Ele abre direto no painel e não vê o caixa.',
+        'Toque uma vez na tela, para o aparelho liberar o som.',
+      ],
+      dica: 'A comanda continua saindo na impressora, como antes. O painel é um complemento.',
+    }],
+  },
+  {
     id: 'entregas', grupo: 'Todo dia', nome: 'Acompanhar as entregas', icone: 'moto', papel: 'atendente', tela: 'entregas',
     resumo: 'Mostra onde está cada pedido, da cozinha até a casa do cliente.',
     busca: 'motoboy rua cozinha entregue saiu ifood 99 aplicativo número sequência zerar numeração',
