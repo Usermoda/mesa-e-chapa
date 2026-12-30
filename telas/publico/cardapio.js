@@ -4,7 +4,7 @@
 import { html, useState, useRef, useEffect, reais, semAcento, Quantidade, Faixa } from '/base.js';
 import { Icone } from '/icones.js';
 import { Foto } from '/comida.js';
-import { pedir, usePagina, opcoesDe, Topo } from '/publico/base.js';
+import { pedir, usePagina, opcoesDe, Topo, Empresa } from '/publico/base.js';
 
 export function Cardapio({ conta }) {
   const { loja, ir, pedidos, mudarPedidos } = usePagina();
@@ -35,7 +35,8 @@ export function Cardapio({ conta }) {
       ${!partes.length && html`<div class="vazio"><${Icone} nome="cardapio" t="3" /><p>${procura ? `Nada encontrado com “${busca.trim()}”.` : 'O cardápio ainda está vazio.'}</p></div>`}
       ${partes.map((c) => html`<section key=${c.id} data-parte=${c.id} class="coluna" style="gap:.6rem"><h2>${c.nome}</h2>
         <div class="loja-produtos">${c.produtos.map((p) => html`<a key=${p.id} class="cartao loja-produto" href=${'#produto/' + p.id}><span class="cresce"><b>${p.nome}</b>${p.descricao && html`<small>${p.descricao}</small>`}<span class="forte valor">${reais(p.preco)}</span></span>
-          <span class="loja-foto"><${Foto} produto=${p} /></span></a>`)}</div></section>`)}</div>
+          <span class="loja-foto"><${Foto} produto=${p} /></span></a>`)}</div></section>`)}
+      <${Empresa} /></div>
     ${conta.quantidade > 0 && html`<div class="tela-pe"><button type="button" class="botao grande largo loja-total" onClick=${() => ir(conta.sei_onde ? 'conferir' : 'onde')}><span class="linha" style="gap:.5rem"><${Icone} nome="sacola" />Ver meu pedido (${conta.quantidade})</span><span class="valor">${reais(conta.subtotal)}</span></button></div>`}</div>`;
 }
 

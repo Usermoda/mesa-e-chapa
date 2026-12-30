@@ -329,6 +329,9 @@ const MIGRACOES = [
   -- Quanto valem, em centavos inteiros, todas as unidades deste movimento. Na entrada, é o que foi pago
   ALTER TABLE estoque_movimentos ADD COLUMN custo INTEGER;
   `,
+  // 1 = bebida alcoólica: não aparece no cardápio online, porque pela internet é preciso conferir a idade antes (Decreto 12.880/2026).
+  // Começa em 0 em todos: quem marca é o restaurante
+  'ALTER TABLE produtos ADD COLUMN alcoolico INTEGER NOT NULL DEFAULT 0',
 ];
 
 // Valores usados enquanto a pessoa não personaliza
