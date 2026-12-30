@@ -223,6 +223,53 @@ test('iFood e 99Food com servidor de mentira', async () => {
   await m.s.fechar();
 });
 
+test('custo: a entrada faz a média, a venda guarda o custo do dia e só a gerência vê', async () => {
+  const m = await montar(); const id = m.prod('Pudim').id, rota = `/estoque/${id}`;
+  await m.admin('POST', `/cadastro/produtos/${id}`, { controla_estoque: true });
+  const mexer = (d, status) => m.admin('POST', rota, { chave: chave(), ...d }, status), produto = async () => (await m.admin('GET', '/estoque')).produtos.find((p) => p.id === id), ultimo = async () => (await m.admin('GET', '/estoque')).movimentos[0];
+  await mexer({ tipo: 'entrada', qtd: 4 }); assert.equal((await produto()).custo, null); assert.equal((await ultimo()).custo, null); // sem valor: não se sabe
+  await mexer({ tipo: 'entrada', qtd: 6, custo: 1800 }); assert.equal((await produto()).custo, 300); // os 4 de antes não tinham custo: vale o que chegou
+  await mexer({ tipo: 'entrada', qtd: 10, custo: 4000 }); assert.equal((await produto()).custo, 350); assert.equal((await ultimo()).custo, 4000); // 10 x 3,00 + 40,00, em 20
+  const repete = { chave: chave(), tipo: 'entrada', qtd: 1, custo: 9999 }; await m.admin('POST', rota, repete); const media = (await produto()).custo; await m.admin('POST', rota, repete); assert.equal((await produto()).custo, media); // o Wi-Fi repetiu
+  assert.equal(media, 809.4762); // (20 x 350 + 9999) / 21
+  await m.admin('POST', rota + '/custo', { custo: 350 }); await mexer({ tipo: 'entrada', qtd: 1 }); assert.equal((await produto()).custo, 350); // chegou sem valor: a média fica
+  await mexer({ tipo: 'perda', qtd: 2, motivo: 'Caiu' }); assert.equal((await ultimo()).custo, 700); assert.equal((await produto()).custo, 350);
+  // A venda guarda o custo do dia, e ele não muda depois. Nem o garçom nem o caixa recebem o custo
+  const v = await m.garcom('POST', '/mesas/1/pedido', { chave: chave(), itens: [{ produto_id: id, qtd: 2 }] }), guardado = () => m.s.banco.um('SELECT custo FROM venda_itens WHERE id = ?', v.itens[0].id).custo;
+  assert.equal(guardado(), 350); await m.admin('POST', rota + '/custo', { custo: 500 }); assert.equal(guardado(), 350);
+  assert.doesNotMatch(JSON.stringify([v, await m.garcom('GET', '/cardapio'), await m.vendedor('GET', `/vendas/${v.id}`)]), /custo/);
+  await m.vendedor('POST', rota + '/custo', { custo: 1 }, 403); await m.vendedor('GET', '/estoque', null, 403);
+  for (const custo of [-1, 1.5, '300', undefined]) await m.admin('POST', rota + '/custo', { custo }, 400); await mexer({ tipo: 'entrada', qtd: 1, custo: -5 }, 400);
+  // Estoque negativo não entra na conta, e custo zero (brinde) é diferente de não saber
+  await m.admin('POST', '/ajustes', { estoque_bloquear: '0' }); await mexer({ tipo: 'contagem', qtd: 0 }); await m.garcom('POST', '/mesas/1/pedido', { chave: chave(), itens: [{ produto_id: id, qtd: 3 }] });
+  await mexer({ tipo: 'entrada', qtd: 5, custo: 1000 }); assert.equal((await produto()).custo, 200);
+  await mexer({ tipo: 'entrada', qtd: 2, custo: 0 }); assert.equal((await produto()).custo, 100); // tinha 2 de 2,00 e vieram 2 de graça
+  // Produto sem controle de estoque também tem custo, e dá para apagar
+  const lanche = m.prod('X-Burger').id; await m.admin('POST', `/estoque/${lanche}/custo`, { custo: 1100 }); const custoDe = () => m.s.banco.um('SELECT custo FROM produtos WHERE id = ?', lanche).custo;
+  assert.equal(custoDe(), 1100); await m.admin('POST', `/estoque/${lanche}/custo`, { custo: null }); assert.equal(custoDe(), null); await m.admin('POST', '/estoque/99999/custo', { custo: 1 }, 404);
+  assert.equal(m.s.banco.todos("SELECT detalhe FROM registro WHERE acao = 'mudou o custo' ORDER BY id").at(-1).detalhe, 'X-Burger: de R$ 11,00 para sem custo');
+  await m.s.fechar();
+});
+
+test('relatório do estoque: compras, custo do que vendeu, sobra, perdas e o que está sem custo', async () => {
+  const m = await montar(); const pudim = m.prod('Pudim'), burger = m.prod('X-Burger'), forma = (await m.vendedor('GET', '/cardapio')).formas[0].id;
+  await m.admin('POST', '/caixa/abrir', { valor: 0 }).catch(() => {}); await m.admin('POST', `/cadastro/produtos/${pudim.id}`, { controla_estoque: true });
+  const mexer = (d) => m.admin('POST', `/estoque/${pudim.id}`, { chave: chave(), ...d }), hoje = m.s.banco.um("SELECT date('now', 'localtime') AS d").d, ver = (de = hoje) => m.admin('GET', `/relatorio/estoque?de=${de}&ate=${de}`);
+  const vender = async (itens, desconto = 0) => { const v = await m.vendedor('POST', '/vendas', { chave: chave(), tipo: 'balcao', itens }); if (desconto) m.s.banco.executar('UPDATE vendas SET desconto = ? WHERE id = ?', desconto, v.id); const { falta } = await m.vendedor('GET', `/vendas/${v.id}`); return m.vendedor('POST', `/vendas/${v.id}/pagar`, { chave: chave(), forma_id: forma, recebido: falta }); };
+  await mexer({ tipo: 'entrada', qtd: 3 }); await vender([{ produto_id: pudim.id, qtd: 1 }]); // ainda sem custo
+  await mexer({ tipo: 'entrada', qtd: 18, custo: 9000 }); await mexer({ tipo: 'perda', qtd: 2, motivo: 'Caiu' }); await mexer({ tipo: 'contagem', qtd: 17 }); // 5,00 cada; tinha 18, faltou 1
+  // Um pudim e um X-Burger (sem custo) com desconto: cada um leva a sua parte. A conta cancelada e a aberta não entram
+  const conta = pudim.preco + burger.preco, desconto = 420, parte = Math.round(pudim.preco - pudim.preco * desconto / conta); await vender([{ produto_id: pudim.id, qtd: 1 }, { produto_id: burger.id, qtd: 1 }], desconto);
+  await m.admin('POST', '/mesas/1/pedido', { chave: chave(), itens: [{ produto_id: pudim.id, qtd: 1 }] }); const c = await vender([{ produto_id: pudim.id, qtd: 1 }]); await m.admin('POST', `/vendas/${c.id ?? c.venda.id}/cancelar`, { motivo: 'Engano' });
+  const r = await ver(), linha = r.produtos.find((p) => p.nome === 'Pudim');
+  assert.deepEqual(linha, { nome: 'Pudim', qtd: 1, qtd_sem: 1, vendido: parte, sem_custo: pudim.preco, custo: 500, sobra: parte - 500 });
+  assert.deepEqual(r.total, { vendido: parte, custo: 500, sobra: parte - 500, sem_custo: pudim.preco + conta - desconto - parte, compras: 9000, compras_sem_valor: 1, perdas: 1500, perdas_sem_custo: 0, estoque: 15 * 500, estoque_sem_custo: 0 });
+  assert.deepEqual(r.compras, [{ nome: 'Pudim', qtd: 21, valor: 9000, sem: 1 }]); assert.deepEqual(r.perdas, [{ nome: 'Pudim', qtd: 3, valor: 1500, sem: 0 }]);
+  const antes = await ver('2020-01-01'); assert.deepEqual([antes.produtos, antes.compras, antes.perdas, antes.total.sobra, antes.total.estoque], [[], [], [], 0, 7500]);
+  await m.vendedor('GET', `/relatorio/estoque?de=${hoje}&ate=${hoje}`, null, 403); await m.admin('GET', '/relatorio/estoque?de=x&ate=y', null, 400);
+  await m.s.fechar();
+});
+
 test('estoque: baixa na venda, bloqueia, devolve e registra', async () => {
   const m = await montar(); const id = m.prod('Pudim').id;
   await m.admin('POST', `/estoque/${id}`, { chave: chave(), tipo: 'entrada', qtd: 5 }, 400); // ainda não controla

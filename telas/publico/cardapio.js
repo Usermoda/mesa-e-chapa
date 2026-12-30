@@ -1,7 +1,7 @@
 // =====================================================================
 // CARDÁPIO DO CLIENTE: a lista de produtos e a tela de um produto
 // =====================================================================
-import { html, useState, useRef, useEffect, reais, semAcento, Quantidade } from '/base.js';
+import { html, useState, useRef, useEffect, reais, semAcento, Quantidade, Faixa } from '/base.js';
 import { Icone } from '/icones.js';
 import { Foto } from '/comida.js';
 import { pedir, usePagina, opcoesDe, Topo } from '/publico/base.js';
@@ -30,7 +30,7 @@ export function Cardapio({ conta }) {
         <button type="button" class="loja-eu" aria-label="Meus pedidos e meus dados" onClick=${() => ir('meus')}><${Icone} nome="pessoa" /></button></div>
       <div class="loja-info"><span><${Icone} nome="relogio" t="1.1" />${loja.aberto ? (loja.fecha === '00:00' ? 'Aberto até meia-noite' : `Aberto até ${loja.fecha}`) : loja.pausado ? 'Pausado por enquanto' : 'Fechado agora'}</span>${loja.aberto && prazo && html`<span><${Icone} nome="moto" t="1.1" />${prazo}</span>`}${qual && html`<span><${Icone} nome="lugar" t="1.1" />${qual}</span>`}</div></header>
     <div class="loja-barra"><div class="campo procurar"><${Icone} nome="busca" /><input type="search" aria-label="Procurar no cardápio" placeholder="Procurar no cardápio" autocomplete="off" value=${busca} onInput=${(e) => mudarBusca(e.target.value)} /></div>
-      ${partes.length > 1 && html`<nav class="loja-partes" aria-label="Partes do cardápio">${partes.map((c) => html`<button key=${c.id} type="button" class="escolha" aria-pressed=${c.id === escolhida} onClick=${() => irPara(c.id)}>${c.nome}</button>`)}</nav>`}</div>
+      ${partes.length > 1 && html`<${Faixa} nome="Partes do cardápio" classe="loja-partes">${partes.map((c) => html`<button key=${c.id} type="button" class="escolha" aria-pressed=${c.id === escolhida} onClick=${() => irPara(c.id)}>${c.nome}</button>`)}<//>`}</div>
     <div class="tela-meio coluna" ref=${meio} onScroll=${rolou}>
       ${!loja.aberto && html`<div class="aviso" role="status">${loja.pausado ? 'O restaurante parou de receber pedidos por enquanto. Tente daqui a pouco.' : `Estamos fechados. ${loja.abre ? `Abrimos ${loja.abre}. ` : ''}Você pode olhar o cardápio e deixar o pedido pronto.`}</div>`}
       ${pedidos[0]?.andando && html`<button type="button" class="aviso loja-andando" onClick=${() => ir('pedido/' + pedidos[0].codigo)}><span class="cresce">Seu pedido ${pedidos[0].numero} está em andamento</span><${Icone} nome="avancar" /></button>`}

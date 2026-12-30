@@ -72,8 +72,8 @@ function criarVendas(banco, impressao, fiscal, estoque, fidelidade, taxas, seque
       const obs = texto(it.obs, 'Observação', 80, false); // o que o cliente pediu e não está nas opções
       if (obs) detalhes.push(obs);
       const qtd = inteiro(it.qtd, 'quantidade', 1, 999);
-      const item = executar('INSERT INTO venda_itens (venda_id, envio_id, produto_id, nome, preco, qtd, detalhes) VALUES (?,?,?,?,?,?,?)',
-        vendaId, envioId, p.id, p.nome, preco, qtd, detalhes.join(', ')).id;
+      const item = executar('INSERT INTO venda_itens (venda_id, envio_id, produto_id, nome, preco, qtd, detalhes, custo) VALUES (?,?,?,?,?,?,?,?)',
+        vendaId, envioId, p.id, p.nome, preco, qtd, detalhes.join(', '), p.custo).id;
       estoque.baixar(item, p.id, qtd, eu.id, true);
     }
     return envioId;
@@ -377,8 +377,8 @@ function criarVendas(banco, impressao, fiscal, estoque, fidelidade, taxas, seque
         p.total - itens - p.taxa, p.pago_online, p.pagamento, p.troco_para, gerente.id, agora(), sequencia.proximo()).id;
       const envio = executar('INSERT INTO envios (chave, venda_id, recado, funcionario_id, em) VALUES (?,?,?,?,?)', `${p.canal}-${p.id}`, id, p.recado, gerente.id, agora()).id;
       for (const i of p.itens) {
-        const produto = i.codigo ? um('SELECT id FROM produtos WHERE codigo = ? AND ativo = 1', i.codigo) : null;
-        const item = executar('INSERT INTO venda_itens (venda_id, envio_id, produto_id, nome, preco, qtd, detalhes) VALUES (?,?,?,?,?,?,?)', id, envio, produto?.id ?? null, i.nome, i.preco, i.qtd, i.detalhes).id;
+        const produto = i.codigo ? um('SELECT id, custo FROM produtos WHERE codigo = ? AND ativo = 1', i.codigo) : null;
+        const item = executar('INSERT INTO venda_itens (venda_id, envio_id, produto_id, nome, preco, qtd, detalhes, custo) VALUES (?,?,?,?,?,?,?,?)', id, envio, produto?.id ?? null, i.nome, i.preco, i.qtd, i.detalhes, produto?.custo ?? null).id;
         estoque.baixar(item, produto?.id, i.qtd, gerente.id, false); // o aplicativo já vendeu: não dá para recusar aqui
       }
       return ler(id);
