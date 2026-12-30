@@ -320,6 +320,15 @@ const MIGRACOES = [
   ALTER TABLE funcionarios_novo RENAME TO funcionarios;
   CREATE UNIQUE INDEX usuario_unico ON funcionarios (usuario) WHERE ativo = 1;
   `,
+  // Custo dos produtos (servidor/estoque.js). Vazio (NULL) = ninguém informou, que é diferente de custar zero
+  `
+  -- Quanto custa UMA unidade, em centavos. É uma média, então pode ter casas depois da vírgula: 24 por R$ 70,00 dá 291.6667
+  ALTER TABLE produtos ADD COLUMN custo REAL;
+  -- O custo de uma unidade no dia da venda. O custo muda depois, e a venda antiga continua com o dela
+  ALTER TABLE venda_itens ADD COLUMN custo REAL;
+  -- Quanto valem, em centavos inteiros, todas as unidades deste movimento. Na entrada, é o que foi pago
+  ALTER TABLE estoque_movimentos ADD COLUMN custo INTEGER;
+  `,
 ];
 
 // Valores usados enquanto a pessoa não personaliza

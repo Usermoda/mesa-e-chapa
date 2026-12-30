@@ -1,9 +1,10 @@
 // AJUSTES > CARDÁPIO: produtos e categorias (as opções ficam em opcoes.js e a foto em foto.js)
-import { html, useState, api, recado, reais, paraCampo, semAcento, Acao, Campo, CampoDinheiro, Lista, SimNao, Janela } from '/base.js';
+import { html, useState, api, recado, reais, centavos, paraCampo, semAcento, Acao, Campo, CampoDinheiro, Lista, SimNao, Janela } from '/base.js';
 import { Icone } from '/icones.js';
 import { Foto } from '/comida.js';
 import { Ficha, Parte, Novo, Mudar, numeroInteiro } from '/paginas/ajustes/comum.js';
 import { CampoFoto } from '/paginas/ajustes/foto.js';
+import { Sobra } from '/paginas/estoque.js';
 import { CopiarCardapio } from '/paginas/ajustes/copiar-cardapio.js';
 import { Opcoes, OpcoesDoProduto, OferecerOpcoes, dinheiro } from '/paginas/ajustes/opcoes.js';
 
@@ -48,7 +49,9 @@ function FichaProduto({ a, item, categoria, fechar, avisar }) {
   const [imagem, mudarImagem] = useState(null), [novas, mudarNovas] = useState([]), [rascunho, mudarRascunho] = useState(null); // foto e opções que esperam o Salvar
   const p = item || { nome: '', descricao: '', online: 1, categoria_id: Number(categoria), disponivel: 1, controla_estoque: 0, estoque_minimo: 0, codigo: '', ncm: '', cest: '', cfop: '', csosn_cst: '', origem: '0', unidade: 'UN', cst_ibscbs: '', cclasstrib: '' };
   const inicial = { ...Object.fromEntries(['nome', 'descricao', 'online', 'categoria_id', 'disponivel', 'controla_estoque', 'codigo', ...FISCAIS.map(([k]) => k)].map((k) => [k, p[k]])), preco: item ? paraCampo(p.preco) : '', estoque_minimo: String(p.estoque_minimo) };
+  const custoAntes = item?.custo != null ? paraCampo(item.custo) : '', [custo, mudarCusto] = useState(custoAntes); // grava separado: é de cada loja, mesmo quando o produto vem da matriz
   const montar = (f) => {
+    if (custo.trim()) dinheiro(custo, 'Quanto custa para você');
     if (rascunho?.nome.trim()) throw new Error('Falta tocar em Criar para guardar a opção.');
     const corpo = { ...f, nome: f.nome.trim(), descricao: f.descricao.trim(), online: f.online ? 1 : 0, preco: dinheiro(f.preco, 'Preço'), categoria_id: Number(f.categoria_id), disponivel: f.disponivel ? 1 : 0, controla_estoque: f.controla_estoque ? 1 : 0 };
     if (f.controla_estoque) corpo.estoque_minimo = numeroInteiro(f.estoque_minimo, 'Avisar quando chegar em'); else delete corpo.estoque_minimo;
@@ -57,6 +60,7 @@ function FichaProduto({ a, item, categoria, fechar, avisar }) {
   // Depois de salvar o produto: envia a foto e as opções. Se algo falhar, o produto continua salvo e a pessoa é avisada.
   const depois = async (id, nome) => {
     const faltou = [];
+    if (custo !== custoAntes) try { await api(`/estoque/${id}/custo`, { custo: custo.trim() ? dinheiro(custo, 'Custo') : null }); } catch (e) { faltou.push(`O custo não foi guardado. ${e.message}`); }
     if (imagem !== null) try { await (imagem ? api(`/produtos/${id}/foto`, { imagem }) : api(`/produtos/${id}/foto`, null, 'DELETE')); } catch (e) { faltou.push(`A foto não foi ${imagem ? 'guardada' : 'tirada'}. ${e.message}`); }
     for (const o of novas) try { await api('/cadastro/opcoes', { ...o, produto_id: id }); } catch (e) { faltou.push(`A opção ${o.nome} não foi criada. ${e.message}`); }
     if (faltou.length) avisar({ nome, faltou });
@@ -68,6 +72,7 @@ function FichaProduto({ a, item, categoria, fechar, avisar }) {
       <${Campo} nome="Nome" valor=${f.nome} mudar=${m('nome')} maxlength="80" />
       <div class="aj-dois"><${CampoDinheiro} nome="Preço (R$)" valor=${f.preco} mudar=${m('preco')} />
         <${Lista} nome="Categoria" valor=${f.categoria_id} mudar=${m('categoria_id')} opcoes=${a.dados.categorias.map((c) => [c.id, c.nome])} /></div>
+      <${CampoDinheiro} nome="Quanto custa para você? (R$)" ajuda=${centavos(custo) !== null && centavos(f.preco) ? html`<${Sobra} preco=${centavos(f.preco)} custo=${custo === custoAntes ? item.custo : centavos(custo)} />` : 'O cliente e o garçom não veem. Se não souber, deixe vazio.'} valor=${custo} mudar=${mudarCusto} maxlength="14" />
       <${Campo} nome="Descrição" ajuda="O que vem nele. Aparece no cardápio online. Pode deixar vazio." valor=${f.descricao} mudar=${m('descricao')} maxlength="200" />
       <${SimNao} nome="Mostrar no cardápio online?" valor=${f.online} mudar=${m('online')} />
       <${SimNao} nome="Tem hoje?" ajuda="Não: aparece como em falta." valor=${f.disponivel} mudar=${m('disponivel')} />

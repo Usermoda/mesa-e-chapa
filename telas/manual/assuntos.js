@@ -418,7 +418,7 @@ export const ASSUNTOS = [
   {
     id: 'estoque', grupo: 'Para quem cuida', nome: 'Controlar o estoque', icone: 'estoque', papel: 'gestor', tela: 'estoque',
     resumo: 'Você escolhe quais produtos controlar. Funciona bem para bebidas e doces prontos.',
-    busca: 'mercadoria chegou perda contagem acabando',
+    busca: 'mercadoria chegou perda contagem acabando custo compra lucro margem',
     partes: [{
       titulo: 'Quando a quantidade muda', foto: 'estoque',
       passos: [
@@ -427,12 +427,20 @@ export const ASSUNTOS = [
         'Contou e deu diferente? Toque em **Contei** e digite quantos existem de verdade.',
       ],
       dica: 'Cada venda diminui a quantidade sozinha. Se a venda for cancelada, o produto volta.',
+    }, {
+      titulo: 'Quanto a mercadoria custou', foto: 'custo',
+      passos: [
+        'Em **Chegou**, diga quantos vieram e quanto custou.',
+        'Escolha se o valor é **Por tudo** ou de **Cada um**.',
+        'A lista mostra quanto custa cada um, por quanto você vende e quanto sobra. Para corrigir, toque no custo.',
+      ],
+      dica: 'Quando o preço da compra muda, o programa faz a média sozinho. Lanche também pode ter custo: em Ajustes, no Cardápio, toque em **Mudar**.',
     }],
   },
   {
     id: 'relatorios', grupo: 'Para quem cuida', nome: 'Ver quanto vendeu', icone: 'grafico', papel: 'gestor', tela: 'relatorios',
     resumo: 'Quanto vendeu, o que mais saiu e como os clientes pagaram.',
-    busca: 'relatório vendas total planilha excel cancelar venda fechamento',
+    busca: 'relatório financeiro estoque custo sobra lucro compras perdas vendas total planilha excel cancelar venda fechamento',
     partes: [{
       titulo: 'Escolher o período', foto: 'relatorios',
       passos: [
@@ -440,6 +448,14 @@ export const ASSUNTOS = [
         'Veja o total e os produtos mais vendidos.',
         'Para abrir no Excel, toque em **Baixar planilha**.',
       ],
+    }, {
+      titulo: 'Quanto sobrou depois do custo', foto: 'relatorio-estoque',
+      passos: [
+        'No alto da tela de relatórios, toque em **Estoque**.',
+        'Veja quanto sobrou nas vendas, já sem o custo dos produtos.',
+        'Confira também quanto gastou em compras e quanto perdeu.',
+      ],
+      dica: 'Produto sem custo fica fora da conta e aparece em **Vendidos sem custo**. Luz, gás, taxas e salários não são descontados.',
     }],
   },
   {
