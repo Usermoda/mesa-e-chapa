@@ -27,7 +27,7 @@ Funciona como franquia: na lista aparece **uma marca só**, e o aplicativo indic
 
 A distância é em linha reta, como na taxa por quilômetro.
 
-**Para uma loja aparecer:** ela precisa estar ligada na matriz ([filiais.md](filiais.md)), ter o **próprio** endereço de cardápio online ligado, o mapa da cidade baixado e o endereço da loja preenchido. A lista muda até 3 minutos depois. Todas as lojas precisam da versão 0.9.5 ou mais nova.
+**Para uma loja aparecer:** ela precisa estar ligada na matriz ([filiais.md](filiais.md)), ter o **próprio** endereço de cardápio online ligado, o mapa da cidade baixado e o endereço da loja preenchido. A lista muda até 3 minutos depois. Todas as lojas precisam da versão 0.9.9 ou mais nova.
 
 ## O que falta
 - **Lista de restaurantes dentro do aplicativo** e **avisos com o aplicativo fechado**: dependem de um serviço na internet e das contas do dono. Por enquanto a página do pedido muda sozinha enquanto está aberta.

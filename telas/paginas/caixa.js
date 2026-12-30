@@ -49,7 +49,16 @@ export function Caixa() {
 
   // Pagou: a tela volta limpa para a próxima venda. Saiu sem pagar: a venda fica em "Contas abertas".
   const pagou = () => { receber(null); escolher(null); verConta(false); recarregar(); };
-  const saiuSemPagar = () => { const v = recebendo; receber(null); recarregar(); if (v.tipo === 'balcao') { mudarAba('contas'); escolher(v.id); verConta(true); } };
+  // No balcão, o pedido vai para a cozinha mesmo assim: senão ele ficaria esquecido, sem ninguém preparar.
+  const saiuSemPagar = async () => {
+    const v = recebendo; receber(null);
+    if (v.tipo === 'balcao') {
+      mudarAba('contas'); escolher(v.id); verConta(true);
+      // 409 = a conta já foi paga ou cancelada em outro aparelho: não há o que mandar
+      if (!v.na_cozinha) try { await api(`/vendas/${v.id}/cozinha`, {}); recado(`${nomeConta(v, config)} foi para a cozinha. Falta receber.`); } catch (e) { if (e.status !== 409) recado(`O pedido não foi para a cozinha. ${e.message}`, true); }
+    }
+    recarregar();
+  };
 
   return html`<div class=${'caixa ' + (naConta ? 'conta' : 'escolher')}><style>${ESTILO}</style>
     <section class="tela caixa-lista">
@@ -82,7 +91,7 @@ export function Caixa() {
 
 // ---------- O pedido que está sendo montado ----------
 // "Enviar para a cozinha" imprime a comanda e deixa a conta em "Contas abertas", para receber depois.
-// "Receber" cobra já, e a comanda sai quando o pagamento termina.
+// "Receber" cobra já, e a comanda sai no pagamento ou, se a pessoa fechar a janela sem receber, nessa hora.
 function VendaNova({ cardapio, carrinho, voltar, receber, recarregar }) {
   const [texto, mudarTexto] = useGuardado('caixa/recado', ''); // recado para a cozinha
   const { config } = useApp(), fidelidade = config.fidelidade === '1'; // só aparece se existe campanha ou cupom ligado

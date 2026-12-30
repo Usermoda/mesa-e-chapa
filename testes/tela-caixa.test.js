@@ -47,13 +47,13 @@ test('vender: 2 X-Burger, um sem cebola e sem ervilha, em linhas separadas; a co
   await botao(p, 'Não imprimir').click(); await p.getByText('Toque nos produtos para montar o pedido.').waitFor(); assert.equal(await p.locator('.cardapio-qtd').count(), 0);
 }));
 
-test('vender: sair sem pagar deixa a venda em Contas abertas, e dá para receber depois', () => usar({ papel: 'atendente' }, async (a, p) => {
+test('vender: sair sem pagar manda para a cozinha, deixa em Contas abertas, e dá para receber depois', () => usar({ papel: 'atendente' }, async (a, p) => {
   const antes = (await cozinha(a)).length;
   await botao(p, 'Doces').click(); await botao(p, /^Colocar Pudim/).click(); await botao(p, /^Colocar no pedido/).click();
   await botao(p, 'Receber').click(); await botao(p, 'Pix').waitFor(); await botao(p, 'Fechar').click();
   assert.equal(await botao(p, /^Contas abertas/).getAttribute('aria-pressed'), 'true');
-  await cartao(p, 'Balcão').getByText('Falta pagar').waitFor(); await p.getByText('Este pedido ainda não foi para a cozinha.').waitFor();
-  assert.equal((await cozinha(a)).length, antes); assert.equal((await abertas(a)).filter((v) => v.tipo === 'balcao').length, 1);
+  await cartao(p, 'Balcão').getByText('Na cozinha, falta pagar').waitFor(); await p.getByText('Este pedido já foi para a cozinha.').waitFor(); await p.getByText(/^Balcão \d+ foi para a cozinha/).waitFor();
+  assert.equal((await cozinha(a)).length, antes + 1); assert.equal((await abertas(a)).filter((v) => v.tipo === 'balcao').length, 1);
   await botao(p, 'Vender').click(); await p.getByText('Toque nos produtos para montar o pedido.').waitFor(); // não duplica
   await abrirConta(p, 'Balcão'); await botao(p, 'Receber').click(); await botao(p, 'Pix').click(); await botao(p, 'Receber R$ 14,00').click(); await p.getByText('Pagamento recebido!').waitFor(); await botao(p, 'Não imprimir').click();
   await cartao(p, 'Balcão').waitFor({ state: 'detached' }); assert.equal((await cozinha(a)).length, antes + 1);
